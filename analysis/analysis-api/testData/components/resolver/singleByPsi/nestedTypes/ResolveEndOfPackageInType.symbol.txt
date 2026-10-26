@@ -1,7 +1,8 @@
 KtNameReferenceExpression(97,100): 'baz'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       foo.bar.baz
     ]

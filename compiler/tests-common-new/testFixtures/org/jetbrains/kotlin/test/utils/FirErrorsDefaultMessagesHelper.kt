@@ -7,10 +7,12 @@ package org.jetbrains.kotlin.test.utils
 
 import org.jetbrains.kotlin.backend.common.actualizer.IrActualizationErrors
 import org.jetbrains.kotlin.backend.jvm.JvmBackendErrors
+import org.jetbrains.kotlin.cli.CliDiagnostics
 import org.jetbrains.kotlin.diagnostics.*
 import org.jetbrains.kotlin.fir.analysis.diagnostics.FirErrors
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors
 import org.jetbrains.kotlin.fir.analysis.diagnostics.jvm.FirJvmErrors
+import org.jetbrains.kotlin.fir.analysis.diagnostics.native.FirNativeErrors
 import org.jetbrains.kotlin.ir.backend.js.checkers.JsKlibErrors
 import org.jetbrains.kotlin.ir.inline.diagnostics.IrInlinerErrors
 import org.jetbrains.kotlin.test.checkTestInfrastructure
@@ -18,10 +20,16 @@ import kotlin.reflect.KProperty
 import kotlin.reflect.full.memberProperties
 
 fun verifyDiagnostics(vararg diagnosticContainers: KtDiagnosticsContainer) {
+    verifyDiagnostics(diagnosticGroup("default", diagnosticContainers.toList()))
+}
+
+fun verifyDiagnostics(vararg diagnosticContainersWithGroup: KtDiagnosticsContainerWithGroup) {
     val errors = mutableListOf<String>()
-    val existingDiagnosticFactories = mutableMapOf<String, AbstractKtDiagnosticFactory>()
-    for (container in diagnosticContainers) {
-        container.getRendererFactory().MAP.verifyMessages(container, errors, existingDiagnosticFactories)
+    for ((_ = group, diagnosticContainers) in diagnosticContainersWithGroup) {
+        val existingDiagnosticFactories = mutableMapOf<String, AbstractKtDiagnosticFactory>()
+        for (container in diagnosticContainers) {
+            container.getRendererFactory().MAP.verifyMessages(container, errors, existingDiagnosticFactories)
+        }
     }
     checkTestInfrastructure(errors.isEmpty()) {
         errors.joinToString(
@@ -29,6 +37,12 @@ fun verifyDiagnostics(vararg diagnosticContainers: KtDiagnosticsContainer) {
             postfix = "\n\nSee https://youtrack.jetbrains.com/articles/KT-A-610 for the style guide.\n\n"
         )
     }
+}
+
+class KtDiagnosticsContainerWithGroup(val group: String, val diagnosticContainers: List<KtDiagnosticsContainer>)
+
+fun diagnosticGroup(group: String, diagnosticContainers: List<KtDiagnosticsContainer>): KtDiagnosticsContainerWithGroup {
+    return KtDiagnosticsContainerWithGroup(group, diagnosticContainers)
 }
 
 private fun KtDiagnosticFactoryToRendererMap.verifyMessages(
@@ -56,9 +70,9 @@ private val lastCharRegex = """[.}\d]""".toRegex()
 
 private val lastCharExclusions = listOf(
     FirErrors.DATA_CLASS_COPY_VISIBILITY_WILL_BE_CHANGED.name,
+    FirJsErrors.DATA_CLASS_COPY_JS_EXPORTABILITY_WILL_BE_CHANGED.name,
     FirErrors.ERROR_SUPPRESSION.name,
     FirErrors.NOT_A_MULTIPLATFORM_COMPILATION.name,
-    FirErrors.CONTEXT_CLASS_OR_CONSTRUCTOR.name,
     IrInlinerErrors.IR_PRIVATE_CALLABLE_REFERENCED_BY_NON_PRIVATE_INLINE_FUNCTION_CASCADING.name,
     IrInlinerErrors.IR_PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_CASCADING.name,
     "PUBLIC_ATOMICS_ARE_FORBIDDEN",
@@ -85,6 +99,12 @@ private val duplicateIdExclusions = listOf(
     JvmBackendErrors.INLINE_CALL_CYCLE.name,
     IrActualizationErrors.ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT.name,
     JsKlibErrors.EXPORTING_JS_NAME_CLASH.name,
+    CliDiagnostics.KOTLIN_PACKAGE_USAGE.name,
+    FirNativeErrors.INAPPLICABLE_EAGER_INITIALIZATION.warningFactory.name,
+    FirNativeErrors.INAPPLICABLE_EAGER_INITIALIZATION.errorFactory.name,
+    // Declared in both FirJsErrors and FirWasmErrors with platform-specific messages.
+    FirJsErrors.JS_MODULE_PROHIBITED_ON_VAR_IN_MODULE_FILE.warningFactory.name,
+    FirJsErrors.JS_MODULE_PROHIBITED_ON_VAR_IN_MODULE_FILE.errorFactory.name,
 )
 
 fun KtDiagnosticFactoryToRendererMap.verifyMessageForFactory(
@@ -154,7 +174,6 @@ fun MutableList<String>.checkRules(name: String, message: String, parameterCount
         """\b(?:we|us|you(?!\s+have))\b""".toRegex(RegexOption.IGNORE_CASE),
         "uses 'we', 'us' or 'you'.",
         setOf(
-            FirErrors.CONTEXT_RECEIVERS_DEPRECATED.name,
             FirErrors.NO_TYPE_ARGUMENTS_ON_RHS.name,
             "PARCELABLE_TYPE_NOT_SUPPORTED",
             FirErrors.ROOT_IDE_PACKAGE_DEPRECATED.name,
@@ -169,11 +188,11 @@ fun MutableList<String>.checkRules(name: String, message: String, parameterCount
         """\bplease\b""".toRegex(RegexOption.IGNORE_CASE),
         "uses overly polite tone",
         setOf(
-            FirErrors.CONTEXT_RECEIVERS_DEPRECATED.name,
             FirErrors.ERROR_SUPPRESSION.name,
             FirErrors.ROOT_IDE_PACKAGE_DEPRECATED.name,
             "REQUIRED_KOTLIN_TOO_HIGH",
             "PROVIDED_RUNTIME_TOO_LOW",
+            FirErrors.SMARTCAST_TO_TYPE_VARIABLE.name,
         )
     )
 

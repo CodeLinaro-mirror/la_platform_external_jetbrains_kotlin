@@ -1,7 +1,8 @@
 KtNameReferenceExpression(134,138): 'Anno'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Anno
     ]

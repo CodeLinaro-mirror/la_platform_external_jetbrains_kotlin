@@ -10,6 +10,7 @@ import org.jetbrains.kotlin.test.model.AbstractTestFacade
 import org.jetbrains.kotlin.test.model.AnalysisHandler
 import org.jetbrains.kotlin.test.model.GroupingStageHandler
 import org.jetbrains.kotlin.test.model.TestModule
+import org.jetbrains.kotlin.test.services.TestPhase
 
 sealed class WrappedException(
     cause: Throwable,
@@ -23,6 +24,8 @@ sealed class WrappedException(
      */
     open val failureDisablesNextSteps: Boolean get() = true
 
+    open val phase: TestPhase? get() = null
+
     abstract val failedModule: TestModule?
 
     class FromFacade(
@@ -35,6 +38,15 @@ sealed class WrappedException(
 
         override fun withReplacedCause(newCause: Throwable): WrappedException {
             return FromFacade(newCause, failedModule, facade)
+        }
+    }
+
+    class FromTestPipeline(
+        cause: Throwable,
+        override val failedModule: TestModule?,
+    ) : WrappedException(cause, 0, 0) {
+        override fun withReplacedCause(newCause: Throwable): WrappedException {
+            return FromTestPipeline(newCause, failedModule)
         }
     }
 
@@ -57,12 +69,13 @@ sealed class WrappedException(
         cause: Throwable,
         override val failedModule: TestModule?,
         val handler: AnalysisHandler<*>,
+        override val phase: TestPhase?,
     ) : WrappedException(cause, 1, 3) {
         override val failureDisablesNextSteps: Boolean
             get() = handler.failureDisablesNextSteps
 
         override fun withReplacedCause(newCause: Throwable): WrappedException {
-            return FromHandler(newCause, failedModule, handler)
+            return FromHandler(newCause, failedModule, handler, phase)
         }
     }
 

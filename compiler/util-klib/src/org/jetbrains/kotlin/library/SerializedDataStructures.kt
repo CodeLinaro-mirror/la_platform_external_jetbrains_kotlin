@@ -26,11 +26,13 @@ class SerializedIrFile(
     val bodies: ByteArray,
     val declarations: ByteArray,
     val debugInfo: ByteArray?,
-    val backendSpecificMetadata: ByteArray?,
     val fileEntries: ByteArray?,
 )
 
+class SerializedSignatureIndex(val signatureIndex: ByteArray)
+
 class SerializedIrModule(
+    val signatureIndex: SerializedSignatureIndex?,
     val files: Collection<SerializedIrFile>,
-    val fileWithPreparedInlinableFunctions: SerializedIrFile?,
+    val filesWithPreparedInlinableFunctions: Collection<SerializedIrFile>,
 )

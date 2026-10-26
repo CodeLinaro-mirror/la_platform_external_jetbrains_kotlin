@@ -1,4 +1,6 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("require-explicit-types")
 }
@@ -6,10 +8,13 @@ plugins {
 dependencies {
     implementation(project(":core:descriptors.jvm"))
     implementation(project(":compiler:frontend.java"))
+    implementation(project(":core:compiler.common.wasm"))
     api(project(":compiler:fir:fir-jvm"))
+    api(project(":compiler:frontend.common.jvm"))
     api(project(":compiler:fir:fir-native"))
     api(project(":compiler:fir:raw-fir:psi2fir"))
     api(project(":compiler:fir:raw-fir:light-tree2fir"))
+    api(project(":compiler:fir:raw-fir:mp-parsing2fir"))
     api(project(":compiler:fir:fir2ir"))
     api(project(":compiler:fir:checkers"))
     api(project(":compiler:fir:checkers:checkers.jvm"))
@@ -23,20 +28,15 @@ dependencies {
 
     implementation(project(":core:compiler.common.native"))
     implementation(project(":compiler:fir:resolve"))
-    implementation(project(":compiler:fir:fir-js"))
     implementation(project(":compiler:fir:fir-serialization"))
-    implementation(project(":compiler:fir:fir2ir:jvm-backend"))
     implementation(project(":compiler:frontend"))
     implementation(project(":compiler:ir.backend.common"))
     implementation(project(":compiler:ir.serialization.common"))
-    implementation(project(":compiler:ir.serialization.jvm"))
-    implementation(project(":compiler:ir.serialization.js"))
     implementation(project(":compiler:ir.tree"))
+    implementation(project(":compiler:resolution.common.js"))
     implementation(project(":core:descriptors"))
     implementation(project(":core:deserialization"))
     implementation(project(":js:js.config"))
-    implementation(project(":js:js.frontend"))
-    implementation(project(":js:js.frontend.common"))
     implementation(project(":kotlin-util-klib-metadata"))
 
     compileOnly(intellijCore())
@@ -47,4 +47,3 @@ sourceSets {
     "test" { none() }
 }
 
-optInToK1Deprecation()

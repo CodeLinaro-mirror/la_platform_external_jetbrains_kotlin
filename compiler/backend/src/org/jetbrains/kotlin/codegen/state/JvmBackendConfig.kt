@@ -93,13 +93,9 @@ class JvmBackendConfig(configuration: CompilerConfiguration) {
 
     val noNewJavaAnnotationTargets: Boolean = configuration.getBoolean(JVMConfigurationKeys.NO_NEW_JAVA_ANNOTATION_TARGETS)
 
-    val supportJvmInlineMultiFieldValueClasses: Boolean = languageVersionSettings.supportsFeature(LanguageFeature.JvmInlineMultiFieldValueClasses)
-
     val enableDebugMode: Boolean = configuration.getBoolean(JVMConfigurationKeys.ENABLE_DEBUG_MODE)
 
     val enhancedCoroutinesDebugging = configuration.getBoolean(JVMConfigurationKeys.ENHANCED_COROUTINES_DEBUGGING)
-
-    val useFir: Boolean = configuration.getBoolean(CommonConfigurationKeys.USE_FIR)
 
     val emitJvmTypeAnnotations: Boolean = configuration.getBoolean(JVMConfigurationKeys.EMIT_JVM_TYPE_ANNOTATIONS)
 
@@ -111,6 +107,11 @@ class JvmBackendConfig(configuration: CompilerConfiguration) {
 
     val wrapContinuationForTailCallFunctions: Boolean =
         languageVersionSettings.supportsFeature(LanguageFeature.WrapContinuationForTailCallFunctions)
+
+    // The new inline variables scheme: inline marker variables carry inline scope numbers
+    // instead of the old `$iv` suffix depth scheme. Used for Android inline functions debugging.
+    val useInlineScopesNumbers: Boolean =
+        languageVersionSettings.supportsFeature(LanguageFeature.JvmInlineScopesNumbers)
 
     val whenGenerationScheme: JvmWhenGenerationScheme =
         if (target.majorVersion >= JvmTarget.JVM_21.majorVersion)

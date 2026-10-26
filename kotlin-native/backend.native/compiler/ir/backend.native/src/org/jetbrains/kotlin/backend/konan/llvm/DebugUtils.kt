@@ -1,5 +1,5 @@
 /*
- * Copyright 2010-2022 JetBrains s.r.o. and Kotlin Programming Language contributors.
+ * Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
@@ -22,7 +22,9 @@ import org.jetbrains.kotlin.ir.util.isUnsigned
 import org.jetbrains.kotlin.ir.util.render
 import org.jetbrains.kotlin.konan.config.NativeConfigurationKeys
 import org.jetbrains.kotlin.konan.config.debugInfoVersion
-import org.jetbrains.kotlin.konan.file.File
+import kotlin.io.path.Path
+import kotlin.io.path.name
+import kotlin.io.path.pathString
 
 internal object DWARF {
     val producer = "kotlin-compiler: ${KotlinVersion.CURRENT}"
@@ -302,10 +304,10 @@ internal data class FileAndFolder(val file: String, val folder: String) {
 
 internal fun String?.toFileAndFolder(config: NativeSecondStageCompilationConfig): FileAndFolder {
     this ?: return FileAndFolder.NOFILE
-    val file = File(this)
+    val file = Path(this)
     // Note: `parentOrNull` is `null` when the path consists of a single segment, e.g. `foo.kt` and not `bar/foo.kt`.
     // `.` is a valid DWARF relative path to parent for this case, while an empty string is not.
-    var parent = file.parentOrNull ?: "."
+    var parent = file.parent?.pathString ?: "."
     config.configuration[NativeConfigurationKeys.DEBUG_PREFIX_MAP]?.let { debugPrefixMap ->
         for ([key, value] in debugPrefixMap) {
             if (parent.startsWith(key)) {
@@ -318,7 +320,7 @@ internal fun String?.toFileAndFolder(config: NativeSecondStageCompilationConfig)
 
 internal fun alignTo(value: Long, align: Long): Long = (value + align - 1) / align * align
 
-internal fun setupBridgeDebugInfo(generationState: NativeGenerationState, function: LlvmCallable): LocationInfo? {
+internal fun setupBridgeDebugInfo(generationState: NativeGenerationState, function: LlvmFunction.Definition): LocationInfo? {
     if (!generationState.shouldContainLocationDebugInfo()) {
         return null
     }

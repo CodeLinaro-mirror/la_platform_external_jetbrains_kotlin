@@ -1,6 +1,8 @@
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
 }
 
@@ -18,7 +20,6 @@ dependencies {
     api(project(":compiler:psi:parser"))
     api(project(":compiler:frontend.common"))
     api(project(":compiler:frontend.common-psi"))
-    api(project(":kotlin-script-runtime"))
     api(libs.vavr)
     compileOnly(intellijCore())
     compileOnly(libs.intellij.fastutil)
@@ -31,6 +32,7 @@ sourceSets {
 }
 
 optInToK1Deprecation()
+optInToObsoleteDescriptorBasedAPI()
 
 tasks.withType<KotlinJvmCompile>().configureEach {
     compilerOptions.freeCompilerArgs.add("-Xconsistent-data-class-copy-visibility")

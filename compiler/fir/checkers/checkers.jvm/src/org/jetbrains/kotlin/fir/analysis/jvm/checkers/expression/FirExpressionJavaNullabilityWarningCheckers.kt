@@ -55,6 +55,7 @@ object FirQualifiedAccessJavaNullabilityWarningChecker : FirQualifiedAccessExpre
 
         if (expression is FirFunctionCall) {
             expression.resolvedArgumentMapping?.forEach { [argument, parameter] ->
+                if (argument is FirAnonymousFunctionExpression && argument.anonymousFunction.isLambda) return@forEach
                 argument.checkExpressionForEnhancedTypeMismatch(
                     expectedType = substitutor.substituteOrSelf(parameter.returnTypeRef.coneType),
                     FirJvmErrors.TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS
@@ -74,7 +75,7 @@ private fun checkDispatchReceiver(
     if (actualDispatchReceiverType == null || expectedDispatchReceiverType == null) return
 
     val substitutor = enhancedForWarningSubstitutor()
-    val enhancedDispatchReceiverType = substitutor.substituteOrNull(actualDispatchReceiverType) ?: return
+    val enhancedDispatchReceiverType = substitutor.substituteOrSelf(actualDispatchReceiverType)
 
     if (!actualDispatchReceiverType.canLowerBoundBeNull() && enhancedDispatchReceiverType.canLowerBoundBeNull()) {
 
@@ -149,7 +150,7 @@ private fun checkDispatchReceiver(
 
 context(context: CheckerContext)
 private fun ConeKotlinType.canLowerBoundBeNull(): Boolean {
-    return lowerBoundIfFlexible().canBeNull(context.session)
+    return lowerBoundIfFlexible().canBeNull()
 }
 
 /**
@@ -302,15 +303,22 @@ private fun buildSuffix(
             actualType.isEnhancedTypeForWarningDeprecation || expectedType.isEnhancedTypeForWarningDeprecation -> {
                 appendDeprecationWarningSuffix(LanguageFeature.SupportJavaErrorEnhancementOfArgumentsOfWarningLevelEnhanced)
             }
-            actualType.isExplicitTypeArgumentMadeFlexibleSynthetically() || expectedType.isExplicitTypeArgumentMadeFlexibleSynthetically() -> {
-                appendDeprecationWarningSuffix(LanguageFeature.DontMakeExplicitNullableJavaTypeArgumentsFlexible)
+            else -> {
+                val feature = actualType.featureFromExplicitTypeArgumentMadeFlexibleSynthetically()
+                    ?: expectedType.featureFromExplicitTypeArgumentMadeFlexibleSynthetically()
+                if (feature != null) {
+                    appendDeprecationWarningSuffix(feature)
+                }
             }
         }
     }
 }
 
 private fun ConeKotlinType.isExplicitTypeArgumentMadeFlexibleSynthetically(): Boolean =
-    attributes.explicitTypeArgumentIfMadeFlexibleSynthetically?.relevantFeature == LanguageFeature.DontMakeExplicitNullableJavaTypeArgumentsFlexible
+    attributes.explicitTypeArgumentIfMadeFlexibleSynthetically != null
+
+private fun ConeKotlinType.featureFromExplicitTypeArgumentMadeFlexibleSynthetically(): LanguageFeature? =
+    attributes.explicitTypeArgumentIfMadeFlexibleSynthetically?.relevantFeature
 
 context(context: CheckerContext)
 private fun getEnhancedTypesForComparison(
@@ -336,8 +344,5 @@ private fun getEnhancedTypesForComparison(
 
 context(context: CheckerContext)
 private fun enhancedForWarningSubstitutor(): EnhancedForWarningConeSubstitutor {
-    return EnhancedForWarningConeSubstitutor(
-        context.session.typeContext,
-        useExplicitTypeArgumentIfMadeFlexibleSyntheticallyWithFeature = LanguageFeature.DontMakeExplicitNullableJavaTypeArgumentsFlexible
-    )
+    return EnhancedForWarningConeSubstitutor(context.session.typeContext)
 }

@@ -1,7 +1,8 @@
 KtNameReferenceExpression(7,8): 'S'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Suppress
     ]

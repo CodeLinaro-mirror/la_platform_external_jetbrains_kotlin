@@ -27,7 +27,7 @@ import org.jetbrains.kotlin.compiler.plugin.ExperimentalCompilerApi
 import org.jetbrains.kotlin.compiler.plugin.registerExtensionsForTest
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.platform.jvm.isJvm
-import org.junit.Assert.assertEquals
+import org.junit.jupiter.api.Assertions.assertEquals
 
 abstract class AbstractLiveLiteralTransformTests : AbstractIrTransformTest() {
     @OptIn(ExperimentalCompilerApi::class)
@@ -56,7 +56,6 @@ abstract class AbstractLiveLiteralTransformTests : AbstractIrTransformTest() {
                                 val keyVisitor = DurableKeyVisitor(builtKeys)
                                 val stabilityInferencer = StabilityInferencer(
                                     pluginContext.platform.isJvm(),
-                                    pluginContext.moduleDescriptor,
                                     emptySet()
                                 )
                                 val featureFlags = FeatureFlags()
@@ -65,6 +64,7 @@ abstract class AbstractLiveLiteralTransformTests : AbstractIrTransformTest() {
                                     liveLiteralsV2Enabled,
                                     keyVisitor,
                                     pluginContext,
+                                    moduleFragment,
                                     ModuleMetricsImpl("temp", featureFlags) { type, fileContainingDependent ->
                                         stabilityInferencer.stabilityOf(
                                             type,
@@ -72,7 +72,7 @@ abstract class AbstractLiveLiteralTransformTests : AbstractIrTransformTest() {
                                         )
                                     },
                                     stabilityInferencer,
-                                    featureFlags
+                                    featureFlags,
                                 ) {
                                     override fun makeKeySet(): MutableSet<String> {
                                         return super.makeKeySet().also { builtKeys = it }

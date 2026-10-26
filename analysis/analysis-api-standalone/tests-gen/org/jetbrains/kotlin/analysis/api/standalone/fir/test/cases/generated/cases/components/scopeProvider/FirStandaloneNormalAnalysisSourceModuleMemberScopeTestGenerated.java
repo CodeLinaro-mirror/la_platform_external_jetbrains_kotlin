@@ -98,6 +98,24 @@ public class FirStandaloneNormalAnalysisSourceModuleMemberScopeTestGenerated ext
   }
 
   @Test
+  @TestMetadata("fullValueClass.kt")
+  public void testFullValueClass() {
+    run("fullValueClass.kt");
+  }
+
+  @Test
+  @TestMetadata("fullValueClassFromLibrary.kt")
+  public void testFullValueClassFromLibrary() {
+    run("fullValueClassFromLibrary.kt");
+  }
+
+  @Test
+  @TestMetadata("fullValueObject.kt")
+  public void testFullValueObject() {
+    run("fullValueObject.kt");
+  }
+
+  @Test
   @TestMetadata("innerClass.kt")
   public void testInnerClass() {
     run("innerClass.kt");
@@ -140,15 +158,39 @@ public class FirStandaloneNormalAnalysisSourceModuleMemberScopeTestGenerated ext
   }
 
   @Test
+  @TestMetadata("jvmNameCommon.kt")
+  public void testJvmNameCommon() {
+    run("jvmNameCommon.kt");
+  }
+
+  @Test
+  @TestMetadata("jvmNameJvm.kt")
+  public void testJvmNameJvm() {
+    run("jvmNameJvm.kt");
+  }
+
+  @Test
   @TestMetadata("kotlin.Function2.kt")
   public void testKotlin_Function2() {
     run("kotlin.Function2.kt");
   }
 
   @Test
+  @TestMetadata("Metadata.kt")
+  public void testMetadata() {
+    run("Metadata.kt");
+  }
+
+  @Test
   @TestMetadata("MutableList.kt")
   public void testMutableList() {
     run("MutableList.kt");
+  }
+
+  @Test
+  @TestMetadata("regularClassWithValueSuperclass.kt")
+  public void testRegularClassWithValueSuperclass() {
+    run("regularClassWithValueSuperclass.kt");
   }
 
   @Test

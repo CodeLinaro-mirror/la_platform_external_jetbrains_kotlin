@@ -13,7 +13,7 @@ import org.jetbrains.kotlin.ir.builders.declarations.addFunction
 import org.jetbrains.kotlin.ir.builders.declarations.addTypeParameter
 import org.jetbrains.kotlin.ir.builders.declarations.addValueParameter
 import org.jetbrains.kotlin.ir.declarations.IrClass
-import org.jetbrains.kotlin.ir.declarations.isSingleFieldValueClass
+import org.jetbrains.kotlin.ir.declarations.isInlineClass
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.companionObject
 import org.jetbrains.kotlin.ir.util.copyTo
@@ -51,10 +51,7 @@ class IrPreGenerator(
         val serializerClass = irClass.findSerializerForGeneratedMethods(compilerContext)?.owner ?: return
 
         if (!irClass.shouldHaveSpecificSyntheticMethods(isJvm = compilerContext.platform.isJvm()) {
-                serializerClass.findPluginGeneratedMethod(
-                    SerialEntityNames.SAVE,
-                    compilerContext.afterK2
-                )
+                serializerClass.findPluginGeneratedMethod(SerialEntityNames.SAVE)
             }) return
         if (irClass.findWriteSelfMethod() != null) return
         val method = irClass.addFunction {
@@ -117,9 +114,9 @@ class IrPreGenerator(
         if (!irClass.shouldHaveGeneratedMethods()) return
         // do not add synthetic deserialization constructor if .deserialize method is customized
         if (irClass.hasCompanionObjectAsSerializer && irClass.companionObject()
-                ?.findPluginGeneratedMethod(SerialEntityNames.LOAD, compilerContext.afterK2) == null
+                ?.findPluginGeneratedMethod(SerialEntityNames.LOAD) == null
         ) return
-        if (irClass.isSingleFieldValueClass(treatFullValueClassesWithOneFieldAsBasic = !compilerContext.platform.isJvm())) return
+        if (irClass.isInlineClass(treatCompatibleFullValueClassesAsInline = !compilerContext.platform.isJvm())) return
         if (irClass.findSerializableSyntheticConstructor() != null) return
         val ctor = irClass.addConstructor {
             origin = SERIALIZATION_PLUGIN_ORIGIN

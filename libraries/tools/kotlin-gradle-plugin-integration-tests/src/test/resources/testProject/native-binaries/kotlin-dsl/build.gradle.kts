@@ -20,6 +20,7 @@ kotlin {
         }
     }
 
+    @Suppress("DEPRECATION_ERROR") // fixme: KT-81704 Cleanup tests after apple x64 family deprecation
     val macos = macosX64("macos64")
     val macosArm = macosArm64("macosArm64")
     val linux = linuxX64("linux64")
@@ -56,10 +57,10 @@ kotlin {
             }
 
             sharedLib(listOf(RELEASE)) {
-                export(project(":exported"))
+                export(dependencies.project(":exported"))
             }
             staticLib(listOf(RELEASE)) {
-                export(project(":exported"))
+                export(dependencies.project(":exported"))
             }
         }
         // Check that we can access binaries/tasks:

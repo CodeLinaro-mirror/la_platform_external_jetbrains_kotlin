@@ -14,6 +14,7 @@ import org.jetbrains.kotlin.backend.konan.*
 import org.jetbrains.kotlin.backend.konan.llvm.CodegenLlvmHelpers
 import org.jetbrains.kotlin.backend.konan.llvm.computeFunctionName
 import org.jetbrains.kotlin.backend.konan.llvm.localHash
+import org.jetbrains.kotlin.backend.konan.llvm.needsCacheEntryPointForFinalFakeOverride
 import org.jetbrains.kotlin.backend.konan.llvm.toLLVMType
 import org.jetbrains.kotlin.backend.konan.lower.bridgeTarget
 import org.jetbrains.kotlin.backend.konan.serialization.ClassFieldsDeserializer
@@ -57,7 +58,7 @@ internal class OverriddenFunctionInfo(
                 && function.target.overrides(overriddenFunction)
                 && function.bridgeDirectionsTo(overriddenFunction, policy).allNotNeeded()
 
-    fun getImplementation(context: Context): IrSimpleFunction? {
+    fun getImplementation(context: NativeBackendContext): IrSimpleFunction? {
         val target = function.target
         val implementation = if (!needBridge)
             target
@@ -71,6 +72,10 @@ internal class OverriddenFunctionInfo(
         }
         return if (implementation.modality == Modality.ABSTRACT) null else implementation
     }
+
+    context(config: NativeSecondStageCompilationConfig)
+    fun needsBridgeForCacheEntryPoint(): Boolean =
+            overriddenFunction == function && function.needsCacheEntryPointForFinalFakeOverride
 
     override fun toString(): String {
         return "(descriptor=$function, overriddenDescriptor=$overriddenFunction)"
@@ -104,7 +109,7 @@ internal class ClassGlobalHierarchyInfo(val classIdLo: Int, val classIdHi: Int, 
 
 internal class GlobalHierarchyAnalysisResult(val bitsPerColor: Int)
 
-internal class GlobalHierarchyAnalysis(val context: Context, val irModule: IrModuleFragment) {
+internal class GlobalHierarchyAnalysis(val context: NativeBackendContext, val irModule: IrModuleFragment) {
     fun run() {
         /*
          * The algorithm for fast interface call and check:
@@ -231,7 +236,7 @@ internal class GlobalHierarchyAnalysis(val context: Context, val irModule: IrMod
                     }
 
                     fun registerInterface(iface: IrClass) {
-                        interfaceIndices.getOrPut(iface) {
+                        interfaceIndices.computeIfAbsent(iface) {
                             forbidden.add(mutableListOf())
                             interfaces.add(iface)
                             interfaces.size - 1
@@ -286,7 +291,7 @@ internal fun IrField.requiredAlignment(llvm: CodegenLlvmHelpers): Int {
 }
 
 
-internal class ClassLayoutBuilder(val irClass: IrClass, val context: Context) {
+internal class ClassLayoutBuilder(val irClass: IrClass, val context: NativeBackendContext) {
     private val bridgesPolicy = context.config.bridgesPolicy
 
     private fun IrField.toFieldInfo(llvm: CodegenLlvmHelpers): FieldInfo {
@@ -482,7 +487,7 @@ internal class ClassLayoutBuilder(val irClass: IrClass, val context: Context) {
             val annotationClass = it.classSymbol.owner
 
             if (annotationClass.hasAnnotation(RuntimeNames.associatedObjectKey)) {
-                val argument = it.arguments[0]
+                val argument = it.argumentMapping.values.singleOrNull()
 
                 val irClassReference = argument as? IrClassReference
                         ?: error(irFile, argument, "unexpected annotation argument")

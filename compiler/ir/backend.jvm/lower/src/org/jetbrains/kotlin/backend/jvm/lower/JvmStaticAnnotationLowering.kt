@@ -25,7 +25,7 @@ import org.jetbrains.kotlin.ir.expressions.impl.IrTypeOperatorCallImpl
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid
 import org.jetbrains.kotlin.ir.visitors.transformChildrenVoid
-import org.jetbrains.kotlin.resolve.annotations.JVM_STATIC_ANNOTATION_FQ_NAME
+import org.jetbrains.kotlin.name.JvmStandardClassIds
 
 /**
  * Makes `@JvmStatic` functions in non-companion objects static and replaces all call sites in the module.
@@ -46,9 +46,9 @@ internal class JvmStaticInCompanionLowering(val context: JvmBackendContext) : Fi
 }
 
 private fun IrDeclaration.isJvmStaticDeclaration(): Boolean =
-    hasAnnotation(JVM_STATIC_ANNOTATION_FQ_NAME) ||
-            (this as? IrSimpleFunction)?.correspondingPropertySymbol?.owner?.hasAnnotation(JVM_STATIC_ANNOTATION_FQ_NAME) == true ||
-            (this as? IrProperty)?.getter?.hasAnnotation(JVM_STATIC_ANNOTATION_FQ_NAME) == true
+    hasAnnotation(JvmStandardClassIds.Annotations.JvmStatic) ||
+            (this as? IrSimpleFunction)?.correspondingPropertySymbol?.owner?.hasAnnotation(JvmStandardClassIds.Annotations.JvmStatic) == true ||
+            (this as? IrProperty)?.getter?.hasAnnotation(JvmStandardClassIds.Annotations.JvmStatic) == true
 
 private fun IrDeclaration.isJvmStaticInCompanion(): Boolean =
     isJvmStaticDeclaration() && (parent as? IrClass)?.isCompanion == true
@@ -126,12 +126,11 @@ class SingletonObjectJvmStaticTransformer(
         expression.transformChildrenVoid(this)
         val property = expression.reflectionTargetSymbol?.owner
         if (property is IrDeclaration && property.isJvmStaticInObject()) {
-            val bound = expression.singleBoundValueOrNull ?: return expression
+            val boundReceiver = expression.boundReceiverOrNull ?: return expression
             val objectClass = property.parentAsClass
             val objectValue = IrGetObjectValueImpl(UNDEFINED_OFFSET, UNDEFINED_OFFSET, objectClass.defaultType, objectClass.symbol)
-            expression.boundValues.clear()
-            expression.boundValues += objectValue
-            return expression.addEvaluationOfArgIfSideEffects(bound, irBuiltIns)
+            expression.boundValues[expression.boundValues.lastIndex] = objectValue
+            return expression.addEvaluationOfArgIfSideEffects(boundReceiver, irBuiltIns)
         }
         return expression
     }

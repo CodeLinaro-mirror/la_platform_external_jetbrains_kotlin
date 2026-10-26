@@ -1,4 +1,9 @@
 @file:kotlin.Suppress("DEPRECATION_ERROR")
+@file:kotlin.native.internal.objc.BindClassToObjCName(intersection_overrides.AbstractBazFoo::class, "22ExportedKotlinPackages22intersection_overridesO4mainE14AbstractBazFooC")
+@file:kotlin.native.internal.objc.BindClassToObjCName(intersection_overrides.AbstractFooBar::class, "22ExportedKotlinPackages22intersection_overridesO4mainE14AbstractFooBarC")
+@file:kotlin.native.internal.objc.BindClassToObjCName(intersection_overrides.Baz::class, "22ExportedKotlinPackages22intersection_overridesO4mainE3BazC")
+@file:kotlin.native.internal.objc.BindClassToObjCName(intersection_overrides.Bar::class, "_ExportedKotlinPackages_intersection_overrides_Bar")
+@file:kotlin.native.internal.objc.BindClassToObjCName(intersection_overrides.Foo::class, "_ExportedKotlinPackages_intersection_overrides_Foo")
 @file:kotlin.native.internal.objc.BindClassToObjCName(namespace.Foo::class, "22ExportedKotlinPackages9namespaceO4mainE3FooC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(namespace.Foo.INSIDE_CLASS::class, "22ExportedKotlinPackages9namespaceO4mainE3FooC12INSIDE_CLASSC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(namespace.NAMESPACED_CLASS::class, "22ExportedKotlinPackages9namespaceO4mainE16NAMESPACED_CLASSC")
@@ -39,9 +44,90 @@
 @file:kotlin.native.internal.objc.BindClassToObjCName(SEALED.C::class, "4main6SEALEDC1CC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(SEALED.O::class, "4main6SEALEDC1OC")
 
-import kotlin.native.internal.ExportedBridge
+import kotlin.native.internal.objc.BindReverseBridgeToMethod
+import kotlin.native.internal.ImportedBridge
 import kotlinx.cinterop.*
-import kotlinx.cinterop.internal.convertBlockPtrToKotlinFunction
+import kotlin.native.internal.ExportedBridge
+
+@ImportedBridge("intersection_overrides_AbstractFooBar_baz_get__reverse_swift")
+internal external fun intersection_overrides_AbstractFooBar_baz_get__reverse_swift(self: kotlin.native.internal.NativePtr): Int
+
+@BindReverseBridgeToMethod(intersection_overrides.AbstractFooBar::class, "<get-baz>")
+public fun intersection_overrides_AbstractFooBar_baz_get__reverse(self: intersection_overrides.AbstractFooBar): Int {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = intersection_overrides_AbstractFooBar_baz_get__reverse_swift(__self)
+    return _result
+}
+
+@ImportedBridge("intersection_overrides_AbstractFooBar_fooBar_get__reverse_swift")
+internal external fun intersection_overrides_AbstractFooBar_fooBar_get__reverse_swift(self: kotlin.native.internal.NativePtr): Int
+
+@BindReverseBridgeToMethod(intersection_overrides.AbstractFooBar::class, "<get-fooBar>")
+public fun intersection_overrides_AbstractFooBar_fooBar_get__reverse(self: intersection_overrides.AbstractFooBar): Int {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = intersection_overrides_AbstractFooBar_fooBar_get__reverse_swift(__self)
+    return _result
+}
+
+@ImportedBridge("intersection_overrides_Bar_bar_get__reverse_swift")
+internal external fun intersection_overrides_Bar_bar_get__reverse_swift(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr
+
+@BindReverseBridgeToMethod(intersection_overrides.Bar::class, "<get-bar>")
+public fun intersection_overrides_Bar_bar_get__reverse(self: intersection_overrides.Bar): kotlin.String {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = intersection_overrides_Bar_bar_get__reverse_swift(__self)
+    return interpretObjCPointer<kotlin.String>(_result)
+}
+
+@ImportedBridge("intersection_overrides_Bar_baz_get__reverse_swift")
+internal external fun intersection_overrides_Bar_baz_get__reverse_swift(self: kotlin.native.internal.NativePtr): Int
+
+@BindReverseBridgeToMethod(intersection_overrides.Bar::class, "<get-baz>")
+public fun intersection_overrides_Bar_baz_get__reverse(self: intersection_overrides.Bar): Int {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = intersection_overrides_Bar_baz_get__reverse_swift(__self)
+    return _result
+}
+
+@ImportedBridge("intersection_overrides_Baz_bar_get__reverse_swift")
+internal external fun intersection_overrides_Baz_bar_get__reverse_swift(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr
+
+@BindReverseBridgeToMethod(intersection_overrides.Baz::class, "<get-bar>")
+public fun intersection_overrides_Baz_bar_get__reverse(self: intersection_overrides.Baz): kotlin.String {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = intersection_overrides_Baz_bar_get__reverse_swift(__self)
+    return interpretObjCPointer<kotlin.String>(_result)
+}
+
+@ImportedBridge("intersection_overrides_Baz_foo_get__reverse_swift")
+internal external fun intersection_overrides_Baz_foo_get__reverse_swift(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr
+
+@BindReverseBridgeToMethod(intersection_overrides.Baz::class, "<get-foo>")
+public fun intersection_overrides_Baz_foo_get__reverse(self: intersection_overrides.Baz): kotlin.String {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = intersection_overrides_Baz_foo_get__reverse_swift(__self)
+    return interpretObjCPointer<kotlin.String>(_result)
+}
+
+@ImportedBridge("intersection_overrides_Foo_baz_get__reverse_swift")
+internal external fun intersection_overrides_Foo_baz_get__reverse_swift(self: kotlin.native.internal.NativePtr): Int
+
+@BindReverseBridgeToMethod(intersection_overrides.Foo::class, "<get-baz>")
+public fun intersection_overrides_Foo_baz_get__reverse(self: intersection_overrides.Foo): Int {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = intersection_overrides_Foo_baz_get__reverse_swift(__self)
+    return _result
+}
+
+@ImportedBridge("intersection_overrides_Foo_foo_get__reverse_swift")
+internal external fun intersection_overrides_Foo_foo_get__reverse_swift(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr
+
+@BindReverseBridgeToMethod(intersection_overrides.Foo::class, "<get-foo>")
+public fun intersection_overrides_Foo_foo_get__reverse(self: intersection_overrides.Foo): kotlin.String {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = intersection_overrides_Foo_foo_get__reverse_swift(__self)
+    return interpretObjCPointer<kotlin.String>(_result)
+}
 
 @ExportedBridge("CLASS_WITH_SAME_NAME_foo")
 public fun CLASS_WITH_SAME_NAME_foo(self: kotlin.native.internal.NativePtr): Int {
@@ -102,28 +188,6 @@ public fun DATA_CLASS_WITH_MANY_FIELDS_e_get(self: kotlin.native.internal.Native
     return _result.objcPtr()
 }
 
-@ExportedBridge("DATA_CLASS_WITH_MANY_FIELDS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___")
-public fun DATA_CLASS_WITH_MANY_FIELDS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Boolean {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS_WITH_MANY_FIELDS
-    val __other = if (other == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(other) as kotlin.Any
-    val _result = run { __self.equals(__other) }
-    return _result
-}
-
-@ExportedBridge("DATA_CLASS_WITH_MANY_FIELDS_hashCode")
-public fun DATA_CLASS_WITH_MANY_FIELDS_hashCode(self: kotlin.native.internal.NativePtr): Int {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS_WITH_MANY_FIELDS
-    val _result = run { __self.hashCode() }
-    return _result
-}
-
-@ExportedBridge("DATA_CLASS_WITH_MANY_FIELDS_toString")
-public fun DATA_CLASS_WITH_MANY_FIELDS_toString(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS_WITH_MANY_FIELDS
-    val _result = run { __self.toString() }
-    return _result.objcPtr()
-}
-
 @ExportedBridge("DATA_CLASS_WITH_REF_copy__TypesOfArguments__anyU20KotlinRuntimeSupport__KotlinBridgeable__")
 public fun DATA_CLASS_WITH_REF_copy__TypesOfArguments__anyU20KotlinRuntimeSupport__KotlinBridgeable__(self: kotlin.native.internal.NativePtr, o: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
     val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS_WITH_REF
@@ -132,33 +196,11 @@ public fun DATA_CLASS_WITH_REF_copy__TypesOfArguments__anyU20KotlinRuntimeSuppor
     return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
 }
 
-@ExportedBridge("DATA_CLASS_WITH_REF_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___")
-public fun DATA_CLASS_WITH_REF_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Boolean {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS_WITH_REF
-    val __other = if (other == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(other) as kotlin.Any
-    val _result = run { __self.equals(__other) }
-    return _result
-}
-
-@ExportedBridge("DATA_CLASS_WITH_REF_hashCode")
-public fun DATA_CLASS_WITH_REF_hashCode(self: kotlin.native.internal.NativePtr): Int {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS_WITH_REF
-    val _result = run { __self.hashCode() }
-    return _result
-}
-
 @ExportedBridge("DATA_CLASS_WITH_REF_o_get")
 public fun DATA_CLASS_WITH_REF_o_get(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
     val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS_WITH_REF
     val _result = run { __self.o }
     return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
-}
-
-@ExportedBridge("DATA_CLASS_WITH_REF_toString")
-public fun DATA_CLASS_WITH_REF_toString(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS_WITH_REF
-    val _result = run { __self.toString() }
-    return _result.objcPtr()
 }
 
 @ExportedBridge("DATA_CLASS_a_get")
@@ -174,28 +216,6 @@ public fun DATA_CLASS_copy__TypesOfArguments__Swift_Int32__(self: kotlin.native.
     val __a = a
     val _result = run { __self.copy(__a) }
     return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
-}
-
-@ExportedBridge("DATA_CLASS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___")
-public fun DATA_CLASS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Boolean {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS
-    val __other = if (other == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(other) as kotlin.Any
-    val _result = run { __self.equals(__other) }
-    return _result
-}
-
-@ExportedBridge("DATA_CLASS_hashCode")
-public fun DATA_CLASS_hashCode(self: kotlin.native.internal.NativePtr): Int {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS
-    val _result = run { __self.hashCode() }
-    return _result
-}
-
-@ExportedBridge("DATA_CLASS_toString")
-public fun DATA_CLASS_toString(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS
-    val _result = run { __self.toString() }
-    return _result.objcPtr()
 }
 
 @ExportedBridge("ENUM_A")
@@ -335,21 +355,6 @@ public fun Foo_my_variable_set__TypesOfArguments__Swift_Int64__(self: kotlin.nat
     return run { _result; true }
 }
 
-@ExportedBridge("INLINE_CLASS_WITH_REF_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___")
-public fun INLINE_CLASS_WITH_REF_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Boolean {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as INLINE_CLASS_WITH_REF
-    val __other = if (other == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(other) as kotlin.Any
-    val _result = run { __self.equals(__other) }
-    return _result
-}
-
-@ExportedBridge("INLINE_CLASS_WITH_REF_hashCode")
-public fun INLINE_CLASS_WITH_REF_hashCode(self: kotlin.native.internal.NativePtr): Int {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as INLINE_CLASS_WITH_REF
-    val _result = run { __self.hashCode() }
-    return _result
-}
-
 @ExportedBridge("INLINE_CLASS_WITH_REF_i_get")
 public fun INLINE_CLASS_WITH_REF_i_get(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
     val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as INLINE_CLASS_WITH_REF
@@ -357,40 +362,11 @@ public fun INLINE_CLASS_WITH_REF_i_get(self: kotlin.native.internal.NativePtr): 
     return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
 }
 
-@ExportedBridge("INLINE_CLASS_WITH_REF_toString")
-public fun INLINE_CLASS_WITH_REF_toString(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as INLINE_CLASS_WITH_REF
-    val _result = run { __self.toString() }
-    return _result.objcPtr()
-}
-
 @ExportedBridge("INLINE_CLASS_a_get")
 public fun INLINE_CLASS_a_get(self: kotlin.native.internal.NativePtr): Int {
     val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as INLINE_CLASS
     val _result = run { __self.a }
     return _result
-}
-
-@ExportedBridge("INLINE_CLASS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___")
-public fun INLINE_CLASS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Boolean {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as INLINE_CLASS
-    val __other = if (other == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(other) as kotlin.Any
-    val _result = run { __self.equals(__other) }
-    return _result
-}
-
-@ExportedBridge("INLINE_CLASS_hashCode")
-public fun INLINE_CLASS_hashCode(self: kotlin.native.internal.NativePtr): Int {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as INLINE_CLASS
-    val _result = run { __self.hashCode() }
-    return _result
-}
-
-@ExportedBridge("INLINE_CLASS_toString")
-public fun INLINE_CLASS_toString(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as INLINE_CLASS
-    val _result = run { __self.toString() }
-    return _result.objcPtr()
 }
 
 @ExportedBridge("OBJECT_NO_PACKAGE_Bar_CLASS_INSIDE_CLASS_INSIDE_OBJECT_init_allocate")
@@ -554,6 +530,13 @@ public fun SEALED_C_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPoi
 public fun SEALED_O_get(): kotlin.native.internal.NativePtr {
     val _result = run { SEALED.O }
     return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
+}
+
+@ExportedBridge("__root___ABSTRACT_CLASS_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__", nonVirtualTargetMethod = "<init>")
+public fun __root___ABSTRACT_CLASS_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__(__kt: kotlin.native.internal.NativePtr): Boolean {
+    val ____kt = kotlin.native.internal.ref.dereferenceExternalRCRef(__kt)!!
+    val _result = run { kotlin.native.internal.initInstance(____kt, ABSTRACT_CLASS()) }
+    return run { _result; true }
 }
 
 @ExportedBridge("__root___CLASS_WITH_SAME_NAME_init_allocate")
@@ -721,6 +704,117 @@ public fun __root___OBJECT_WITH_GENERIC_INHERITANCE_get(): kotlin.native.interna
     return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
 }
 
+@ExportedBridge("intersection_overrides_AbstractBazFoo_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__", nonVirtualTargetMethod = "<init>")
+public fun intersection_overrides_AbstractBazFoo_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__(__kt: kotlin.native.internal.NativePtr): Boolean {
+    val ____kt = kotlin.native.internal.ref.dereferenceExternalRCRef(__kt)!!
+    val _result = run { kotlin.native.internal.initInstance(____kt, intersection_overrides.AbstractBazFoo()) }
+    return run { _result; true }
+}
+
+@ExportedBridge("intersection_overrides_AbstractFooBar_baz_get")
+public fun intersection_overrides_AbstractFooBar_baz_get(self: kotlin.native.internal.NativePtr): Int {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.AbstractFooBar
+    val _result = run { __self.baz }
+    return _result
+}
+
+@ExportedBridge("intersection_overrides_AbstractFooBar_fooBar_get")
+public fun intersection_overrides_AbstractFooBar_fooBar_get(self: kotlin.native.internal.NativePtr): Int {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.AbstractFooBar
+    val _result = run { __self.fooBar }
+    return _result
+}
+
+@ExportedBridge("intersection_overrides_AbstractFooBar_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__", nonVirtualTargetMethod = "<init>")
+public fun intersection_overrides_AbstractFooBar_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__(__kt: kotlin.native.internal.NativePtr): Boolean {
+    val ____kt = kotlin.native.internal.ref.dereferenceExternalRCRef(__kt)!!
+    val _result = run { kotlin.native.internal.initInstance(____kt, intersection_overrides.AbstractFooBar()) }
+    return run { _result; true }
+}
+
+@ExportedBridge("intersection_overrides_Bar_bar_get")
+public fun intersection_overrides_Bar_bar_get(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.Bar
+    val _result = run { __self.bar }
+    return _result.objcPtr()
+}
+
+@ExportedBridge("intersection_overrides_Bar_baz_get")
+public fun intersection_overrides_Bar_baz_get(self: kotlin.native.internal.NativePtr): Int {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.Bar
+    val _result = run { __self.baz }
+    return _result
+}
+
+@ExportedBridge("intersection_overrides_Baz_bar_get")
+public fun intersection_overrides_Baz_bar_get(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.Baz
+    val _result = run { __self.bar }
+    return _result.objcPtr()
+}
+
+@ExportedBridge("intersection_overrides_Baz_bar_get_direct", nonVirtualTargetMethod = "<get-bar>")
+public fun intersection_overrides_Baz_bar_get_direct(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.Baz
+    val _result = run { __self.bar }
+    return _result.objcPtr()
+}
+
+@ExportedBridge("intersection_overrides_Baz_baz_get")
+public fun intersection_overrides_Baz_baz_get(self: kotlin.native.internal.NativePtr): Int {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.Baz
+    val _result = run { __self.baz }
+    return _result
+}
+
+@ExportedBridge("intersection_overrides_Baz_fooBar_get")
+public fun intersection_overrides_Baz_fooBar_get(self: kotlin.native.internal.NativePtr): Int {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.Baz
+    val _result = run { __self.fooBar }
+    return _result
+}
+
+@ExportedBridge("intersection_overrides_Baz_foo_get")
+public fun intersection_overrides_Baz_foo_get(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.Baz
+    val _result = run { __self.foo }
+    return _result.objcPtr()
+}
+
+@ExportedBridge("intersection_overrides_Baz_foo_get_direct", nonVirtualTargetMethod = "<get-foo>")
+public fun intersection_overrides_Baz_foo_get_direct(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.Baz
+    val _result = run { __self.foo }
+    return _result.objcPtr()
+}
+
+@ExportedBridge("intersection_overrides_Baz_init_allocate")
+public fun intersection_overrides_Baz_init_allocate(): kotlin.native.internal.NativePtr {
+    val _result = run { kotlin.native.internal.createUninitializedInstance<intersection_overrides.Baz>() }
+    return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
+}
+
+@ExportedBridge("intersection_overrides_Baz_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__")
+public fun intersection_overrides_Baz_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__(__kt: kotlin.native.internal.NativePtr): Boolean {
+    val ____kt = kotlin.native.internal.ref.dereferenceExternalRCRef(__kt)!!
+    val _result = run { kotlin.native.internal.initInstance(____kt, intersection_overrides.Baz()) }
+    return run { _result; true }
+}
+
+@ExportedBridge("intersection_overrides_Foo_baz_get")
+public fun intersection_overrides_Foo_baz_get(self: kotlin.native.internal.NativePtr): Int {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.Foo
+    val _result = run { __self.baz }
+    return _result
+}
+
+@ExportedBridge("intersection_overrides_Foo_foo_get")
+public fun intersection_overrides_Foo_foo_get(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as intersection_overrides.Foo
+    val _result = run { __self.foo }
+    return _result.objcPtr()
+}
+
 @ExportedBridge("namespace_Foo_INSIDE_CLASS_init_allocate")
 public fun namespace_Foo_INSIDE_CLASS_init_allocate(): kotlin.native.internal.NativePtr {
     val _result = run { kotlin.native.internal.createUninitializedInstance<namespace.Foo.INSIDE_CLASS>() }
@@ -789,14 +883,6 @@ public fun namespace_NAMESPACED_CLASS_init_initialize__TypesOfArguments__Swift_U
     return run { _result; true }
 }
 
-@ExportedBridge("namespace_deeper_DATA_OBJECT_WITH_PACKAGE_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___")
-public fun namespace_deeper_DATA_OBJECT_WITH_PACKAGE_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Boolean {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as namespace.deeper.DATA_OBJECT_WITH_PACKAGE
-    val __other = if (other == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(other) as kotlin.Any
-    val _result = run { __self.equals(__other) }
-    return _result
-}
-
 @ExportedBridge("namespace_deeper_DATA_OBJECT_WITH_PACKAGE_foo")
 public fun namespace_deeper_DATA_OBJECT_WITH_PACKAGE_foo(self: kotlin.native.internal.NativePtr): Int {
     val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as namespace.deeper.DATA_OBJECT_WITH_PACKAGE
@@ -808,20 +894,6 @@ public fun namespace_deeper_DATA_OBJECT_WITH_PACKAGE_foo(self: kotlin.native.int
 public fun namespace_deeper_DATA_OBJECT_WITH_PACKAGE_get(): kotlin.native.internal.NativePtr {
     val _result = run { namespace.deeper.DATA_OBJECT_WITH_PACKAGE }
     return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
-}
-
-@ExportedBridge("namespace_deeper_DATA_OBJECT_WITH_PACKAGE_hashCode")
-public fun namespace_deeper_DATA_OBJECT_WITH_PACKAGE_hashCode(self: kotlin.native.internal.NativePtr): Int {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as namespace.deeper.DATA_OBJECT_WITH_PACKAGE
-    val _result = run { __self.hashCode() }
-    return _result
-}
-
-@ExportedBridge("namespace_deeper_DATA_OBJECT_WITH_PACKAGE_toString")
-public fun namespace_deeper_DATA_OBJECT_WITH_PACKAGE_toString(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as namespace.deeper.DATA_OBJECT_WITH_PACKAGE
-    val _result = run { __self.toString() }
-    return _result.objcPtr()
 }
 
 @ExportedBridge("namespace_deeper_DATA_OBJECT_WITH_PACKAGE_value_get")

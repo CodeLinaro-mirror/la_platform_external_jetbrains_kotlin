@@ -18,32 +18,32 @@ package org.jetbrains.kotlin.kapt.stubs
 
 import com.intellij.psi.PsiElement
 import com.sun.tools.javac.code.Flags
-import com.sun.tools.javac.code.TypeTag
 import com.sun.tools.javac.parser.Tokens
-import com.sun.tools.javac.tree.JCTree
-import com.sun.tools.javac.tree.JCTree.*
 import com.sun.tools.javac.tree.TreeMaker
-import com.sun.tools.javac.tree.TreeScanner
+import com.sun.tools.javac.util.Context
 import kotlinx.kapt.KaptIgnored
 import org.jetbrains.kotlin.KtPsiSourceElement
 import org.jetbrains.kotlin.backend.jvm.JvmLoweredDeclarationOrigin
 import org.jetbrains.kotlin.backend.jvm.ir.fileParent
+import org.jetbrains.kotlin.backend.jvm.mapping.MethodSignatureMapper
 import org.jetbrains.kotlin.builtins.PrimitiveType
 import org.jetbrains.kotlin.builtins.StandardNames
+import org.jetbrains.kotlin.builtins.functions.isBuiltin
 import org.jetbrains.kotlin.builtins.jvm.JavaToKotlinClassMap
 import org.jetbrains.kotlin.codegen.AsmUtil
 import org.jetbrains.kotlin.codegen.coroutines.SUSPEND_FUNCTION_COMPLETION_PARAMETER_NAME
+import org.jetbrains.kotlin.codegen.signature.BothSignatureWriter
+import org.jetbrains.kotlin.config.LanguageVersion
 import org.jetbrains.kotlin.constant.*
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
-import org.jetbrains.kotlin.fir.FirElement
+import org.jetbrains.kotlin.fir.*
 import org.jetbrains.kotlin.fir.analysis.checkers.classKind
 import org.jetbrains.kotlin.fir.backend.FirAnnotationSourceElement
 import org.jetbrains.kotlin.fir.backend.FirMetadataSource
-import org.jetbrains.kotlin.fir.containingClassLookupTag
+import org.jetbrains.kotlin.fir.backend.jvm.FirJvmTypeMapper
 import org.jetbrains.kotlin.fir.declarations.*
 import org.jetbrains.kotlin.fir.expressions.*
-import org.jetbrains.kotlin.fir.psi
 import org.jetbrains.kotlin.fir.references.impl.FirPropertyFromParameterResolvedNamedReference
 import org.jetbrains.kotlin.fir.references.resolved
 import org.jetbrains.kotlin.fir.references.toResolvedEnumEntrySymbol
@@ -52,6 +52,7 @@ import org.jetbrains.kotlin.fir.resolve.diagnostics.ConeUnresolvedNameError
 import org.jetbrains.kotlin.fir.resolve.fullyExpandedType
 import org.jetbrains.kotlin.fir.resolve.providers.firProvider
 import org.jetbrains.kotlin.fir.resolve.providers.symbolProvider
+import org.jetbrains.kotlin.fir.resolve.substitution.AbstractConeSubstitutor
 import org.jetbrains.kotlin.fir.resolve.transformers.PackageResolutionResult
 import org.jetbrains.kotlin.fir.resolve.transformers.body.resolve.FirArrayOfCallTransformer
 import org.jetbrains.kotlin.fir.resolve.transformers.resolveToPackageOrClass
@@ -66,41 +67,97 @@ import org.jetbrains.kotlin.ir.UNDEFINED_OFFSET
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.IrAnnotation
 import org.jetbrains.kotlin.ir.expressions.impl.IrConstImpl
-import org.jetbrains.kotlin.ir.interpreter.toConstantValue
-import org.jetbrains.kotlin.ir.types.IrErrorType
-import org.jetbrains.kotlin.ir.types.IrType
-import org.jetbrains.kotlin.ir.types.classOrNull
-import org.jetbrains.kotlin.ir.types.isAny
+import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.kapt.KaptContextForStubGeneration
 import org.jetbrains.kotlin.kapt.base.*
 import org.jetbrains.kotlin.kapt.base.javac.kaptError
 import org.jetbrains.kotlin.kapt.base.javac.reportKaptError
 import org.jetbrains.kotlin.kapt.base.stubs.KaptStubLineInformation
-import org.jetbrains.kotlin.kapt.base.util.TopLevelJava9Aware
-import org.jetbrains.kotlin.kapt.javac.KaptJavaFileObject
+import org.jetbrains.kotlin.kapt.base.stubs.KotlinPosition
 import org.jetbrains.kotlin.kapt.javac.KaptTreeMaker
 import org.jetbrains.kotlin.kapt.stubs.ErrorTypeCorrector.TypeKind.*
+import org.jetbrains.kotlin.kapt.stubs.SignatureParser.ClassGenericSignature
 import org.jetbrains.kotlin.kapt.util.*
 import org.jetbrains.kotlin.load.java.JvmAbi
-import org.jetbrains.kotlin.name.FqName
-import org.jetbrains.kotlin.name.Name
-import org.jetbrains.kotlin.name.StandardClassIds
-import org.jetbrains.kotlin.name.isOneSegmentFQN
+import org.jetbrains.kotlin.load.kotlin.TypeMappingMode
+import org.jetbrains.kotlin.name.*
 import org.jetbrains.kotlin.psi.*
 import org.jetbrains.kotlin.resolve.jvm.JvmPrimitiveType
 import org.jetbrains.kotlin.resolve.source.getPsi
 import org.jetbrains.kotlin.types.ConstantValueKind
-import org.jetbrains.kotlin.util.PrivateForInline
+import org.jetbrains.kotlin.util.ArrayLiteralResolution
 import org.jetbrains.org.objectweb.asm.Opcodes
 import org.jetbrains.org.objectweb.asm.Type
 import org.jetbrains.org.objectweb.asm.tree.*
 import java.io.File
+import java.lang.Deprecated
+import java.util.*
 import javax.lang.model.element.ElementKind
-import kotlin.math.sign
-import com.sun.tools.javac.util.List as JavacList
+import kotlin.collections.emptyList
 
-class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val generateNonExistentClass: Boolean) {
+abstract class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val generateNonExistentClass: Boolean) {
+    internal companion object {
+        val NON_EXISTENT_CLASS_NAME = FqName("error.NonExistentClass")
+
+        fun create(kaptContext: KaptContextForStubGeneration, generateNonExistentClass: Boolean): KaptStubConverter =
+            when (kaptContext.options.stubGenerationScheme) {
+                StubGenerationScheme.JTREE -> KaptStubJTreeConverter(kaptContext, generateNonExistentClass)
+                StubGenerationScheme.DIRECT -> KaptStubDirectConverter(kaptContext, generateNonExistentClass)
+            }
+    }
+
+    abstract fun convert(): List<KaptStub>
+
+    abstract class KaptStub(
+        private val kaptMetadata: ByteArray? = null,
+    ) {
+        internal abstract fun packageName(): String
+
+        internal abstract fun simpleClassName(): String
+
+        internal abstract fun sourceFileName(): String
+
+        abstract fun getText(context: Context): String
+
+        fun metadataToWrite(forSource: File): Pair<File, ByteArray>? {
+            if (kaptMetadata == null) return null
+
+            val metadataFile = File(
+                forSource.parentFile,
+                forSource.nameWithoutExtension + KaptStubLineInformation.KAPT_METADATA_EXTENSION
+            )
+
+            return metadataFile to kaptMetadata
+        }
+
+        fun writeMetadataIfNeeded(forSource: File, report: ((File) -> Unit)? = null) {
+            val [metadataFile, metadata] = metadataToWrite(forSource) ?: return
+
+            report?.invoke(metadataFile)
+            metadataFile.writeBytes(metadata)
+        }
+    }
+
+}
+
+abstract class ParameterizedKaptStubConverter<
+        Element,
+        Expression : Element,
+        Statement : Element,
+        ClassDecl : Statement,
+        VariableDecl : Statement,
+        Annotation : Expression,
+        TypeParameter : Element,
+        MethodDecl : Element,
+        Modifiers : Element,
+        Block : Statement,
+        >(
+    kaptContext: KaptContextForStubGeneration,
+    generateNonExistentClass: Boolean,
+) :
+    KaptStubConverter(kaptContext, generateNonExistentClass) {
+
     internal companion object {
         private const val VISIBILITY_MODIFIERS = (Opcodes.ACC_PUBLIC or Opcodes.ACC_PRIVATE or Opcodes.ACC_PROTECTED).toLong()
         private const val MODALITY_MODIFIERS = (Opcodes.ACC_FINAL or Opcodes.ACC_ABSTRACT).toLong()
@@ -124,8 +181,6 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
 
         private val KOTLIN_METADATA_ANNOTATION = Metadata::class.java.name
 
-        val NON_EXISTENT_CLASS_NAME = FqName("error.NonExistentClass")
-
         private val JAVA_KEYWORD_FILTER_REGEX = "[a-z]+".toRegex()
 
         @Suppress("UselessCallOnNotNull") // nullable toString(), KT-27724
@@ -138,24 +193,17 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
     private val strictMode = kaptContext.options[KaptFlag.STRICT]
     private val stripMetadata = kaptContext.options[KaptFlag.STRIP_METADATA]
 
-    val bindings: Map<String, KaptJavaFileObject>
-        field = mutableMapOf<String, KaptJavaFileObject>()
-
     private val typeMapper = KaptTypeMapper
 
     val treeMaker = TreeMaker.instance(kaptContext.context) as KaptTreeMaker
 
-    private val signatureParser = SignatureParser(treeMaker)
-
-    private val kdocCommentKeeper = KaptDocCommentKeeper(kaptContext)
+    private val signatureParser = SignatureParser(this)
 
     private val importsFromRoot by lazy(::collectImportsFromRootPackage)
 
-    private val compiledClassByName = kaptContext.compiledClasses.associateBy { it.name!! }
+    private val compiledClassByName = kaptContext.compiledClassByName
 
     private var done = false
-
-    private val treeMakerImportMethod = TreeMaker::class.java.declaredMethods.single { it.name == "Import" }
 
     internal val typeReferenceToFirType = mutableMapOf<KtTypeReference, ConeKotlinType>().apply {
         for (file in kaptContext.firFiles) {
@@ -178,7 +226,34 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         }
     }
 
-    fun convert(): List<KaptStub> {
+    private val firJvmTypeMapper: FirJvmTypeMapper? = kaptContext.firSession?.let(::FirJvmTypeMapper)
+
+    private val irTypeSystem = IrTypeSystemContextImpl(kaptContext.irBuiltIns)
+
+    private val legacyFunctionTypeKindProjector: LegacyFunctionTypeKindProjector? =
+        kaptContext.firSession?.let(::LegacyFunctionTypeKindProjector)
+
+    private fun projectLegacyFunctionTypeKindsIfNeeded(
+        typeReference: KtTypeReference?,
+        typeMappingMode: TypeMappingMode,
+    ): Expression? {
+        val firType = typeReference?.let(typeReferenceToFirType::get) ?: return null
+        val projectedType = legacyFunctionTypeKindProjector?.projectIfNeeded(firType) ?: return null
+        val typeMapper = firJvmTypeMapper ?: return null
+        val signatureWriter = BothSignatureWriter(BothSignatureWriter.Mode.TYPE)
+        val asmType: Type = typeMapper.mapType(projectedType, typeMappingMode, signatureWriter)
+        val signature = signatureWriter.makeJavaGenericSignature()
+        return parseFieldSignatureOrUseAsmType(signature, asmType)
+    }
+
+    private fun parseFieldSignatureOrUseAsmType(signature: String?, asmType: Type): Expression =
+        if (signature == null) {
+            makeType(asmType)
+        } else {
+            signatureParser.parseFieldSignature(signature)
+        }
+
+    override fun convert(): List<KaptStub> {
         if (kaptContext.logger.isVerbose) {
             dumpDeclarationOrigins()
         }
@@ -189,7 +264,7 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         val stubs = kaptContext.compiledClasses.mapNotNullTo(mutableListOf()) { convertTopLevelClass(it) }
 
         if (generateNonExistentClass) {
-            stubs += KaptStub(generateNonExistentClass())
+            stubs += makeNonExistentClassStub()
         }
 
         return stubs
@@ -208,40 +283,6 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         }
     }
 
-    private fun generateNonExistentClass(): JCCompilationUnit {
-        val nonExistentClass = treeMaker.ClassDef(
-            treeMaker.Modifiers((Flags.PUBLIC or Flags.FINAL).toLong()),
-            treeMaker.name(NON_EXISTENT_CLASS_NAME.shortName().asString()),
-            JavacList.nil(),
-            null,
-            JavacList.nil(),
-            JavacList.nil()
-        )
-
-        val topLevel = treeMaker.TopLevelJava9Aware(treeMaker.FqName(NON_EXISTENT_CLASS_NAME.parent()), JavacList.of(nonExistentClass))
-
-        topLevel.sourcefile = KaptJavaFileObject(topLevel, nonExistentClass)
-
-        // We basically don't need to add binding for NonExistentClass
-        return topLevel
-    }
-
-    class KaptStub(val file: JCCompilationUnit, private val kaptMetadata: ByteArray? = null) {
-        fun writeMetadataIfNeeded(forSource: File, report: ((File) -> Unit)? = null) {
-            if (kaptMetadata == null) {
-                return
-            }
-
-            val metadataFile = File(
-                forSource.parentFile,
-                forSource.nameWithoutExtension + KaptStubLineInformation.KAPT_METADATA_EXTENSION
-            )
-
-            report?.invoke(metadataFile)
-            metadataFile.writeBytes(kaptMetadata)
-        }
-    }
-
     private fun convertTopLevelClass(clazz: ClassNode): KaptStub? {
         val declaration = kaptContext.origins[clazz]?.declaration ?: return null
 
@@ -252,97 +293,42 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
 
         val packageName = declaration.fileParent.packageFqName.asString()
 
-        val packageClause = if (packageName.isEmpty()) null else treeMaker.FqName(packageName)
-
-        val classDeclaration = convertClass(clazz, lineMappings, packageName) ?: return null
-
-        classDeclaration.mods.annotations = classDeclaration.mods.annotations
-
-        val firFile = findFirFile(declaration)
-        val imports = convertImports(firFile, classDeclaration)
-
-        val classes = JavacList.of<JCTree>(classDeclaration)
-
-        val topLevel = treeMaker.TopLevelJava9Aware(packageClause, imports + classes)
-        topLevel.docComments = kdocCommentKeeper.getDocTable(topLevel)
-
-        KaptJavaFileObject(topLevel, classDeclaration).apply {
-            topLevel.sourcefile = this
-            bindings[clazz.name] = this
-        }
-
-        postProcess(topLevel)
-
-        return KaptStub(topLevel, lineMappings.serialize())
+        return makeStubForTopLevelClass(declaration, lineMappings, packageName, clazz)
     }
 
-    private fun findFirFile(irClass: IrDeclaration): FirFile? =
+    protected fun findFirFile(irClass: IrDeclaration): FirFile? =
         when (val metadata = (irClass as? IrClass)?.metadata) {
             is FirMetadataSource.Class -> kaptContext.firSession?.firProvider?.getFirClassifierContainerFile(metadata.fir.symbol)
             is FirMetadataSource.File -> metadata.fir
             else -> null
         }
 
-    private fun postProcess(topLevel: JCCompilationUnit) {
-        topLevel.accept(object : TreeScanner() {
-            override fun visitClassDef(clazz: JCClassDecl) {
-                // Delete enums inside enum values
-                if (clazz.isEnum()) {
-                    for (child in clazz.defs) {
-                        if (child is JCVariableDecl) {
-                            deleteAllEnumsInside(child)
-                        }
-                    }
-                }
+    protected fun convertImports(firFile: FirFile?, classSimpleName: String): List<Element> {
+        if (!correctErrorTypes) return emptyList()
 
-                super.visitClassDef(clazz)
-            }
-
-            private fun JCClassDecl.isEnum() = mods.flags and Opcodes.ACC_ENUM.toLong() != 0L
-
-            private fun deleteAllEnumsInside(def: JCTree) {
-                def.accept(object : TreeScanner() {
-                    override fun visitClassDef(clazz: JCClassDecl) {
-                        clazz.defs = mapJList(clazz.defs) { child ->
-                            if (child is JCClassDecl && child.isEnum()) null else child
-                        }
-
-                        super.visitClassDef(clazz)
-                    }
-                })
-            }
-        })
-    }
-
-    private fun convertImports(firFile: FirFile?, classDeclaration: JCClassDecl): JavacList<JCTree> {
-        if (!correctErrorTypes) return JavacList.nil()
-
-        val imports = mutableListOf<JCImport>()
+        val imports = mutableListOf<Element>()
         val importedShortNames = mutableSetOf<String>()
 
         val addImport = fun(fqName: FqName, isAllUnder: Boolean) {
-            val importedExpr = treeMaker.FqName(fqName.asString())
             if (isAllUnder) {
-                imports += treeMakerImportMethod.invoke(
-                    treeMaker, treeMaker.Select(importedExpr, treeMaker.nameTable.names.asterisk), false
-                ) as JCImport
+                imports += makeStarImport(fqName)
             } else {
                 if (importedShortNames.add(fqName.shortName().asString())) {
-                    imports += treeMakerImportMethod.invoke(treeMaker, importedExpr, false) as JCImport
+                    imports += makeSingleImport(fqName)
                 }
             }
         }
 
         if (firFile != null) {
-            convertImportsFir(firFile, classDeclaration, addImport)
+            convertImportsFir(firFile, classSimpleName, addImport)
         }
 
-        return JavacList.from(imports)
+        return imports
     }
 
     private fun convertImportsFir(
         file: FirFile,
-        classDeclaration: JCClassDecl,
+        classSimpleName: String,
         addImport: (fqName: FqName, isAllUnder: Boolean) -> Unit,
     ) {
         val firSession = file.moduleData.session
@@ -356,7 +342,7 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
             if (!isValidQualifiedName(importedFqName)) continue
 
             val shortName = importedFqName.shortName()
-            if (shortName.asString() == classDeclaration.simpleName.toString()) continue
+            if (shortName.asString() == classSimpleName) continue
 
             val isTopLevelCallable = firSession.symbolProvider.getTopLevelCallableSymbols(importedFqName.parent(), shortName).isNotEmpty()
             if (isTopLevelCallable) continue
@@ -378,7 +364,7 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         }
     }
 
-    private fun convertClass(clazz: ClassNode, lineMappings: KaptLineMappingCollector, packageFqName: String): JCClassDecl? {
+    protected fun convertClass(clazz: ClassNode, lineMappings: KaptLineMappingCollector, packageFqName: String): Pair<String, ClassDecl>? {
         if (isSynthetic(clazz.access)) return null
         if (!checkIfValidTypeName(clazz, Type.getObjectType(clazz.name))) return null
 
@@ -399,14 +385,18 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         val simpleName = declaration.name.asString()
         if (!isValidIdentifier(simpleName)) return null
 
-        val interfaces = mapJList(clazz.interfaces) {
-            if (isAnnotation && it == "java/lang/annotation/Annotation") return@mapJList null
-            treeMaker.FqName(treeMaker.getQualifiedName(it))
+        val rawSuperClass = makeQualifiedName(clazz.superName)
+        val rawInterfaces = clazz.interfaces.mapNotNull {
+            if (isAnnotation && it == "java/lang/annotation/Annotation") return@mapNotNull null
+            makeQualifiedName(it)
         }
 
-        val superClass = treeMaker.FqName(treeMaker.getQualifiedName(clazz.superName))
+        lineMappings.registerClass(clazz)
+        val classPosition = lineMappings.getPosition(clazz)
 
-        val genericType = signatureParser.parseClassSignature(clazz.signature, superClass, interfaces)
+        val genericType = if (clazz.signature != null)
+            signatureParser.parseClassSignature(clazz.signature)
+        else ClassGenericSignature(emptyList(), rawSuperClass, rawInterfaces)
 
         class EnumValueData(val field: FieldNode, val innerClass: InnerClassNode?, val correspondingClass: ClassNode?)
 
@@ -430,80 +420,86 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
             EnumValueData(field, foundInnerClass, correspondingClass)
         }
 
-        val enumValues: JavacList<JCTree> = mapJList(enumValuesData) { data ->
+        val enumValues: List<VariableDecl> = enumValuesData.mapNotNull { data ->
+            // Historically, the first available constructor is used for all values
+            // First two arguments are synthetic and are dropped
             val constructorArguments = Type.getArgumentTypes(clazz.methods.firstOrNull {
-                it.name == "<init>" && Type.getArgumentsAndReturnSizes(it.desc).shr(2) >= 2
+                it.name == "<init>" && Type.getArgumentCount(it.desc) >= 2
             }?.desc ?: "()Z")
 
-            val args = mapJList(constructorArguments.drop(2)) { convertLiteralExpression(clazz, getDefaultValue(it)) }
+            val args = constructorArguments.drop(2).mapNotNull {
+                convertLiteral(clazz, getDefaultValue(it))
+            }
 
-            val def = data.correspondingClass?.let { convertClass(it, lineMappings, packageFqName) }
+            val def = data.correspondingClass?.let { convertClass(it, lineMappings, packageFqName)?.second }
+            val initializer = makeEnumValueInitializer(data.field.name, args, def)
 
-            @Suppress("InconsistentCommentForJavaParameter")
             convertField(
-                data.field, clazz, lineMappings, packageFqName, treeMaker.NewClass(
-                    /* enclosing = */ null,
-                    /* typeArgs = */ JavacList.nil(),
-                    /* clazz = */ treeMaker.Ident(treeMaker.name(data.field.name)),
-                    /* args = */ args,
-                    /* def = */ def
-                )
+                data.field, clazz, lineMappings, packageFqName, initializer
             )
         }
 
-        val fieldsPositions = mutableMapOf<JCTree, MemberData>()
-        val fields = mapJList<FieldNode, JCTree>(clazz.fields) { fieldNode ->
-            if (fieldNode.isEnumValue()) {
-                null
-            } else {
-                convertField(fieldNode, clazz, lineMappings, packageFqName)?.also {
-                    fieldsPositions[it] = MemberData(fieldNode.name, fieldNode.desc, lineMappings.getPosition(clazz, fieldNode))
-                }
+        val convertedFieldsWithNode: List<Pair<FieldNode, VariableDecl>> =
+            clazz.fields.filter { !it.isEnumValue() }.mapNotNull { fieldNode ->
+                convertField(fieldNode, clazz, lineMappings, packageFqName)?.let { fieldNode to it }
             }
-        }
+        val sortedConvertedFields: List<VariableDecl> = sortClassMembers(convertedFieldsWithNode, classPosition) {
+            val fieldNode = it.first
+            MemberData(fieldNode.name, fieldNode.desc, lineMappings.getPosition(clazz, fieldNode))
+        }.map { it.second }
 
-        val methodsPositions = mutableMapOf<JCTree, MemberData>()
-        val methods = mapJList<MethodNode, JCTree>(clazz.methods) { methodNode ->
-            if (isEnum) {
-                if (methodNode.name == "values" && methodNode.desc == "()[L${clazz.name};") return@mapJList null
-                if (methodNode.name == "valueOf" && methodNode.desc == "(Ljava/lang/String;)L${clazz.name};") return@mapJList null
+        fun MethodNode.isImplicitEnumMethod() = isEnum && (
+                name == "values" && desc == "()[L${clazz.name};" ||
+                        name == "valueOf" && desc == "(Ljava/lang/String;)L${clazz.name};")
+
+        val convertedMethodsWithNode: List<Pair<MethodNode, MethodDecl>> =
+            clazz.methods.filter { !it.isImplicitEnumMethod() }.mapNotNull { methodNode ->
+                convertMethod(methodNode, clazz, lineMappings, packageFqName, declaration)?.let { methodNode to it }
             }
+        val sortedConvertedMethods: List<MethodDecl> = sortClassMembers(convertedMethodsWithNode, classPosition) {
+            val methodNode = it.first
+            MemberData(methodNode.name, methodNode.desc, lineMappings.getPosition(clazz, methodNode))
+        }.map { it.second }
 
-            convertMethod(methodNode, clazz, lineMappings, packageFqName, declaration.isInner)?.also {
-                methodsPositions[it] = MemberData(methodNode.name, methodNode.desc, lineMappings.getPosition(clazz, methodNode))
-            }
+        val nestedClasses: List<ClassDecl> = clazz.innerClasses.mapNotNull { innerClass ->
+            if (enumValuesData.any { it.innerClass == innerClass }) return@mapNotNull null
+            if (innerClass.outerName != clazz.name) return@mapNotNull null
+            val innerClassNode = compiledClassByName[innerClass.name] ?: return@mapNotNull null
+            convertClass(innerClassNode, lineMappings, packageFqName)?.second
         }
-
-        val nestedClasses = mapJList<InnerClassNode, JCTree>(clazz.innerClasses) { innerClass ->
-            if (enumValuesData.any { it.innerClass == innerClass }) return@mapJList null
-            if (innerClass.outerName != clazz.name) return@mapJList null
-            val innerClassNode = compiledClassByName[innerClass.name] ?: return@mapJList null
-            convertClass(innerClassNode, lineMappings, packageFqName)
-        }
-
-        lineMappings.registerClass(clazz)
 
         val superTypes = calculateSuperTypes(clazz, genericType, declaration)
 
-        val classPosition = lineMappings.getPosition(clazz)
-        val sortedFields = JavacList.from(fields.sortedWith(MembersPositionComparator(classPosition, fieldsPositions)))
-        val sortedMethods = JavacList.from(methods.sortedWith(MembersPositionComparator(classPosition, methodsPositions)))
-
-        return treeMaker.ClassDef(
+        return simpleName to makeClassDecl(
+            clazz,
+            simpleName,
             modifiers,
-            treeMaker.name(simpleName),
-            genericType.typeParameters,
-            superTypes.superClass,
-            superTypes.interfaces,
-            enumValues + sortedFields + sortedMethods + nestedClasses
-        ).keepKdocCommentsIfNecessary(clazz)
+            genericType,
+            superTypes,
+            enumValues,
+            sortedConvertedFields,
+            sortedConvertedMethods,
+            nestedClasses
+        )
     }
 
-    private class ClassSupertypes(val superClass: JCExpression?, val interfaces: JavacList<JCExpression>)
+    private inline fun <T> sortClassMembers(
+        members: List<T>,
+        classPosition: KotlinPosition?,
+        memberDataProvider: (T) -> MemberData,
+    ): List<T> {
+        val positionsMap = IdentityHashMap<T, MemberData>(members.size).also {
+            members.associateWithTo(it, memberDataProvider)
+        }
+        return members.sortedWith(MembersPositionComparator(classPosition, positionsMap))
+    }
+
+    protected class ClassSupertypes<Expr>(val superClass: Expr?, val interfaces: List<Expr>)
+    private class SuperTypeCalculationFailure : RuntimeException()
 
     private fun calculateSuperTypes(
-        clazz: ClassNode, genericType: SignatureParser.ClassGenericSignature, declaration: IrDeclaration,
-    ): ClassSupertypes {
+        clazz: ClassNode, genericType: ClassGenericSignature<Expression, TypeParameter>, declaration: IrDeclaration,
+    ): ClassSupertypes<Expression> {
         val hasSuperClass = clazz.superName != "java/lang/Object" && !clazz.isEnum()
 
         val defaultSuperTypes = ClassSupertypes(
@@ -534,18 +530,16 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
             return defaultSuperTypes
         }
 
-        class SuperTypeCalculationFailure : RuntimeException()
-
-        fun nonErrorType(ref: () -> KtTypeReference?): JCExpression {
+        fun nonErrorType(ref: () -> KtTypeReference?): Expression {
             assert(correctErrorTypes)
 
-            return getNonErrorType<JCExpression>(true, SUPER_TYPE, ref) { throw SuperTypeCalculationFailure() }
+            return getNonErrorType<Expression>(true, SUPER_TYPE, ref) { throw SuperTypeCalculationFailure() }
         }
 
         return try {
             ClassSupertypes(
                 superClass?.let { nonErrorType { it } },
-                mapJList(superInterfaces) { nonErrorType { it } }
+                superInterfaces.map { nonErrorType { it } }
             )
         } catch (_: SuperTypeCalculationFailure) {
             defaultSuperTypes
@@ -655,7 +649,7 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
     // Java forbids outer and inner class names to be the same. Check if the names are different
     private tailrec fun doesInnerClassNameConflictWithOuter(
         clazz: ClassNode,
-        outerClass: ClassNode? = findContainingClassNode(clazz)
+        outerClass: ClassNode? = findContainingClassNode(clazz),
     ): Boolean {
         if (outerClass == null) return false
         if (treeMaker.getSimpleName(clazz) == treeMaker.getSimpleName(outerClass)) return true
@@ -687,8 +681,8 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         containingClass: ClassNode,
         lineMappings: KaptLineMappingCollector,
         packageFqName: String,
-        explicitInitializer: JCExpression? = null
-    ): JCVariableDecl? {
+        explicitInitializer: Expression? = null,
+    ): VariableDecl? {
         if (isSynthetic(field.access) || isIgnored(field.invisibleAnnotations)) return null
         val declaration = kaptContext.origins[field]?.declaration
 
@@ -699,41 +693,54 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
             declaration?.annotations.orEmpty()
         )
 
+        val isEnumField = isEnum(field.access)
         val name = field.name
         if (!isValidIdentifier(name)) return null
 
-        val type = Type.getType(field.desc)
+        val asmType = Type.getType(field.desc)
+        val irField = declaration as? IrField
 
-        if (!checkIfValidTypeName(containingClass, type)) {
+        if (!checkIfValidTypeName(containingClass, asmType)) {
             return null
         }
 
-        fun typeFromAsm() = signatureParser.parseFieldSignature(field.signature, treeMaker.Type(type))
+        val fieldTypeReference =
+            (kaptContext.origins[field]?.element as? KtCallableDeclaration)
+                ?.takeIf { it !is KtFunction }
+                ?.typeReference
+
+        val fieldTypeMappingMode = irField?.let {
+            if (it.correspondingPropertySymbol?.owner?.isVar == true) {
+                MethodSignatureMapper.getTypeMappingModeForParameter(irTypeSystem, it, it.type)
+            } else {
+                MethodSignatureMapper.getTypeMappingModeForReturnType(irTypeSystem, it, it.type)
+            }
+        }
 
         // Enum type must be an identifier (Javac requirement)
-        val typeExpression = if (isEnum(field.access)) {
-            treeMaker.SimpleName(treeMaker.getQualifiedName(type).substringAfterLast('.'))
+        val convertedType = if (isEnumField) {
+            val name = treeMaker.getQualifiedName(asmType).substringAfterLast('.')
+            makeSimpleName(name)
         } else {
             getNonErrorType(
-                (declaration as? IrField)?.type?.containsErrorTypes() == true,
+                irField?.type?.containsErrorTypes() == true,
                 RETURN_TYPE,
-                ktTypeProvider = {
-                    val fieldOrigin = (kaptContext.origins[field]?.element as? KtCallableDeclaration)
-                        ?.takeIf { it !is KtFunction }
-
-                    fieldOrigin?.typeReference
-                },
-                ifNonError = ::typeFromAsm
+                ktTypeProvider = { fieldTypeReference },
+                ifNonError = {
+                    fieldTypeMappingMode?.let { projectLegacyFunctionTypeKindsIfNeeded(fieldTypeReference, it) }
+                        ?: parseFieldSignatureOrUseAsmType(field.signature, asmType)
+                }
             )
         }
 
         lineMappings.registerField(containingClass, field)
 
         val initializer = explicitInitializer ?: convertPropertyInitializer(containingClass, field)
-        return treeMaker.VarDef(modifiers, treeMaker.name(name), typeExpression, initializer).keepKdocCommentsIfNecessary(field)
+
+        return makeField(field, modifiers, initializer, convertedType)
     }
 
-    private fun convertPropertyInitializer(containingClass: ClassNode, field: FieldNode): JCExpression? {
+    private fun convertPropertyInitializer(containingClass: ClassNode, field: FieldNode): Expression? {
         val value = field.value
 
         val irField = kaptContext.origins[field]?.declaration as? IrField
@@ -758,14 +765,14 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
 
         if (isFinal(field.access)) {
             val type = Type.getType(field.desc)
-            return convertLiteralExpression(containingClass, getDefaultValue(type))
+            return convertLiteral(containingClass, getDefaultValue(type))
         }
 
         return null
     }
 
-    @OptIn(SymbolInternals::class, DirectDeclarationsAccess::class)
-    private fun convertNonConstPropertyInitializerFir(property: FirProperty, containingClass: ClassNode): JCExpression? {
+    @OptIn(SymbolInternals::class)
+    private fun convertNonConstPropertyInitializerFir(property: FirProperty, containingClass: ClassNode): Expression? {
         val propertyInitializer = property.initializer ?: return null
         val reference = propertyInitializer.toReference(kaptContext.firSession!!)
         val expression =
@@ -780,11 +787,11 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
     private fun evaluateFirExpression(initialExpression: FirExpression): Any? {
         val session = kaptContext.firSession!!
         val expression =
-            if (initialExpression is FirFunctionCall)
+            if (initialExpression is FirFunctionCall && withSession(session) { useArrayLiteralResolution() }) {
+                @OptIn(ArrayLiteralResolution::class)
                 FirArrayOfCallTransformer().transformFunctionCall(initialExpression, session)
-            else initialExpression
+            } else initialExpression
 
-        @OptIn(PrivateConstantEvaluatorAPI::class, PrivateForInline::class)
         val result = try {
             expression.evaluateAs<FirElement>(session)
         } catch (_: Exception) {
@@ -814,10 +821,18 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         }
     }
 
+    @Suppress("RedundantIf")
     private fun IrElement.isInsideCompanionObject(): Boolean {
         val parent = (this as? IrDeclaration)?.parent ?: return false
         if (parent is IrClass && parent.isCompanion) return true
         return parent.isInsideCompanionObject()
+    }
+
+    // @JvmExposeBoxed generates an exposed function, which is not an override.
+    private fun IrSimpleFunction.isJvmOverride(): Boolean = when {
+        overriddenSymbols.isEmpty() -> false
+        !hasAnnotation(JvmStandardClassIds.JVM_EXPOSE_BOXED_ANNOTATION_FQ_NAME) -> true
+        else -> overriddenSymbols.any { it.owner.name == name }
     }
 
     private fun convertMethod(
@@ -825,8 +840,8 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         containingClass: ClassNode,
         lineMappings: KaptLineMappingCollector,
         packageFqName: String,
-        isInner: Boolean
-    ): JCMethodDecl? {
+        irClass: IrClass,
+    ): MethodDecl? {
         if (isIgnored(method.invisibleAnnotations)) return null
         val declaration = kaptContext.origins[method]?.declaration as? IrFunction ?: return null
 
@@ -835,7 +850,7 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
 
         if (isSynthetic(method.access) && !isAnnotationHolderForProperty) return null
 
-        val isOverridden = declaration is IrOverridableDeclaration<*> && declaration.overriddenSymbols.isNotEmpty()
+        val isOverridden = declaration is IrSimpleFunction && declaration.isJvmOverride()
         val visibleAnnotations = if (isOverridden) {
             (method.visibleAnnotations ?: emptyList()) + AnnotationNode(Type.getType(Override::class.java).descriptor)
         } else {
@@ -856,14 +871,10 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
             ElementKind.METHOD, packageFqName, visibleAnnotations, method.invisibleAnnotations, declaration.annotations
         )
 
-        if (containingClass.isInterface() && !method.isAbstract() && !method.isStatic() && (method.access and Opcodes.ACC_PRIVATE == 0)) {
-            modifiers.flags = modifiers.flags or Flags.DEFAULT
-        }
-
         val asmReturnType = Type.getReturnType(method.desc)
-        val jcReturnType = if (isConstructor) null else treeMaker.Type(asmReturnType)
+        val returnType = if (isConstructor) null else makeType(asmReturnType)
 
-        val parametersInfo = method.getParametersInfo(containingClass, isInner, declaration)
+        val parametersInfo = method.getParametersInfo(containingClass, irClass.isInner, declaration)
 
         if (!checkIfValidTypeName(containingClass, asmReturnType)
             || parametersInfo.any { !checkIfValidTypeName(containingClass, it.type) }
@@ -871,8 +882,14 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
             return null
         }
 
-        @Suppress("NAME_SHADOWING")
-        val parameters = mapJListIndexed(parametersInfo) { index, info ->
+        val parameterTypes = parametersInfo.map { info -> makeType(info.type) }
+
+        // Kotlin @Throws arguments are class literals, so cannot be generic and do not need refinement from the generic signature.
+        val exceptionTypes = method.exceptions.map { makeQualifiedName(it) }
+
+        val genericSignature = extractMethodSignatureTypes(declaration, exceptionTypes, returnType, method, parameterTypes)
+
+        val parameters: List<VariableDecl> = parametersInfo.mapIndexed { index, info ->
             val lastParameter = index == parametersInfo.lastIndex
             val isArrayType = info.type.sort == Type.ARRAY
 
@@ -892,22 +909,19 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
                 isValidIdentifier(info.name) -> info.name
                 else -> "p" + index + "_" + info.name.hashCode().ushr(1)
             }
-            val type = treeMaker.Type(info.type)
-            treeMaker.VarDef(modifiers, treeMaker.name(name), type, null)
+            val type = genericSignature.parameterTypes[index]
+
+            makeParameter(name, type, modifiers, varargs != 0L)
         }
 
-        val exceptionTypes = mapJList(method.exceptions) { treeMaker.FqName(it) }
+        val defaultValue = method.annotationDefault?.let { convertLiteral(containingClass, it) }
 
-        val [genericSignature, returnType] = extractMethodSignatureTypes(declaration, exceptionTypes, jcReturnType, method, parameters)
-
-        val defaultValue = method.annotationDefault?.let { convertLiteralExpression(containingClass, it) }
-
-        val body = if (defaultValue != null) {
+        val body: Block? = if (defaultValue != null) {
             null
         } else if (isAbstract(method.access)) {
             null
         } else if (isConstructor && containingClass.isEnum()) {
-            treeMaker.Block(0, JavacList.nil())
+            makeBlock(emptyList())
         } else if (isConstructor) {
             val superClass = declaration.parentAsClass.getNonErrorSuperClassNotAny()
             val superClassConstructor =
@@ -916,32 +930,37 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
                             it.origin != JvmLoweredDeclarationOrigin.SYNTHETIC_ACCESSOR_FOR_HIDDEN_CONSTRUCTOR
                 }
 
-            val superClassConstructorCall = if (superClassConstructor != null) {
-                val args = mapJList(superClassConstructor.parameters) { param ->
+            val superClassConstructorCall: List<Statement> = if (superClassConstructor != null) {
+                val args = superClassConstructor.parameters.map { param ->
                     val defaultValue = IrConstImpl.defaultValueForType(UNDEFINED_OFFSET, UNDEFINED_OFFSET, param.type)
-                    convertLiteralExpression(containingClass, defaultValue.value)
+                    convertLiteral(containingClass, defaultValue.value)
                 }
-                val call = treeMaker.Apply(JavacList.nil(), treeMaker.SimpleName("super"), args)
-                JavacList.of<JCStatement>(treeMaker.Exec(call))
+                listOf(makeSimpleCallStatement("super", args))
             } else {
-                JavacList.nil()
+                emptyList()
             }
 
-            treeMaker.Block(0, superClassConstructorCall)
+            makeBlock(superClassConstructorCall)
         } else if (asmReturnType == Type.VOID_TYPE) {
-            treeMaker.Block(0, JavacList.nil())
+            makeBlock(emptyList())
         } else {
-            val returnStatement = treeMaker.Return(convertLiteralExpression(containingClass, getDefaultValue(asmReturnType)))
-            treeMaker.Block(0, JavacList.of(returnStatement))
+            val convertedDefaultValue = convertLiteral(containingClass, getDefaultValue(asmReturnType))
+            val returnStatement = makeReturn(convertedDefaultValue)
+            makeBlock(listOf(returnStatement))
         }
 
         lineMappings.registerMethod(containingClass, method)
 
-        return treeMaker.MethodDef(
-            modifiers, treeMaker.name(name), returnType, genericSignature.typeParameters,
-            genericSignature.parameterTypes, genericSignature.exceptionTypes,
-            body, defaultValue
-        ).keepSignature(lineMappings, method).keepKdocCommentsIfNecessary(method)
+        val paramSignatureTypes = List(parametersInfo.size) { index ->
+            genericSignature.parameterTypes[index].toString()
+        }
+        val signature = buildString {
+            append(name)
+            paramSignatureTypes.joinTo(this, prefix = "(", postfix = ")")
+        }
+        lineMappings.registerSignature(signature, method)
+
+        return makeMethod(method, irClass, modifiers, genericSignature, parameters, exceptionTypes, body, defaultValue)
     }
 
     private fun IrClass.getNonErrorSuperClassNotAny(): IrClass {
@@ -963,60 +982,97 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
 
     private fun extractMethodSignatureTypes(
         declaration: IrFunction,
-        exceptionTypes: JavacList<JCExpression>,
-        jcReturnType: JCExpression?,
+        rawExceptionTypes: List<Expression>,
+        returnType: Expression?,
         method: MethodNode,
-        parameters: JavacList<JCVariableDecl>,
-    ): Pair<SignatureParser.MethodGenericSignature, JCExpression?> {
+        parameterTypes: List<Expression>,
+    ): SignatureParser.MethodGenericSignature<Expression, TypeParameter> {
         val irValueParameters = declaration.parameters.filter { it.kind == IrParameterKind.Regular }
+        val contextParameters = declaration.parameters.filter { it.kind == IrParameterKind.Context }
         val extensionReceiver = declaration.parameters.find { it.kind == IrParameterKind.ExtensionReceiver }
         val psiElement = kaptContext.origins[method]?.element
-        // TODO (KT-86550): declarations with context parameters are translated incorrectly
-        val genericSignature = signatureParser.parseMethodSignature(
-            method.signature, parameters, exceptionTypes, jcReturnType,
-            nonErrorParameterTypeProvider = { index, lazyType ->
-                fun getNonErrorMethodParameterType(type: IrType, ktTypeProvider: () -> KtTypeReference?): JCExpression =
-                    getNonErrorType(type.containsErrorTypes(), METHOD_PARAMETER_TYPE, ktTypeProvider, lazyType)
+        val returnTypeReference =
+            when (psiElement) {
+                is KtFunction -> psiElement.typeReference
+                is KtProperty -> if (declaration.isGetter) psiElement.typeReference else null
+                is KtPropertyAccessor -> if (declaration.isGetter) psiElement.property.typeReference else null
+                is KtParameter -> if (declaration.isGetter) psiElement.typeReference else null
+                else -> null
+            }
+        val returnTypeMappingMode = MethodSignatureMapper.getTypeMappingModeForReturnType(irTypeSystem, declaration, declaration.returnType)
 
-                fun PsiElement.getCallableDeclaration(): KtCallableDeclaration? = when (this) {
-                    is KtCallableDeclaration -> if (this is KtFunction) null else this
-                    is KtPropertyAccessor -> property
-                    else -> null
-                }
+        fun nonErrorParameterTypeProvider(index: Int, lazyType: () -> Expression): Expression {
+            fun getNonErrorMethodParameterType(type: IrType, ktTypeProvider: () -> KtTypeReference?): Expression {
+                val typeReference = ktTypeProvider()
+                val typeMappingMode = MethodSignatureMapper.getTypeMappingModeForParameter(irTypeSystem, declaration, type)
+                return getNonErrorType(
+                    type.containsErrorTypes(),
+                    METHOD_PARAMETER_TYPE,
+                    ktTypeProvider = { typeReference },
+                    ifNonError = { projectLegacyFunctionTypeKindsIfNeeded(typeReference, typeMappingMode) ?: lazyType() }
+                )
+            }
 
-                when {
-                    declaration.isGetter -> {
-                        if (irValueParameters.isEmpty() && index == 0) {
-                            getNonErrorMethodParameterType(declaration.returnType) {
+            fun PsiElement.getCallableDeclaration(): KtCallableDeclaration? = when (this) {
+                is KtCallableDeclaration -> if (this is KtFunction) null else this
+                is KtPropertyAccessor -> property
+                else -> null
+            }
+
+            return when {
+                declaration.isGetter -> {
+                    when {
+                        index < contextParameters.size -> {
+                            getNonErrorMethodParameterType(contextParameters[index].type) {
+                                psiElement?.getCallableDeclaration()?.contextParameters?.get(index)?.typeReference
+                            }
+                        }
+                        irValueParameters.isEmpty() && index == contextParameters.size -> {
+                            getNonErrorMethodParameterType(extensionReceiver?.type ?: declaration.returnType) {
                                 psiElement?.getCallableDeclaration()?.receiverTypeReference
                             }
-                        } else {
+                        }
+                        else -> {
                             lazyType()
                         }
                     }
-                    declaration.isSetter -> {
-                        when {
-                            irValueParameters.size != 1 -> lazyType()
-                            index == 0 && extensionReceiver != null ->
-                                getNonErrorMethodParameterType(extensionReceiver.type) {
-                                    psiElement?.getCallableDeclaration()?.receiverTypeReference
-                                }
-                            index == (if (extensionReceiver == null) 0 else 1) -> {
-                                getNonErrorMethodParameterType(irValueParameters[0].type) {
-                                    psiElement?.getCallableDeclaration()?.typeReference
-                                }
+                }
+                declaration.isSetter -> {
+                    when {
+                        index < contextParameters.size -> {
+                            getNonErrorMethodParameterType(contextParameters[index].type) {
+                                psiElement?.getCallableDeclaration()?.contextParameters?.get(index)?.typeReference
                             }
-                            else -> lazyType()
                         }
+                        index == contextParameters.size && extensionReceiver != null ->
+                            getNonErrorMethodParameterType(extensionReceiver.type) {
+                                psiElement?.getCallableDeclaration()?.receiverTypeReference
+                            }
+                        irValueParameters.size != 1 -> lazyType()
+                        index == (if (extensionReceiver == null) 0 else 1) + contextParameters.size -> {
+                            getNonErrorMethodParameterType(irValueParameters[0].type) {
+                                psiElement?.getCallableDeclaration()?.typeReference
+                            }
+                        }
+                        else -> lazyType()
                     }
-                    else -> {
-                        val offset = if (extensionReceiver == null) 0 else 1
-                        if (extensionReceiver != null && index == 0) {
+                }
+                else -> {
+                    val offset = (if (extensionReceiver == null) 0 else 1) + contextParameters.size
+                    when {
+                        index < contextParameters.size -> {
+                            getNonErrorMethodParameterType(contextParameters[index].type) {
+                                (psiElement as? KtCallableDeclaration)?.contextParameters?.get(index)?.typeReference
+                            }
+                        }
+                        extensionReceiver != null && index == contextParameters.size -> {
                             getNonErrorMethodParameterType(extensionReceiver.type) {
                                 (psiElement as? KtCallableDeclaration)?.receiverTypeReference
                             }
-                        } else if (irValueParameters.size + offset == parameters.size) {
-                            val irParameter = irValueParameters[index - offset]
+                        }
+                        irValueParameters.size + offset == parameterTypes.size -> {
+                            val valueParameterIndex = index - offset
+                            val irParameter = irValueParameters[valueParameterIndex]
                             val sourceElement = when {
                                 psiElement is KtFunction -> psiElement
                                 declaration is IrConstructor && declaration.isPrimary -> {
@@ -1025,50 +1081,64 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
                                 }
                                 else -> null
                             }
-                            getNonErrorMethodParameterType(irParameter.type) {
-                                if (sourceElement == null) return@getNonErrorMethodParameterType null
-
-                                if (sourceElement.hasDeclaredReturnType() && isContinuationParameter(irParameter)) {
-                                    val continuationTypeFqName = StandardNames.CONTINUATION_INTERFACE_FQ_NAME
-                                    val functionReturnType = sourceElement.typeReference!!.text
-                                    KtPsiFactory(kaptContext.project).createType("$continuationTypeFqName<$functionReturnType>")
+                            if (sourceElement != null && sourceElement.hasDeclaredReturnType() && isContinuationParameter(irParameter)) {
+                                val typeMappingMode =
+                                    MethodSignatureMapper.getTypeMappingModeForParameter(irTypeSystem, declaration, irParameter.type)
+                                val argument = getNonErrorType(
+                                    irParameter.type.containsErrorTypes(),
+                                    METHOD_PARAMETER_TYPE,
+                                    ktTypeProvider = { sourceElement.typeReference },
+                                    ifNonError = { projectLegacyFunctionTypeKindsIfNeeded(sourceElement.typeReference, typeMappingMode) },
+                                )
+                                if (argument == null) {
+                                    lazyType()
                                 } else {
-                                    sourceElement.valueParameters.getOrNull(index)?.typeReference
+                                    makeTypeApply(makeQualifiedName(StandardNames.CONTINUATION_INTERFACE_FQ_NAME), listOf(argument))
                                 }
+                            } else getNonErrorMethodParameterType(irParameter.type) {
+                                sourceElement?.valueParameters?.getOrNull(valueParameterIndex)?.typeReference
                             }
-                        } else {
+                        }
+                        else -> {
                             lazyType()
                         }
                     }
                 }
-            })
+            }
+        }
 
-        val returnType = getNonErrorType(
+        val genericSignature = if (method.signature == null) {
+            val nonErrorParameterTypes = parameterTypes.mapIndexed { index, parameterType ->
+                nonErrorParameterTypeProvider(index) { parameterType }
+            }
+            SignatureParser.MethodGenericSignature(emptyList(), nonErrorParameterTypes, rawExceptionTypes, returnType)
+        } else {
+            signatureParser.parseMethodSignature(
+                method.signature, parameterTypes, hasReturnType = returnType != null,
+                ::nonErrorParameterTypeProvider
+            )
+        }
+
+        val refinedReturnType = getNonErrorType(
             declaration.returnType.containsErrorTypes(), RETURN_TYPE,
-            ktTypeProvider = {
-                when (psiElement) {
-                    is KtFunction -> psiElement.typeReference
-                    is KtProperty -> if (declaration.isGetter) psiElement.typeReference else null
-                    is KtPropertyAccessor -> if (declaration.isGetter) psiElement.property.typeReference else null
-                    is KtParameter -> if (declaration.isGetter) psiElement.typeReference else null
-                    else -> null
-                }
-            },
-            ifNonError = { genericSignature.returnType }
+            ktTypeProvider = { returnTypeReference },
+            ifNonError = {
+                projectLegacyFunctionTypeKindsIfNeeded(returnTypeReference, returnTypeMappingMode) ?: genericSignature.returnType
+            }
         )
 
-        return Pair(genericSignature, returnType)
+        return genericSignature.withRefinedReturnType(refinedReturnType)
     }
 
     private fun isContinuationParameter(parameter: IrValueParameter): Boolean =
         parameter.name.asString() == SUSPEND_FUNCTION_COMPLETION_PARAMETER_NAME &&
                 parameter.origin == JvmLoweredDeclarationOrigin.CONTINUATION_CLASS
 
-    private fun <T : JCExpression?> getNonErrorType(
+    private fun <T : Expression?> getNonErrorType(
         containsErrorTypes: Boolean,
         kind: ErrorTypeCorrector.TypeKind,
         ktTypeProvider: () -> KtTypeReference?,
-        ifNonError: () -> T
+        ifNonError: () -> T,
     ): T {
         if (!correctErrorTypes) {
             return ifNonError()
@@ -1084,22 +1154,15 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         }
 
         val nonErrorType = ifNonError()
-
-        if (nonErrorType is JCFieldAccess) {
-            val qualifier = nonErrorType.selected
-            if (nonErrorType.name.toString() == NON_EXISTENT_CLASS_NAME.shortName().asString()
-                && qualifier is JCIdent
-                && qualifier.name.toString() == NON_EXISTENT_CLASS_NAME.parent().asString()
-            ) {
-                @Suppress("UNCHECKED_CAST")
-                return treeMaker.FqName("java.lang.Object") as T
-            }
+        if (nonErrorType != null && isNonExistentClass(nonErrorType)) {
+            @Suppress("UNCHECKED_CAST")
+            return makeQualifiedName("java.lang.Object") as T
         }
 
         return nonErrorType
     }
 
-    private fun FirAnnotation.convertNonErrorAnnotationType(type: IrType): JCExpression? =
+    private fun FirAnnotation.convertNonErrorAnnotationType(type: IrType): Expression? =
         if (correctErrorTypes && type.containsErrorTypes())
             convertFirType(resolvedType)
         else null
@@ -1131,12 +1194,13 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         visibleAnnotations: List<AnnotationNode>?,
         invisibleAnnotations: List<AnnotationNode>?,
         irAnnotations: List<IrAnnotation>,
-    ): JCModifiers {
+    ): Modifiers {
+        val convertedAnnotations = mutableListOf<Annotation>()
         var seenOverride = false
         val seenAnnotations = mutableSetOf<IrAnnotation>()
-        fun convertAndAdd(list: JavacList<JCAnnotation>, annotation: AnnotationNode): JavacList<JCAnnotation> {
+        fun convertAndAdd(annotation: AnnotationNode) {
             if (annotation.desc == "Ljava/lang/Override;") {
-                if (seenOverride) return list  // KT-34569: skip duplicate @Override annotations
+                if (seenOverride) return  // KT-34569: skip duplicate @Override annotations
                 seenOverride = true
             }
             // Missing annotation classes can match against multiple annotation descriptors
@@ -1145,61 +1209,77 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
             }?.also {
                 seenAnnotations += it
             }
-            val annotationTree = convertAnnotation(containingClass, annotation, packageFqName, irAnnotation) ?: return list
-            return list.append(annotationTree)
+            filterAndConvertAnnotation(containingClass, annotation, packageFqName, irAnnotation)?.let { convertedAnnotations.add(it) }
         }
 
-        var annotations = visibleAnnotations?.fold(JavacList.nil(), ::convertAndAdd) ?: JavacList.nil()
-        annotations = invisibleAnnotations?.fold(annotations, ::convertAndAdd) ?: annotations
+        visibleAnnotations?.forEach { convertAndAdd(it) }
+        invisibleAnnotations?.forEach { convertAndAdd(it) }
 
         if (isDeprecated(access)) {
-            val type = treeMaker.Type(Type.getType(java.lang.Deprecated::class.java))
-            annotations = annotations.append(treeMaker.Annotation(type, JavacList.nil()))
+            convertedAnnotations.add(makeAnnotation(makeType(Type.getType(Deprecated::class.java)), emptyList()))
         }
 
         val flags = when (kind) {
             ElementKind.ENUM -> access and CLASS_MODIFIERS and Opcodes.ACC_ABSTRACT.inv().toLong()
             ElementKind.CLASS -> access and CLASS_MODIFIERS
+            ElementKind.METHOD if isDefaultInterfaceMethod(containingClass, access.toInt()) ->
+                (access and METHOD_MODIFIERS) or Flags.DEFAULT
             ElementKind.METHOD -> access and METHOD_MODIFIERS
             ElementKind.FIELD -> access and FIELD_MODIFIERS
             ElementKind.PARAMETER -> access and PARAMETER_MODIFIERS
             else -> throw IllegalArgumentException("Invalid element kind: $kind")
         }
-        return treeMaker.Modifiers(flags, annotations)
+
+        val isEnumField = kind == ElementKind.FIELD && isEnum(access.toInt())
+        return makeModifiers(kind, isEnumField, flags, convertedAnnotations)
+    }
+
+    private fun filterAndConvertAnnotation(
+        containingClass: ClassNode,
+        annotation: AnnotationNode,
+        packageFqName: String? = "",
+        irAnnotation: IrAnnotation? = null
+    ): Annotation? {
+        val annotationType = Type.getType(annotation.desc)
+        val fqName = treeMaker.getQualifiedName(annotationType)
+        val filterOut = BLACKLISTED_ANNOTATIONS.any { fqName.startsWith(it) } ||
+                (stripMetadata && fqName == KOTLIN_METADATA_ANNOTATION)
+        if (filterOut) {
+            reportIfIllegalTypeUsage(containingClass, annotationType)
+            return null
+        }
+        return convertAnnotation(containingClass, annotation, packageFqName, irAnnotation)
     }
 
     private fun convertAnnotation(
         containingClass: ClassNode,
         annotation: AnnotationNode,
         packageFqName: String? = "",
-        irAnnotation: IrAnnotation? = null,
-        filtered: Boolean = true
-    ): JCAnnotation? {
+        irAnnotation: IrAnnotation? = null
+    ): Annotation {
         val annotationType = Type.getType(annotation.desc)
         val fqName = treeMaker.getQualifiedName(annotationType)
         reportIfIllegalTypeUsage(containingClass, annotationType)
 
-        if (filtered) {
-            if (BLACKLISTED_ANNOTATIONS.any { fqName.startsWith(it) }) return null
-            if (stripMetadata && fqName == KOTLIN_METADATA_ANNOTATION) return null
+        val nameFromNode = if ('.' in fqName && fqName.substringBeforeLast('.', "") == packageFqName) {
+            // simple name is preferred
+            fqName.substring(packageFqName.length + 1)
+        } else {
+            fqName
         }
 
         val ktAnnotation = irAnnotation?.source?.getPsi() as? KtAnnotationEntry
         val firSource = irAnnotation?.source as? FirAnnotationSourceElement
         val firAnnotation = firSource?.fir
-        val annotationFqName = firAnnotation?.convertNonErrorAnnotationType(irAnnotation.type) ?: getNonErrorType(
-            irAnnotation?.type?.containsErrorTypes() == true,
-            ANNOTATION,
-            { ktAnnotation?.typeReference },
-            {
-                val useSimpleName = '.' in fqName && fqName.substringBeforeLast('.', "") == packageFqName
-
-                when {
-                    useSimpleName -> treeMaker.FqName(fqName.substring(packageFqName.length + 1))
-                    else -> treeMaker.Type(annotationType)
+        val convertedAnnotationType: Expression =
+            firAnnotation?.convertNonErrorAnnotationType(irAnnotation.type) ?: getNonErrorType(
+                irAnnotation?.type?.containsErrorTypes() == true,
+                ANNOTATION,
+                { ktAnnotation?.typeReference },
+                {
+                    makeQualifiedName(nameFromNode)
                 }
-            }
-        )
+            )
 
         val firArgMapping = firAnnotation?.argumentMapping?.mapping ?: emptyMap()
         val firOriginalArgMapping =
@@ -1207,7 +1287,7 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
 
         val constantValues = pairedListToMap(annotation.values)
 
-        val values = when {
+        val convertedArguments: List<Expression> = when {
             firArgMapping.isNotEmpty() -> {
                 val allParameterNames = firArgMapping.keys.mapTo(mutableSetOf()) { it.asString() } + constantValues.keys
                 allParameterNames.mapNotNull { strName ->
@@ -1221,7 +1301,7 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
             }
         }
 
-        return treeMaker.Annotation(annotationFqName, JavacList.from(values))
+        return makeAnnotation(convertedAnnotationType, convertedArguments)
     }
 
     private fun convertAnnotationArgumentWithNameFir(
@@ -1229,7 +1309,7 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         constantValue: Any?,
         value: FirExpression?,
         name: String,
-    ): JCExpression? {
+    ): Expression? {
         if (!isValidIdentifier(name)) return null
         val expr = when (value) {
             is FirCollectionLiteral -> {
@@ -1237,6 +1317,9 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
             }
             is FirVarargArgumentsExpression -> {
                 convertConstantValueArgumentsFir(containingClass, constantValue, value.arguments)
+            }
+            is FirFunctionCall if (value.isArrayOfOrArrayDotOfCall()) -> {
+                convertConstantValueArgumentsFir(containingClass, constantValue, value.unwrapArgumentsOfArrayOfCall())
             }
             is FirGetClassCall -> {
                 convertFirGetClassCall(value)
@@ -1249,22 +1332,26 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
                 convertConstantValueArgumentsFir(containingClass, constantValue, listOfNotNull(value))
             }
         } ?: return null
-        return treeMaker.Assign(treeMaker.SimpleName(name), expr)
+
+        return makeAssignExpression(name, expr)
     }
 
     private fun convertConstantValueArgumentsFir(
         containingClass: ClassNode,
         constantValue: Any?,
-        args: List<FirExpression>,
-    ): JCExpression? {
+        args: List<FirExpression>
+    ): Expression {
         if (constantValue is List<*>) {
             if (args.size > constantValue.size) {
-                if (args.size == 1 && args[0] is FirSpreadArgumentExpression)
-                    return treeMaker.NewArray(null, null, convertFirSpreadArgumentExpression(args[0] as FirSpreadArgumentExpression))
+                // the expected reason for "extra" args is class literals with error (missing) types
 
-                val literalExpression = mapJList(args, ::convertFirGetClassCall)
-                if (literalExpression.size == args.size) {
-                    return treeMaker.NewArray(null, null, literalExpression)
+                if (args.size == 1 && args[0] is FirSpreadArgumentExpression) {
+                    return convertFirSpreadArgumentExpression(args[0] as FirSpreadArgumentExpression)
+                }
+
+                val convertedLiterals = args.mapNotNull(::convertFirGetClassCall)
+                if (convertedLiterals.size == args.size) {
+                    return makeArray(convertedLiterals)
                 }
             }
         }
@@ -1277,38 +1364,43 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
             args.isNotEmpty() &&
             constantValue.all { it.isOfPrimitiveType() }
         ) {
-            val parsed = args.mapNotNull(::tryParseReferenceToIntConstant).toJavacList()
+            val parsed = args.mapNotNull(::tryParseReferenceToIntConstant)
             if (parsed.size == args.size) {
-                return treeMaker.NewArray(null, null, parsed)
+                return makeArray(parsed)
             }
         }
 
-        return convertLiteralExpression(containingClass, constantValue)
+        return convertLiteral(containingClass, constantValue)
     }
 
-    private fun tryParseReferenceToIntConstant(expression: FirExpression): JCExpression? {
+    private fun tryParseReferenceToIntConstant(expression: FirExpression): Expression? {
         if (expression !is FirPropertyAccessExpression) return null
         val field = expression.calleeReference.resolved?.resolvedSymbol as? FirFieldSymbol ?: return null
         if (!field.isJavaOrEnhancement || field.dispatchReceiverType != null) return null
         val containingClass = field.containingClassLookupTag() ?: return null
         val fqName = containingClass.classId.asSingleFqName().child(field.name)
-        return treeMaker.FqName(fqName)
+        return makeQualifiedName(fqName)
     }
 
-    private fun convertFirSpreadArgumentExpression(argumentExpression: FirSpreadArgumentExpression): JavacList<JCExpression> {
-        val literal = argumentExpression.expression as? FirCollectionLiteral ?: return JavacList.nil()
-        return mapJList(literal.arguments, ::convertFirGetClassCall)
+    private fun convertFirSpreadArgumentExpression(argumentExpression: FirSpreadArgumentExpression): Expression {
+        val arguments = when (val expression = argumentExpression.expression) {
+            is FirCollectionLiteral -> expression.arguments
+            is FirFunctionCall if (expression.isArrayOfOrArrayDotOfCall()) -> expression.unwrapArgumentsOfArrayOfCall()
+            else -> return makeArray([])
+        }
+        val converted = arguments.mapNotNull(::convertFirGetClassCall)
+        return makeArray(converted)
     }
 
-    private fun convertFirGetClassCall(expression: FirExpression): JCExpression? {
+    private fun convertFirGetClassCall(expression: FirExpression): Expression? {
         if (expression !is FirGetClassCall) return null
         val kClassType = expression.resolvedType
         val type = kClassType.typeArguments.single().type ?: return null
-        val typeExpression = convertFirType(type)
-        return treeMaker.Select(typeExpression, treeMaker.name("class"))
+        val convertedType = convertFirType(type) ?: return null
+        return makeSelect(convertedType, "class")
     }
 
-    private fun convertFirType(originalType: ConeKotlinType): JCExpression? {
+    private fun convertFirType(originalType: ConeKotlinType): Expression? {
         val possiblyArrayType = originalType.fullyExpandedType(kaptContext.firSession!!)
         var type = possiblyArrayType
         var arrayDimensions = 0
@@ -1316,23 +1408,20 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
             type = type.typeArguments[0].type ?: StandardClassIds.Any.constructClassLikeType()
             arrayDimensions++
         }
-        var result = convertFirNonArrayType(type) ?: return null
-        while (arrayDimensions > 0) {
-            result = treeMaker.TypeArray(result)
-            arrayDimensions--
-        }
-        return result
+        val result = convertFirNonArrayType(type) ?: return null
+        return makeArrayType(result, arrayDimensions)
     }
 
-    private fun convertFirNonArrayType(type: ConeKotlinType): JCExpression? {
+    private fun convertFirNonArrayType(type: ConeKotlinType): Expression? {
         if (type is ConeErrorType) {
             val diagnostic = type.diagnostic as? ConeUnresolvedError
             val simpleName = diagnostic?.qualifier ?: return null
-            val outerType = (diagnostic as? ConeUnresolvedNameError)?.receiverType
+            val outerType = (diagnostic as? ConeUnresolvedNameError)?.receiverInfo?.type
             return if (outerType == null) {
-                treeMaker.SimpleName(simpleName)
+                makeSimpleName(simpleName)
             } else {
-                treeMaker.Select(convertFirType(outerType), treeMaker.name(simpleName))
+                val convertedOuterType = convertFirType(outerType) ?: return null
+                makeSelect(convertedOuterType, simpleName)
             }
         }
         if (type !is ConeLookupTagBasedType) return null
@@ -1341,49 +1430,27 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         if (classId.packageFqName == StandardNames.BUILT_INS_PACKAGE_FQ_NAME) {
             val primitiveType = PrimitiveType.getByShortName(classId.relativeClassName.asString())
             if (primitiveType != null) {
-                return treeMaker.Type(Type.getType(JvmPrimitiveType.get(primitiveType).desc))
+                val asmType = Type.getType(JvmPrimitiveType.get(primitiveType).desc)
+                return makeType(asmType)
             }
             val primitiveArrayType = PrimitiveType.getByShortArrayName(classId.relativeClassName.asString())
             if (primitiveArrayType != null) {
-                return treeMaker.Type(Type.getType("[" + JvmPrimitiveType.get(primitiveArrayType).desc))
+                val asmType = Type.getType("[" + JvmPrimitiveType.get(primitiveArrayType).desc)
+                return makeType(asmType)
             }
         }
-        return treeMaker.FqName(
-            JavaToKotlinClassMap.mapKotlinToJava(fqName.toUnsafe())?.asSingleFqName()?.asString() ?: fqName.asString()
-        )
+        val javaFqName = JavaToKotlinClassMap.mapKotlinToJava(fqName.toUnsafe())?.asSingleFqName() ?: fqName
+        return makeQualifiedName(javaFqName)
     }
 
-    private fun convertAnnotationArgumentWithName(containingClass: ClassNode, constantValue: Any?, name: String): JCExpression? {
+    private fun convertAnnotationArgumentWithName(
+        containingClass: ClassNode,
+        constantValue: Any?,
+        name: String,
+    ): Expression? {
         if (!isValidIdentifier(name)) return null
-        val expr = convertLiteralExpression(containingClass, constantValue)
-        return treeMaker.Assign(treeMaker.SimpleName(name), expr)
-    }
-
-    private fun convertValueOfPrimitiveTypeOrString(value: Any?): JCExpression? {
-        fun specialFpValueNumerator(value: Double): Double = if (value.isNaN()) 0.0 else 1.0 * value.sign
-        return when (value) {
-            is Char -> treeMaker.Literal(TypeTag.CHAR, value.code)
-            is Byte -> treeMaker.TypeCast(treeMaker.TypeIdent(TypeTag.BYTE), treeMaker.Literal(TypeTag.INT, value.toInt()))
-            is Short -> treeMaker.TypeCast(treeMaker.TypeIdent(TypeTag.SHORT), treeMaker.Literal(TypeTag.INT, value.toInt()))
-            is Boolean, is Int, is Long, is String -> treeMaker.Literal(value)
-            is Float ->
-                when {
-                    value.isFinite() -> treeMaker.Literal(value)
-                    else -> treeMaker.Binary(
-                        Tag.DIV,
-                        treeMaker.Literal(specialFpValueNumerator(value.toDouble()).toFloat()),
-                        treeMaker.Literal(0.0F)
-                    )
-                }
-
-            is Double ->
-                when {
-                    value.isFinite() -> treeMaker.Literal(value)
-                    else -> treeMaker.Binary(Tag.DIV, treeMaker.Literal(specialFpValueNumerator(value)), treeMaker.Literal(0.0))
-                }
-
-            else -> null
-        }
+        val initializer = convertLiteral(containingClass, constantValue)
+        return makeAssignExpression(name, initializer)
     }
 
     private fun checkIfAnnotationValueMatches(asm: Any?, desc: ConstantValue<*>): Boolean {
@@ -1440,22 +1507,23 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         }
     }
 
-    private fun convertLiteralExpression(containingClass: ClassNode, value: Any?): JCExpression {
-        fun convertDeeper(value: Any?) = convertLiteralExpression(containingClass, value)
+    private fun convertLiteral(containingClass: ClassNode, value: Any?): Expression {
+        fun convertArray(elements: List<*>): Expression =
+            makeArray(elements.map { convertLiteral(containingClass, it) })
 
-        convertValueOfPrimitiveTypeOrString(value)?.let { return it }
+        makeValueOfPrimitiveTypeOrString(value)?.let { return it }
 
         return when (value) {
-            null -> treeMaker.Literal(TypeTag.BOT, null)
+            null -> makeNullLiteral()
 
-            is ByteArray -> treeMaker.NewArray(null, JavacList.nil(), mapJList(value.asIterable(), ::convertDeeper))
-            is BooleanArray -> treeMaker.NewArray(null, JavacList.nil(), mapJList(value.asIterable(), ::convertDeeper))
-            is CharArray -> treeMaker.NewArray(null, JavacList.nil(), mapJList(value.asIterable(), ::convertDeeper))
-            is ShortArray -> treeMaker.NewArray(null, JavacList.nil(), mapJList(value.asIterable(), ::convertDeeper))
-            is IntArray -> treeMaker.NewArray(null, JavacList.nil(), mapJList(value.asIterable(), ::convertDeeper))
-            is LongArray -> treeMaker.NewArray(null, JavacList.nil(), mapJList(value.asIterable(), ::convertDeeper))
-            is FloatArray -> treeMaker.NewArray(null, JavacList.nil(), mapJList(value.asIterable(), ::convertDeeper))
-            is DoubleArray -> treeMaker.NewArray(null, JavacList.nil(), mapJList(value.asIterable(), ::convertDeeper))
+            is ByteArray -> convertArray(value.asList())
+            is BooleanArray -> convertArray(value.asList())
+            is CharArray -> convertArray(value.asList())
+            is ShortArray -> convertArray(value.asList())
+            is IntArray -> convertArray(value.asList())
+            is LongArray -> convertArray(value.asList())
+            is FloatArray -> convertArray(value.asList())
+            is DoubleArray -> convertArray(value.asList())
             is Array<*> -> { // Two-element String array for enumerations ([desc, fieldName])
                 assert(value.size == 2)
                 val enumType = Type.getType(value[0] as String)
@@ -1464,17 +1532,19 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
                     "InvalidFieldName"
                 }
 
-                treeMaker.Select(treeMaker.Type(enumType), treeMaker.name(valueName))
+                makeSelect(makeType(enumType), valueName)
             }
 
-            is List<*> -> treeMaker.NewArray(null, JavacList.nil(), mapJList(value, ::convertDeeper))
+            is List<*> -> convertArray(value)
 
             is Type -> {
                 checkIfValidTypeName(containingClass, value)
-                treeMaker.Select(treeMaker.Type(value), treeMaker.name("class"))
+                makeSelect(makeType(value), "class")
             }
 
-            is AnnotationNode -> convertAnnotation(containingClass, value, packageFqName = null, filtered = false)!!
+            is AnnotationNode ->
+                convertAnnotation(containingClass, value, packageFqName = null)
+
             else -> throw IllegalArgumentException("Illegal literal expression value: $value (${value::class.java.canonicalName})")
         }
     }
@@ -1489,16 +1559,6 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
         Type.FLOAT_TYPE -> 0.0F
         Type.DOUBLE_TYPE -> 0.0
         else -> null
-    }
-
-    private fun <T : JCTree> T.keepKdocCommentsIfNecessary(node: Any): T {
-        kdocCommentKeeper.saveKDocComment(this, node)
-        return this
-    }
-
-    private fun JCMethodDecl.keepSignature(lineMappings: KaptLineMappingCollector, node: MethodNode): JCMethodDecl {
-        lineMappings.registerSignature(this, node)
-        return this
     }
 
     private fun getFileForClass(c: ClassNode): KtFile? = kaptContext.origins[c]?.element?.containingFile as? KtFile
@@ -1523,9 +1583,117 @@ class KaptStubConverter(val kaptContext: KaptContextForStubGeneration, val gener
                     .mapNotNull { im -> im.importPath?.fqName?.takeIf { it.isOneSegmentFQN() } }
             importsFromRoot.mapTo(mutableSetOf()) { it.asString() }
         }
+
+    //
+    // making of stub elements
+    //
+
+    protected abstract fun makeNonExistentClassStub(): KaptStub
+
+    protected abstract fun isNonExistentClass(type: Expression): Boolean
+
+    protected abstract fun makeAnnotation(type: Expression, arguments: List<Expression>): Annotation
+
+    internal abstract fun makeQualifiedName(javaName: String): Expression
+
+    internal abstract fun makeQualifiedName(fqName: FqName): Expression
+
+    internal abstract fun makeType(asmType: Type): Expression
+
+    internal abstract fun makeSelect(left: Expression, simpleName: String): Expression
+
+    internal abstract fun makeSimpleName(simpleName: String): Expression
+
+    internal abstract fun makeArrayType(baseType: Expression, arrayDimensions: Int): Expression
+
+    internal abstract fun makePrimitiveType(primitiveTypeSig: Char): Expression
+
+    protected abstract fun makeArray(expressions: List<Expression>): Expression
+
+    protected abstract fun makeField(
+        field: FieldNode,
+        modifiers: Modifiers,
+        initializer: Expression?,
+        convertedType: Expression
+    ): VariableDecl
+
+    protected abstract fun makeEnumValueInitializer(
+        name: String,
+        args: List<Expression>,
+        def: ClassDecl?,
+    ): Expression
+
+    protected abstract fun makeClassDecl(
+        clazz: ClassNode,
+        simpleName: String,
+        modifiers: Modifiers,
+        genericType: ClassGenericSignature<Expression, TypeParameter>,
+        superTypes: ClassSupertypes<Expression>,
+        enumValues: List<VariableDecl>,
+        sortedConvertedFields: List<VariableDecl>,
+        sortedConvertedMethods: List<MethodDecl>,
+        nestedClasses: List<ClassDecl>,
+    ): ClassDecl
+
+    protected abstract fun makeValueOfPrimitiveTypeOrString(value: Any?): Expression?
+
+    protected abstract fun makeNullLiteral(): Expression
+
+    protected abstract fun makeStubForTopLevelClass(
+        declaration: IrDeclaration,
+        lineMappings: KaptLineMappingCollector,
+        packageName: String,
+        clazz: ClassNode,
+    ): KaptStub?
+
+    internal abstract fun makeTypeApply(type: Expression, typeArguments: List<Expression>): Expression
+
+    protected abstract fun makeAssignExpression(name: String, expression: Expression): Expression
+
+    protected abstract fun makeSingleImport(fqName: FqName): Element
+    protected abstract fun makeStarImport(fqName: FqName): Element
+
+    protected abstract fun makeParameter(name: String, type: Expression, modifiers: Modifiers, isVararg: Boolean): VariableDecl
+    protected abstract fun makeBlock(statements: List<Statement>): Block
+    protected abstract fun makeSimpleCallStatement(name: String, args: List<Expression>): Statement
+    protected abstract fun makeReturn(arg: Expression): Statement
+
+    protected abstract fun makeMethod(
+        method: MethodNode,
+        irClass: IrClass,
+        modifiers: Modifiers,
+        genericSignature: SignatureParser.MethodGenericSignature<Expression, TypeParameter>,
+        parameters: List<VariableDecl>,
+        exceptionTypes: List<Expression>,
+        body: Block?,
+        defaultValue: Expression?,
+    ): MethodDecl
+
+    protected abstract fun makeModifiers(kind: ElementKind, isEnumField: Boolean, flags: Long, annotations: List<Annotation>): Modifiers
+
+    internal abstract fun makeTypeParameter(name: String, allBounds: List<Expression>): TypeParameter
+    internal abstract fun makeUnboundWildcard(): Expression
+    internal abstract fun makeWildcard(asmWilcard: Char, bound: Expression): Expression
+}
+
+private class LegacyFunctionTypeKindProjector(private val session: FirSession) : AbstractConeSubstitutor(session.typeContext) {
+    fun projectIfNeeded(type: ConeKotlinType): ConeKotlinType? =
+        substituteOrNull(type)?.takeUnless { it === type }
+
+    override fun substituteType(type: ConeKotlinType): ConeKotlinType? {
+        val classLikeType = type as? ConeClassLikeType ?: return null
+        val functionTypeKind = classLikeType.functionTypeKind(session) ?: return null
+        if (functionTypeKind.isBuiltin) return null
+
+        val legacySerializationUntil =
+            LanguageVersion.fromVersionString(functionTypeKind.serializeAsFunctionWithAnnotationUntil) ?: return null
+        if (session.languageVersionSettings.languageVersion >= legacySerializationUntil) return null
+
+        return classLikeType.customFunctionTypeToSimpleFunctionType(session)
+    }
 }
 
 private fun Any?.isOfPrimitiveType(): Boolean = when (this) {
-    is Boolean, is Byte, is Int, is Long, is Short, is Char, is Float, is Double -> true
+    is Boolean, is Byte, is Int, is Long, is Short, is Char, is Float, is Double, is UByte, is UShort, is UInt, is ULong -> true
     else -> false
 }

@@ -1,5 +1,6 @@
-// RUN_PIPELINE_TILL: BACKEND
+// RUN_PIPELINE_TILL: CODEGEN
 // WITH_STDLIB
+// LANGUAGE: -JvmSupportRecursiveTypeOf
 
 import kotlin.reflect.typeOf
 

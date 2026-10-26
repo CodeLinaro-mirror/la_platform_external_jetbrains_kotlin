@@ -59,6 +59,10 @@ class TypeCheckersDiagnosticComponent(
         checkers.allIntersectionTypeRefCheckers.check(intersectionTypeRef, data)
     }
 
+    override fun visitUnionTypeRef(unionTypeRef: FirUnionTypeRef, data: CheckerContext) {
+        checkers.allUnionTypeRefCheckers.check(unionTypeRef, data)
+    }
+
     override fun visitImplicitTypeRef(implicitTypeRef: FirImplicitTypeRef, data: CheckerContext) {
         checkers.allTypeRefCheckers.check(implicitTypeRef, data)
     }
@@ -85,9 +89,7 @@ class TypeCheckersDiagnosticComponent(
     ) {
         for (checker in this) {
             try {
-                context(context, reporter) {
-                    checker.check(element)
-                }
+                checker.check(element, context = context, reporter = reporter)
             } catch (e: Exception) {
                 rethrowExceptionWithDetails("Exception in type checkers", e) {
                     withFirEntry("element", element)

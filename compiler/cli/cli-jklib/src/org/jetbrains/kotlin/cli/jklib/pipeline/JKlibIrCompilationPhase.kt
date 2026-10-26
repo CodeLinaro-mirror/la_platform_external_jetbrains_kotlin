@@ -6,24 +6,29 @@
 package org.jetbrains.kotlin.cli.jklib.pipeline
 
 import com.intellij.psi.search.GlobalSearchScope
+import org.jetbrains.kotlin.backend.common.IrBuiltInsForLinker
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContextImpl
 import org.jetbrains.kotlin.backend.common.linkage.issues.checkNoUnboundSymbols
 import org.jetbrains.kotlin.backend.common.reportLoadingProblemsIfAny
 import org.jetbrains.kotlin.backend.common.serialization.DescriptorByIdSignatureFinderImpl
 import org.jetbrains.kotlin.backend.common.serialization.DeserializationStrategy
 import org.jetbrains.kotlin.backend.common.serialization.signature.IdSignatureDescriptor
-import org.jetbrains.kotlin.backend.jvm.JvmGeneratorExtensionsImpl
+import org.jetbrains.kotlin.backend.jvm.JvmIrTypeSystemContext
+import org.jetbrains.kotlin.backend.jvm.overrides.IrJavaIncompatibilityRulesOverridabilityCondition
+import org.jetbrains.kotlin.ir.backend.jklib.JKlibFieldShadowingOverridabilityCondition
 import org.jetbrains.kotlin.builtins.jvm.JvmBuiltInClassDescriptorFactory
 import org.jetbrains.kotlin.builtins.jvm.JvmBuiltIns
 import org.jetbrains.kotlin.builtins.jvm.JvmBuiltInsPackageFragmentProvider
+import org.jetbrains.kotlin.cli.jklib.config.klibPaths
 import org.jetbrains.kotlin.cli.jvm.compiler.AllJavaSourcesInProjectScope
 import org.jetbrains.kotlin.cli.jvm.compiler.NoScopeRecordCliBindingTrace
 import org.jetbrains.kotlin.cli.jvm.compiler.VfsBasedProjectEnvironment
-import org.jetbrains.kotlin.cli.jvm.compiler.toAbstractProjectFileSearchScope
 import org.jetbrains.kotlin.cli.pipeline.CheckCompilationErrors
 import org.jetbrains.kotlin.cli.pipeline.PipelinePhase
-import org.jetbrains.kotlin.config.*
 import org.jetbrains.kotlin.config.CommonConfigurationKeys.MODULE_NAME
+import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.config.languageVersionSettings
+import org.jetbrains.kotlin.config.zipFileSystemAccessor
 import org.jetbrains.kotlin.container.get
 import org.jetbrains.kotlin.context.ContextForNewModule
 import org.jetbrains.kotlin.context.ProjectContext
@@ -40,20 +45,19 @@ import org.jetbrains.kotlin.incremental.components.EnumWhenTracker
 import org.jetbrains.kotlin.incremental.components.ExpectActualTracker
 import org.jetbrains.kotlin.incremental.components.InlineConstTracker
 import org.jetbrains.kotlin.incremental.components.LookupTracker
+import org.jetbrains.kotlin.ir.InternalSymbolFinderAPI
 import org.jetbrains.kotlin.ir.ObsoleteDescriptorBasedAPI
 import org.jetbrains.kotlin.ir.backend.jklib.JKlibDescriptorMangler
 import org.jetbrains.kotlin.ir.backend.jklib.JKlibIrLinker
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.ir.declarations.impl.IrFactoryImpl
-import org.jetbrains.kotlin.ir.descriptors.IrDescriptorBasedFunctionFactory
 import org.jetbrains.kotlin.ir.util.ExternalDependenciesGenerator
 import org.jetbrains.kotlin.ir.util.IdSignature
 import org.jetbrains.kotlin.ir.util.SymbolTable
-import org.jetbrains.kotlin.konan.file.File
+import org.jetbrains.kotlin.jvm.environment.JvmClasspath
 import org.jetbrains.kotlin.library.KotlinLibrary
 import org.jetbrains.kotlin.library.isJklibStdlib
 import org.jetbrains.kotlin.library.loader.KlibLoader
-import org.jetbrains.kotlin.library.metadata.KlibMetadataFactories
 import org.jetbrains.kotlin.load.java.lazy.ModuleClassResolver
 import org.jetbrains.kotlin.load.java.structure.JavaClass
 import org.jetbrains.kotlin.load.java.structure.impl.VirtualFileBoundJavaClass
@@ -62,9 +66,7 @@ import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.platform.jvm.JvmPlatforms
-import org.jetbrains.kotlin.psi2ir.descriptors.IrBuiltInsOverDescriptors
 import org.jetbrains.kotlin.psi2ir.generators.DeclarationStubGeneratorImpl
-import org.jetbrains.kotlin.psi2ir.generators.TypeTranslatorImpl
 import org.jetbrains.kotlin.resolve.BindingTraceContext
 import org.jetbrains.kotlin.resolve.CompilerEnvironment
 import org.jetbrains.kotlin.resolve.jvm.JavaDescriptorResolver
@@ -72,6 +74,8 @@ import org.jetbrains.kotlin.resolve.jvm.multiplatform.OptionalAnnotationPackageF
 import org.jetbrains.kotlin.resolve.lazy.declarations.DeclarationProviderFactory
 import org.jetbrains.kotlin.storage.StorageManager
 import org.jetbrains.kotlin.types.KotlinType
+import kotlin.io.path.Path
+import kotlin.io.path.absolutePathString
 
 @OptIn(ObsoleteDescriptorBasedAPI::class)
 object JKlibIrCompilationPhase :
@@ -82,11 +86,11 @@ object JKlibIrCompilationPhase :
 
     override fun executePhase(input: JKlibSerializationArtifact): JKlibIrCompilationArtifact {
         val configuration = input.configuration
-        val klib = File(input.outputKlibPath)
+        val klib = Path(input.outputKlibPath)
 
         val projectEnvironment = input.projectEnvironment
 
-        val klibFiles = configuration.getList(JVMConfigurationKeys.KLIB_PATHS) + klib.absolutePath
+        val klibFiles = configuration.klibPaths + klib.absolutePathString()
         val projectContext = ProjectContext(projectEnvironment.project, "TopDownAnalyzer for JKlib")
         val storageManager = projectContext.storageManager
         val builtIns = JvmBuiltIns(projectContext.storageManager, JvmBuiltIns.Kind.FROM_DEPENDENCIES)
@@ -101,18 +105,57 @@ object JKlibIrCompilationPhase :
             builtIns,
         )
 
-        val descriptors = dependencyDescriptorsByKlib.values + jarDepsModuleDescriptor
-        descriptors.forEach { it.setDependencies(descriptors) }
+        val allDescriptors = dependencyDescriptorsByKlib.values + jarDepsModuleDescriptor
+        allDescriptors.forEach { it.setDependencies(allDescriptors) }
 
-        val mainModule = dependencyDescriptorsByKlib.getValue(sortedDependencies.single { it.libraryFile == klib })
+        val mainModule = dependencyDescriptorsByKlib.getValue(sortedDependencies.single { it.path == klib })
 
         val trace = BindingTraceContext(projectContext.project)
         val mangler = JKlibDescriptorMangler(
             MainFunctionDetector(trace.bindingContext, configuration.languageVersionSettings)
         )
         val symbolTable = SymbolTable(IdSignatureDescriptor(mangler), IrFactoryImpl)
-        val typeTranslator = TypeTranslatorImpl(symbolTable, configuration.languageVersionSettings, mainModule)
-        val irBuiltIns = IrBuiltInsOverDescriptors(mainModule.builtIns, typeTranslator, symbolTable)
+
+
+        val linker = JKlibIrLinker(
+            module = mainModule,
+            configuration = configuration,
+            symbolTable = symbolTable,
+            descriptorMangler = mangler,
+            typeSystemContextFactory = ::JvmIrTypeSystemContext,
+            externalOverridabilityConditions = listOf(
+                IrJavaIncompatibilityRulesOverridabilityCondition(),
+                JKlibFieldShadowingOverridabilityCondition,
+            ),
+        )
+
+        // Deserialize modules
+        // We explicitly use the DeserializationStrategy.ALL to deserialize the whole world,
+        // so that we don't rely on linker side effects for proper deserialization.
+        lateinit var mainModuleFragment: IrModuleFragment
+        for ([dep, descriptor] in dependencyDescriptorsByKlib) {
+            val strategy = if (descriptor == mainModule || dep.isJklibStdlib) {
+                DeserializationStrategy.ALL
+            } else {
+                DeserializationStrategy.WITH_INLINE_BODIES
+            }
+            val moduleFragment = linker.deserializeIrModuleHeader(descriptor, dep, { strategy })
+            if (descriptor == mainModule) {
+                mainModuleFragment = moduleFragment
+            }
+        }
+
+        linker.createAndRegisterModuleDeserializer(
+            jarDepsModuleDescriptor,
+            null,
+            { DeserializationStrategy.ALL },
+        )
+
+        @OptIn(InternalSymbolFinderAPI::class) 
+        val irBuiltIns = IrBuiltInsForLinker(
+            linker, 
+            configuration.languageVersionSettings
+        )
 
         val stubGenerator = DeclarationStubGeneratorImpl(
             mainModule,
@@ -121,13 +164,8 @@ object JKlibIrCompilationPhase :
             DescriptorByIdSignatureFinderImpl(mainModule, mangler),
             JvmGeneratorExtensionsImpl(configuration),
         ).apply { unboundSymbolGeneration = true }
-        val linker = JKlibIrLinker(
-            module = mainModule,
-            configuration = configuration,
-            symbolTable = symbolTable,
-            stubGenerator = stubGenerator,
-            descriptorMangler = mangler,
-        )
+
+        linker.stubGenerator = stubGenerator
 
         val pluginContext = IrPluginContextImpl(
             mainModule,
@@ -135,38 +173,8 @@ object JKlibIrCompilationPhase :
             symbolTable,
             irBuiltIns,
             linker = linker,
-            messageCollector = @OptIn(MessageCollectorAccess::class) /* deprecated in IrPluginContext */ configuration.messageCollector,
         )
 
-        // Deserialize modules
-        // We explicitly use the DeserializationStrategy.ALL to deserialize the whole world,
-        // so that we don't rely on linker side effects for proper deserialization.
-        lateinit var mainModuleFragment: IrModuleFragment
-        for ([dep, descriptor] in dependencyDescriptorsByKlib) {
-            when {
-                descriptor == mainModule -> {
-                    mainModuleFragment = linker.deserializeIrModuleHeader(descriptor, dep, { DeserializationStrategy.ALL })
-                }
-                else -> linker.deserializeIrModuleHeader(descriptor, dep, { DeserializationStrategy.ALL })
-            }
-        }
-
-        linker.deserializeIrModuleHeader(
-            jarDepsModuleDescriptor,
-            null,
-            { DeserializationStrategy.ALL },
-            jarDepsModuleDescriptor.name.asString(),
-        )
-
-        irBuiltIns.functionFactory = IrDescriptorBasedFunctionFactory(
-            irBuiltIns,
-            symbolTable,
-            typeTranslator,
-            getPackageFragment = null,
-            referenceFunctionsWhenKFunctionAreReferenced = true
-        )
-
-        linker.init(null)
         ExternalDependenciesGenerator(symbolTable, listOf(linker)).generateUnboundSymbolsAsDependencies()
         linker.postProcess(irBuiltIns, inOrAfterLinkageStep = true)
 
@@ -214,7 +222,8 @@ object JKlibIrCompilationPhase :
 
         val configureJavaClassFinder = null
         val implicitsResolutionFilter = null
-        val packagePartProvider = projectEnvironment.getPackagePartProvider(dependencyScope.toAbstractProjectFileSearchScope())
+        // The package parts of the dependencies live in the classpath roots; `dependencyScope` only additionally excludes `.java` files.
+        val packagePartProvider = projectEnvironment.getPackagePartProvider(JvmClasspath.ProjectLibraries())
         val trace = NoScopeRecordCliBindingTrace(projectContext.project)
         val dependenciesContainer = createContainerForLazyResolveWithJava(
             platform,
@@ -236,9 +245,6 @@ object JKlibIrCompilationPhase :
         )
         moduleClassResolver.compiledCodeResolver = dependenciesContainer.get()
 
-        dependenciesContext.setDependencies(
-            listOf(dependenciesContext.module, builtIns.builtInsModule)
-        )
         dependenciesContext.initializeModuleContents(
             CompositePackageFragmentProvider(
                 listOf(
@@ -258,7 +264,7 @@ object JKlibIrCompilationPhase :
         storageManager: StorageManager,
         builtIns: JvmBuiltIns,
     ): Map<KotlinLibrary, ModuleDescriptorImpl> {
-        val klibFactories = KlibMetadataFactories(
+        val moduleDescriptorFactory = K1KlibMetadataModuleDescriptorFactoryImpl(
             { builtIns },
             JavaFlexibleTypeDeserializer,
             // We need to wire the JvmBuiltInsCustomizer instance to the KlibMetadataFactories. This allows resolving APIs that are not part
@@ -302,7 +308,7 @@ object JKlibIrCompilationPhase :
         )
 
         val dependencyDescriptorsByKlib = sortedDependencies.associateWith { klib ->
-            val descriptor = klibFactories.DefaultDeserializedDescriptorFactory.createDescriptorOptionalBuiltIns(
+            val descriptor = moduleDescriptorFactory.createDescriptorOptionalBuiltIns(
                 klib,
                 configuration.languageVersionSettings,
                 storageManager,
@@ -321,7 +327,11 @@ object JKlibIrCompilationPhase :
     }
 
     private fun loadLibraries(klibFiles: List<String>, configuration: CompilerConfiguration): List<KotlinLibrary> {
-        val loadingResult = KlibLoader { libraryPaths(klibFiles) }.load()
+        val loadingResult =
+            KlibLoader {
+                libraryPaths(klibFiles)
+                configuration.zipFileSystemAccessor?.let { zipFileSystemAccessor(it) }
+            }.load()
         loadingResult.reportLoadingProblemsIfAny(configuration, allAsErrors = true)
         return loadingResult.librariesStdlibFirst
     }
@@ -337,3 +347,4 @@ private class SourceOrBinaryModuleClassResolver(private val sourceScope: GlobalS
         return resolver.resolveClass(javaClass)
     }
 }
+

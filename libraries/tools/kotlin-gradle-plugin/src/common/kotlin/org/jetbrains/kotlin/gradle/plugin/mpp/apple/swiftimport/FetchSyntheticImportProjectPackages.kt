@@ -8,7 +8,9 @@ package org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.file.RegularFile
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
@@ -16,15 +18,17 @@ import org.gradle.api.tasks.IgnoreEmptyDirectories
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Nested
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
-import org.gradle.process.ExecOperations
+import java.io.File
 import org.gradle.work.DisableCachingByDefault
 import org.jetbrains.kotlin.gradle.utils.lowerCamelCaseName
-import java.io.File
 import javax.inject.Inject
+import org.gradle.workers.WorkerExecutor
+import org.jetbrains.kotlin.gradle.utils.contentEqualsIgnoringLineEndings
 
 @DisableCachingByDefault(because = "KT-84827 - SwiftPM import doesn't support caching yet")
 internal abstract class FetchSyntheticImportProjectPackages : DefaultTask() {
@@ -68,7 +72,7 @@ internal abstract class FetchSyntheticImportProjectPackages : DefaultTask() {
     }
 
     @get:Input
-    val gitIgnoreCheckoutDir : Property<Boolean> = project.objects.property(Boolean::class.java).convention(false)
+    val gitIgnoreCheckoutDir: Property<Boolean> = project.objects.property(Boolean::class.java).convention(false)
 
     /**
      * When `true` (project is being imported by the IDE) a failure of `swift package resolve` is
@@ -82,12 +86,20 @@ internal abstract class FetchSyntheticImportProjectPackages : DefaultTask() {
      * up-to-date and the next regular build retries. Mirrors CInteropProcess.errorFileProvider.
      */
     @get:OutputFile
-    val swiftPMImportError: Provider<RegularFile> = syntheticImportProjectRoot.file("swiftPMImportResolve_error.out")
+    val ideImportError: Provider<RegularFile> = syntheticImportProjectRoot.file("swiftPMImportResolve_error.out")
 
     init {
         // KT-85468: a lenient failure during IDE sync writes an error file; while it exists the
         // task must not be up-to-date so the next build retries the resolve.
-        outputs.upToDateWhen { !swiftPMImportError.get().asFile.exists() }
+        testExecutionHooks.convention(SwiftImportExecutionHooks.NONE)
+        outputs.upToDateWhen { !ideImportError.get().asFile.exists() }
+        // Shared resolve outputs are @Internal to avoid overlapping outputs across coordinated tasks. The local copies can
+        // survive deletion of the root build directory, so also use the shared marker files for the up-to-date decision.
+        outputs.upToDateWhen {
+            syntheticPackageFingerprint.readFingerprintOrNull()?.incrementalFingerprint?.let { fingerprint ->
+                coordinationService.get().sharedSwiftResolveOutputsExist(fingerprint)
+            } ?: true
+        }
     }
 
     /**
@@ -99,80 +111,112 @@ internal abstract class FetchSyntheticImportProjectPackages : DefaultTask() {
     @get:Internal
     abstract val additionalSwiftPackageResolveArgs: ListProperty<String>
 
+    @get:Nested
+    abstract val syntheticPackageFingerprint: SwiftImportFingerprintInput
+
+    @get:Internal
+    abstract val coordinationService: Property<SwiftImportFingerprintedCoordinationService>
+
+    @get:Internal
+    abstract val testExecutionHooks: Property<SwiftImportExecutionHooks>
+
+    @get:Internal
+    abstract val testExecutionService: Property<SwiftImportTestExecutionService>
+
     @get:Inject
-    protected abstract val execOps: ExecOperations
+    abstract val fs: FileSystemOperations
+
+    @get:Inject
+    protected abstract val workerExecutor: WorkerExecutor
+
+    @get:Internal
+    abstract val persistedPackageResolved: RegularFileProperty
 
     @TaskAction
-    fun generateSwiftPMSyntheticImportProjectAndFetchPackages() {
-        val errorFile = swiftPMImportError.get().asFile
+    fun fetchPackages() {
+        val errorFile = ideImportError.get().asFile
         errorFile.delete()
-        checkoutSwiftPMDependencies(errorFile)
-    }
 
-    private fun swiftpmResolve(errorFile: File) {
-        val resolve = {
-            execOps.exec { exec ->
+        if (!syntheticPackageFingerprint.fingerprintFile.isPresent) {
+            submitSwiftResolveWorkAction(
+                ownerSyntheticImportProjectRoot = syntheticImportProjectRoot.get().asFile,
+                ownerSwiftPMDependenciesCheckout = swiftPMDependenciesCheckout.get().asFile,
+                syntheticPackageHash = null,
+            )
+            return
+        }
 
-                exec.workingDir(syntheticImportProjectRoot.get().asFile)
+        testExecutionHooks.get().beforeSwiftResolveClaim()
 
-                val args = mutableListOf(
-                    "/usr/bin/swift",
-                    "package",
-                    "--scratch-path", swiftPMDependenciesCheckout.get().asFile,
-                    "resolve",
+        val claim = coordinationService.get().claimOrJoinSwiftResolve(
+            packageHash = syntheticPackageFingerprint.readFingerprint().incrementalFingerprint,
+        )
+        when (claim) {
+            is CoordinationClaim.Existing -> {
+                coordinationService.get().awaitSwiftResolveOwnerStarted(claim.bucket.key)
+                workerExecutor.noIsolation().submit(SwiftResolveAwaitWorkAction::class.java) {
+                    it.sourcePackageResolvedFile.set(claim.bucket.ownerPackageResolvedFile)
+                    it.destinationPackageResolved.set(syntheticLockFile.get().asFile)
+                    it.sourceWorkspaceStateFile.set(claim.bucket.ownerWorkspaceStateFile)
+                    it.destinationWorkspaceStateFile.set(workspaceStateJson.get().asFile)
+                    it.syntheticPackageHash.set(claim.bucket.key)
+                    it.coordinationService.set(coordinationService)
+                    it.testExecutionService.set(testExecutionService)
+                    it.ideaSyncEnabled.set(ideaSyncEnabled)
+                    it.errorFile.set(errorFile)
+                }
+            }
+
+            is CoordinationClaim.Owner -> {
+                testExecutionHooks.get().beforeSwiftResolveOwnerWorkerSubmission()
+                runOwnerSwiftResolve(
+                    claim.bucket.ownerSyntheticImportProjectRoot,
+                    claim.bucket.ownerSwiftPMDependenciesCheckout,
+                    claim.bucket.key,
                 )
-
-                if (additionalSwiftPackageResolveArgs.isPresent) {
-                    args.addAll(additionalSwiftPackageResolveArgs.get())
-                }
-
-                val environmentToFilter = listOf("SDKROOT")
-                environmentToFilter.forEach { key ->
-                    if (exec.environment.containsKey(key)) {
-                        exec.environment.remove(key)
-                    }
-                }
-
-                exec.commandLine(args)
             }
         }
 
-        if (ideaSyncEnabled.get()) {
-            try {
-                resolve()
-            } catch (t: Throwable) {
-                val errorText = "Warning: Failed to resolve SwiftPM packages for ${path}: ${t.message ?: ""}"
-                logger.warn(errorText, t)
-                errorFile.writeText(errorText)
-                return
+    }
+
+    private fun runOwnerSwiftResolve(
+        syntheticImportProjectRoot: File,
+        swiftPMDependenciesCheckout: File,
+        syntheticPackageHash: SwiftResolveBucketMapKey,
+    ) {
+        submitSwiftResolveWorkAction(
+            ownerSyntheticImportProjectRoot = syntheticImportProjectRoot,
+            ownerSwiftPMDependenciesCheckout = swiftPMDependenciesCheckout,
+            syntheticPackageHash = syntheticPackageHash,
+        )
+    }
+
+    fun submitSwiftResolveWorkAction(
+        ownerSyntheticImportProjectRoot: File,
+        ownerSwiftPMDependenciesCheckout: File,
+        syntheticPackageHash: SwiftResolveBucketMapKey?,
+    ) {
+        val isCoordinationEnabled = syntheticPackageHash != null
+        workerExecutor.noIsolation().submit(SwiftResolveWorkAction::class.java) { params ->
+            params.syntheticImportProjectRoot.set(ownerSyntheticImportProjectRoot)
+            params.swiftPMDependenciesCheckout.set(ownerSwiftPMDependenciesCheckout)
+            params.additionalSwiftPackageResolveArgs.set(additionalSwiftPackageResolveArgs)
+            params.gitIgnoreCheckoutDir.set(gitIgnoreCheckoutDir)
+            params.coordinationEnabled.set(isCoordinationEnabled)
+            params.ideaSyncEnabled.set(ideaSyncEnabled)
+            params.errorFile.set(ideImportError)
+            params.testExecutionService.set(testExecutionService)
+            params.persistedPackageResolved.set(persistedPackageResolved)
+            params.syntheticLockFile.set(syntheticLockFile)
+            params.workspaceStateJson.set(workspaceStateJson)
+
+            if (isCoordinationEnabled) {
+                params.coordinationService.set(coordinationService)
+                params.syntheticPackageHash.set(syntheticPackageHash!!)
             }
-        } else {
-            resolve()
-        }
-
-        if (gitIgnoreCheckoutDir.get()) {
-            writeCheckoutDirToGitIgnore()
         }
     }
 
-    private fun writeCheckoutDirToGitIgnore() {
-        val checkoutDir = swiftPMDependenciesCheckout.get().asFile
-        val root = checkoutDir.parentFile
-        val exclude = root.resolve(".gitignore")
-
-        if(!exclude.exists()) {
-            exclude.parentFile.mkdirs()
-            exclude.createNewFile()
-        }
-
-        val entry = "${checkoutDir.name}/"
-
-        exclude.writeText(entry)
-    }
-
-    private fun checkoutSwiftPMDependencies(errorFile: File) {
-        swiftpmResolve(errorFile)
-    }
 
     companion object {
         const val TASK_NAME = "fetchSyntheticImportProjectPackages"

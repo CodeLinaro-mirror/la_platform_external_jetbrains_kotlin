@@ -21,12 +21,10 @@ import org.jetbrains.kotlin.fir.resolve.substitution.AbstractConeSubstitutor
 import org.jetbrains.kotlin.fir.resolve.substitution.ConeSubstitutor
 import org.jetbrains.kotlin.fir.resolve.substitution.createTypeSubstitutorByTypeConstructor
 import org.jetbrains.kotlin.fir.resolve.substitution.substitutorByMap
-import org.jetbrains.kotlin.fir.symbols.ConeTypeParameterLookupTag
+import org.jetbrains.kotlin.fir.resolve.typeParameterSymbol
 import org.jetbrains.kotlin.fir.symbols.asCone
 import org.jetbrains.kotlin.fir.symbols.impl.FirAnonymousObjectSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirRegularClassSymbol
-import org.jetbrains.kotlin.fir.types.impl.ConeClassLikeTypeImpl
-import org.jetbrains.kotlin.fir.types.impl.ConeTypeParameterTypeImpl
 import org.jetbrains.kotlin.fir.utils.exceptions.withConeTypeEntry
 import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.types.AbstractTypeChecker
@@ -125,7 +123,7 @@ interface ConeInferenceContext : TypeSystemInferenceExtensionContext, ConeTypeCo
                 nullable,
                 coneAttributes,
             )
-            is ConeTypeParameterLookupTag -> ConeTypeParameterTypeImpl(
+            is ConeTypeParameterLookupTag -> ConeTypeParameterType(
                 constructor,
                 nullable,
                 coneAttributes
@@ -134,6 +132,11 @@ interface ConeInferenceContext : TypeSystemInferenceExtensionContext, ConeTypeCo
                 constructor
             } else {
                 constructor.mapTypes { it.withAttributes(coneAttributes) }
+            }
+            is ConeUnionType -> if (coneAttributes === constructor.attributes) {
+                constructor
+            } else {
+                constructor.withAttributes(coneAttributes)
             }
             is ConeCapturedTypeConstructor,
             is ConeIntegerLiteralType,
@@ -444,6 +447,12 @@ interface ConeInferenceContext : TypeSystemInferenceExtensionContext, ConeTypeCo
         return this.substituteOrSelf(type)
     }
 
+    override fun TypeSubstitutorMarker.substituteOrNull(type: KotlinTypeMarker): KotlinTypeMarker? {
+        require(this is ConeSubstitutor)
+        require(type is ConeKotlinType)
+        return this.substituteOrNull(type)
+    }
+
     override fun TypeVariableMarker.defaultType(): ConeTypeVariableType {
         require(this is ConeTypeVariable)
         return this.defaultType
@@ -693,14 +702,6 @@ interface ConeInferenceContext : TypeSystemInferenceExtensionContext, ConeTypeCo
     override fun RigidTypeMarker.getUpperBoundForApproximationOfIntersectionType(): ConeKotlinType? {
         return (this as? ConeIntersectionType)?.upperBoundForApproximation
     }
-
-    override fun usePreciseSimplificationToFlexibleLowerConstraint(): Boolean = session.languageVersionSettings.supportsFeature(
-        LanguageFeature.PreciseSimplificationToFlexibleLowerConstraint
-    )
-
-    override fun simplifyFlexibleUpperConstraintWithDnnBoundToNullable(): Boolean = !session.languageVersionSettings.supportsFeature(
-        LanguageFeature.DisableSimplificationOfFlexibleUpperConstraintWithDnnLowerBound
-    )
 
     override fun KotlinTypeMarker.convertToNonRaw(): ConeKotlinType {
         require(this is ConeKotlinType)

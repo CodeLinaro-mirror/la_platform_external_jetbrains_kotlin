@@ -100,12 +100,10 @@ abstract class AbstractTypeApproximator(
         caches: TypeApproximatorCachesPerConfiguration?,
         approximateTo: context(TypeApproximatorConfiguration, Cache) (KotlinTypeMarker, Int) -> KotlinTypeMarker?,
     ): KotlinTypeMarker? {
-        return context(conf, caches?.getOrPut(conf, ::Cache) ?: Cache()) {
-            try {
-                approximateTo(type, -type.typeDepthForApproximation())
-            } catch (e: StackOverflowError) {
-                throw RuntimeException("StackOverflowError during type approximation for ${type.renderForDebugInfo()}", e)
-            }
+        return try {
+            approximateTo(conf, caches?.getOrPut(conf, ::Cache) ?: Cache(), type, -type.typeDepthForApproximation())
+        } catch (e: StackOverflowError) {
+            throw RuntimeException("StackOverflowError during type approximation for ${type.renderForDebugInfo()}", e)
         }
     }
 
@@ -409,7 +407,6 @@ abstract class AbstractTypeApproximator(
             } else {
                 intersectTypes(newTypes, upperBoundForApproximation, toSuper, depth)
             }
-            TypeApproximatorConfiguration.IntersectionStrategy.TO_FIRST -> if (toSuper) newTypes.first() else return type.defaultResult(toSuper = false)
             // commonSupertypeCalculator should handle flexible types correctly
             TypeApproximatorConfiguration.IntersectionStrategy.TO_COMMON_SUPERTYPE,
 

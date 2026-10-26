@@ -1,6 +1,8 @@
 import plugins.KotlinBuildPublishingPlugin
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     id("gradle-plugin-common-configuration")
 }
 

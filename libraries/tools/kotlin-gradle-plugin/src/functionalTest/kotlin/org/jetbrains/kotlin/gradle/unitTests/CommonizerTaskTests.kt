@@ -3,7 +3,7 @@
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
-@file:Suppress("FunctionName", "DuplicatedCode")
+@file:Suppress("DuplicatedCode")
 
 package org.jetbrains.kotlin.gradle.unitTests
 
@@ -16,10 +16,6 @@ import org.jetbrains.kotlin.gradle.util.*
 import kotlin.test.*
 
 class CommonizerTaskTests {
-
-    companion object {
-        const val JVM_ECOSYSTEM_PLUGIN_ID = "jvm-ecosystem"
-    }
 
     private val rootProject = ProjectBuilder.builder().build() as ProjectInternal
     private val subproject = ProjectBuilder.builder().withName("subproject").withParent(rootProject).build() as ProjectInternal
@@ -178,6 +174,17 @@ class CommonizerTaskTests {
         }
         subprojectWithoutNativeTarget.runLifecycleAwareTest {
             assertContainsNoTaskWithName("commonizeCInterop")
+        }
+    }
+
+    @Test
+    fun testNewKmpCompilationSchemeEnablesCommonization() {
+        val rootProject = ProjectBuilder.builder().build() as ProjectInternal
+        rootProject.applyMultiplatformPlugin()
+        rootProject.enableKmpSeparateCompilation()
+
+        rootProject.runLifecycleAwareTest {
+            assertTrue(rootProject.cInteropCommonizationEnabled())
         }
     }
 }

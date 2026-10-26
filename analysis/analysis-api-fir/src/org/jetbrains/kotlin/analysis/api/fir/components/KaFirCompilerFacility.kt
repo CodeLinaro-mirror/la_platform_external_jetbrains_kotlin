@@ -15,13 +15,13 @@ import com.intellij.psi.util.PsiTreeUtil
 import org.jetbrains.kotlin.KtPsiSourceFile
 import org.jetbrains.kotlin.KtRealPsiSourceElement
 import org.jetbrains.kotlin.KtSourceFile
-import org.jetbrains.kotlin.analysis.api.KaImplementationDetail
 import org.jetbrains.kotlin.analysis.api.compilation.*
 import org.jetbrains.kotlin.analysis.api.compile.KaCodeFragmentCapturedValue
 import org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnostic
 import org.jetbrains.kotlin.analysis.api.diagnostics.KaDiagnosticWithPsi
 import org.jetbrains.kotlin.analysis.api.fir.KaFirSession
 import org.jetbrains.kotlin.analysis.api.fir.components.compilation.CodeFragmentContextDeclarationCache
+import org.jetbrains.kotlin.analysis.api.fir.components.compilation.getNonLocalContainingOrThisDeclarationWithIrMetadata
 import org.jetbrains.kotlin.analysis.api.impl.base.components.*
 import org.jetbrains.kotlin.analysis.api.impl.base.util.KaBaseCompiledFileForOutputFile
 import org.jetbrains.kotlin.analysis.api.impl.base.util.KaNonBoundToPsiErrorDiagnostic
@@ -35,7 +35,6 @@ import org.jetbrains.kotlin.analysis.api.projectStructure.*
 import org.jetbrains.kotlin.analysis.low.level.api.fir.LLFirInternals
 import org.jetbrains.kotlin.analysis.low.level.api.fir.api.*
 import org.jetbrains.kotlin.analysis.low.level.api.fir.compile.*
-import org.jetbrains.kotlin.analysis.low.level.api.fir.element.builder.getNonLocalContainingOrThisDeclaration
 import org.jetbrains.kotlin.analysis.low.level.api.fir.projectStructure.llFirModuleData
 import org.jetbrains.kotlin.analysis.low.level.api.fir.sessions.LLFirSession
 import org.jetbrains.kotlin.analysis.low.level.api.fir.util.*
@@ -51,7 +50,6 @@ import org.jetbrains.kotlin.config.CommonConfigurationKeys
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.JvmTarget
 import org.jetbrains.kotlin.config.LanguageVersionSettings
-import org.jetbrains.kotlin.descriptors.DeclarationDescriptor
 import org.jetbrains.kotlin.diagnostics.*
 import org.jetbrains.kotlin.diagnostics.impl.BaseDiagnosticsCollector
 import org.jetbrains.kotlin.diagnostics.impl.DiagnosticsCollectorImpl
@@ -59,6 +57,7 @@ import org.jetbrains.kotlin.fir.*
 import org.jetbrains.kotlin.fir.analysis.diagnostics.FirErrors
 import org.jetbrains.kotlin.fir.analysis.diagnostics.toFirDiagnostics
 import org.jetbrains.kotlin.fir.backend.*
+import org.jetbrains.kotlin.fir.backend.jvm.FirJvmBackendClassResolver
 import org.jetbrains.kotlin.fir.backend.jvm.FirJvmBackendExtension
 import org.jetbrains.kotlin.fir.backend.jvm.FirJvmVisibilityConverter
 import org.jetbrains.kotlin.fir.backend.jvm.JvmFir2IrExtensions
@@ -92,14 +91,10 @@ import org.jetbrains.kotlin.ir.descriptors.IrBasedDeclarationDescriptor
 import org.jetbrains.kotlin.ir.descriptors.IrBasedReceiverParameterDescriptor
 import org.jetbrains.kotlin.ir.descriptors.IrBasedValueParameterDescriptor
 import org.jetbrains.kotlin.ir.descriptors.IrBasedVariableDescriptor
-import org.jetbrains.kotlin.ir.expressions.IrAnnotation
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
-import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.IrSimpleType
-import org.jetbrains.kotlin.ir.util.StubGeneratorExtensions
 import org.jetbrains.kotlin.ir.util.classId
-import org.jetbrains.kotlin.load.kotlin.toSourceElement
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
@@ -108,8 +103,6 @@ import org.jetbrains.kotlin.platform.isCommon
 import org.jetbrains.kotlin.platform.jvm.JvmPlatforms
 import org.jetbrains.kotlin.platform.jvm.isJvm
 import org.jetbrains.kotlin.psi.*
-import org.jetbrains.kotlin.resolve.source.PsiSourceFile
-import org.jetbrains.kotlin.serialization.deserialization.descriptors.DeserializedContainerSource
 import org.jetbrains.kotlin.utils.addIfNotNull
 import org.jetbrains.kotlin.utils.addToStdlib.runIf
 import org.jetbrains.kotlin.utils.exceptions.errorWithAttachment
@@ -160,7 +153,6 @@ private val USE_STDLIB_BUILD_OUTPUT: Boolean by lazy(LazyThreadSafetyMode.PUBLIC
 internal class KaFirCompilerFacility(
     override val analysisSessionProvider: () -> KaFirSession
 ) : KaBaseSessionComponent<KaFirSession>(), KaInternalsCompilerFacility, KaFirSessionComponent {
-    @OptIn(KaImplementationDetail::class)
     override fun compile(file: KtFile, options: KaCompilationOptions): KaCompilationResult = withPsiValidityAssertion(file) {
         val opts = options as KaBaseCompilationOptions
         return withPsiValidityAssertion(file) {
@@ -168,12 +160,10 @@ internal class KaFirCompilerFacility(
         }
     }
 
-    @OptIn(KaImplementationDetail::class)
     override fun createCompilationOptions(init: KaCompilationOptionsBuilder.() -> Unit): KaCompilationOptions = withValidityAssertion {
         return KaBaseCompilationOptionsBuilder(token, CompilerConfiguration.create()).apply(init).build()
     }
 
-    @OptIn(KaImplementationDetail::class)
     override fun modify(options: KaCompilationOptions, init: KaCompilationOptionsBuilder.() -> Unit): KaCompilationOptions = withValidityAssertion {
         return (options as KaBaseCompilationOptions).modify(init)
     }
@@ -260,7 +250,7 @@ internal class KaFirCompilerFacility(
         val contextDeclarationCache = if (codeFragmentMappings != null) {
             // A code fragment may be moved to a different dangling file module, so here we cannot use the 'mainFile'
             val effectiveCodeFragment = chunks.values.last().mainFile as KtCodeFragment
-            val contextDeclaration = effectiveCodeFragment.context?.getNonLocalContainingOrThisDeclaration()
+            val contextDeclaration = effectiveCodeFragment.context?.getNonLocalContainingOrThisDeclarationWithIrMetadata()
             if (contextDeclaration != null) {
                 CodeFragmentContextDeclarationCache(
                     contextDeclaration,
@@ -283,7 +273,13 @@ internal class KaFirCompilerFacility(
                 // Do not check dependency files – even though there might be errors, it's OK as long as they don't affect the main file.
                 // This is important for the code evaluation scenario, as people may modify code while debugging.
                 // The downside is that we can get unexpected exceptions from the backend (that we wrap into KaCompilationResult.Failure).
+                //
+                // The chunk file might belong to another module than the use-site one (e.g., a code fragment which was moved to a different
+                // dangling file module), so the module-agnostic 'LLResolutionFacade' is used here instead of the Analysis API endpoints.
                 val diagnostics = mainFile.diagnostics(resolutionFacade, DiagnosticCheckerFilter.ONLY_DEFAULT_CHECKERS)
+                    .filter { !it.isSuppressed }
+                    .map { it.diagnostic }
+
                 val errors = computeErrors(diagnostics.filterIsInstance<KtDiagnostic>().toList(), options.allowedErrorFilter)
                 if (errors.isNotEmpty()) {
                     return KaCompilationResult.Failure(errors)
@@ -443,7 +439,7 @@ internal class KaFirCompilerFacility(
      *
      * @param originalMainFile The unmodified [KtFile] for the main file.
      * @param originalMainFirFile The [FirFile] representing the [originalMainFile].
-     * @param target The compilation target.
+     * @param actualizer The provider of implementation counterparts for common modules.
      */
     private inner class CompilationChunkRegistrar(
         private val originalMainFile: KtFile,
@@ -873,7 +869,6 @@ internal class KaFirCompilerFacility(
         codegenFactory: JvmIrCodegenFactory,
         generateClassFilter: GenerationState.GenerateClassFilter,
         diagnosticsCollector: BaseDiagnosticsCollector,
-        jvmGeneratorExtensions: JvmGeneratorExtensions,
         compiledCodeProvider: CompiledCodeProvider,
     ): KaCompilationResult {
         val matchingClassNames = mutableSetOf<String>()
@@ -899,6 +894,7 @@ internal class KaFirCompilerFacility(
             configuration,
             classBuilderFactory,
             generateDeclaredClassFilter = generateClassFilter,
+            jvmBackendClassResolver = FirJvmBackendClassResolver(fir2IrResult.components),
             diagnosticReporter = diagnosticsCollector,
             compiledCodeProvider = compiledCodeProvider
         )
@@ -910,7 +906,7 @@ internal class KaFirCompilerFacility(
             fir2IrResult.pluginContext.irBuiltIns,
             fir2IrResult.symbolTable,
             fir2IrResult.components.irProviders,
-            CompilerFacilityJvmGeneratorExtensions(jvmGeneratorExtensions),
+            CompilerFacilityJvmDebuggerExtensions(),
             FirJvmBackendExtension(fir2IrResult.components, null),
             fir2IrResult.pluginContext,
         )
@@ -979,7 +975,7 @@ internal class KaFirCompilerFacility(
             put(CommonConfigurationKeys.LANGUAGE_VERSION_SETTINGS, session.languageVersionSettings)
         }
 
-        val baseFir2IrExtensions = JvmFir2IrExtensions(configuration)
+        val baseFir2IrExtensions = JvmFir2IrExtensions()
 
         val fir2IrExtensions = when {
             codeFragmentMappings != null && chunk.mainFile != null -> {
@@ -1060,7 +1056,6 @@ internal class KaFirCompilerFacility(
             codegenFactory,
             generateClassFilter,
             diagnosticsCollector,
-            baseFir2IrExtensions,
             compiledCodeProvider
         )
 
@@ -1101,7 +1096,7 @@ internal class KaFirCompilerFacility(
             visibilityConverter = FirJvmVisibilityConverter,
             kotlinBuiltIns = DefaultBuiltIns.Instance,
             typeSystemContextProvider = ::JvmIrTypeSystemContext,
-            specialAnnotationsProvider = JvmIrSpecialAnnotationSymbolProvider,
+            createSpecialAnnotationsProvider = ::JvmIrSpecialAnnotationSymbolProvider,
             extraActualDeclarationExtractorsInitializer = {
                 error(
                     "extraActualDeclarationExtractorsInitializer should never be called, because outputs is a list of a single element. " +
@@ -1115,7 +1110,6 @@ internal class KaFirCompilerFacility(
         )
     }
 
-    @OptIn(UnsafeDuringIrConstructionAPI::class)
     private fun computeAdditionalCodeFragmentMapping(descriptor: IrBasedDeclarationDescriptor<*>): KaCodeFragmentCapturedValue? {
         val owner = descriptor.owner
 
@@ -1195,7 +1189,7 @@ internal class KaFirCompilerFacility(
             for (diagnostic in diagnostics) {
                 if (diagnostic.severity == Severity.ERROR) {
                     val ktDiagnostic = when (diagnostic) {
-                        is KtPsiDiagnostic -> diagnostic.asKaDiagnostic()
+                        is KtDiagnosticWithSource -> diagnostic.asKaDiagnostic()
                         else -> {
                             val message = diagnostic.renderMessage()
                             KaNonBoundToPsiErrorDiagnostic(diagnostic.factoryName, message, analysisSession.token)
@@ -1306,11 +1300,7 @@ internal class KaFirCompilerFacility(
         }
     }
 
-    private class CompilerFacilityJvmGeneratorExtensions(
-        private val delegate: JvmGeneratorExtensions
-    ) : StubGeneratorExtensions(), JvmGeneratorExtensions by delegate {
-        override fun generateRawTypeAnnotation(): IrAnnotation? = delegate.generateRawTypeAnnotation()
-
+    private class CompilerFacilityJvmDebuggerExtensions : JvmDebuggerExtensions {
         /**
          * This method is used from `org.jetbrains.kotlin.backend.jvm.lower.SpecialAccessLowering.visitCall`
          * (via generateReflectiveAccessForGetter) and it is called for the private access member lowered to the getter/setter call.
@@ -1383,30 +1373,8 @@ internal class KaFirCompilerFacility(
     }
 
     private fun createJvmIrCodegenFactory(configuration: CompilerConfiguration, evaluatorData: JvmEvaluatorData?): JvmIrCodegenFactory {
-        val jvmGeneratorExtensions = object : JvmGeneratorExtensionsImpl(configuration) {
-            override fun getContainerSource(descriptor: DeclarationDescriptor): DeserializedContainerSource? {
-                // Stubbed top-level function IR symbols (from other source files in the module) require a parent facade class to be
-                // generated, which requires a container source to be provided. Without a facade class, function IR symbols will have
-                // an `IrExternalPackageFragment` parent, which trips up code generation during IR lowering.
-                val psiSourceFile =
-                    descriptor.toSourceElement.containingFile as? PsiSourceFile ?: return super.getContainerSource(descriptor)
-                return FacadeClassSourceShimForFragmentCompilation(psiSourceFile)
-            }
-        }
-
         val ideCodegenSettings = JvmIrCodegenFactory.IdeCodegenSettings(
             shouldStubAndNotLinkUnboundSymbols = true,
-            shouldDeduplicateBuiltInSymbols = false,
-
-            // Because the file to compile may be contained in a "common" multiplatform module, an `expect` declaration doesn't necessarily
-            // have an obvious associated `actual` symbol. `shouldStubOrphanedExpectSymbols` generates stubs for such `expect` declarations.
-            shouldStubOrphanedExpectSymbols = true,
-
-            // Likewise, the file to compile may be contained in a "platform" multiplatform module, where the `actual` declaration is
-            // referenced in the symbol table automatically, but not its `expect` counterpart, because it isn't contained in the files to
-            // compile. `shouldReferenceUndiscoveredExpectSymbols` references such `expect` symbols in the symbol table so that they can
-            // subsequently be stubbed.
-            shouldReferenceUndiscoveredExpectSymbols = false, // TODO it was true
 
             // Compilation state acts as an in-out container for captured type parameter and local function mappings
             evaluatorData = evaluatorData
@@ -1414,7 +1382,6 @@ internal class KaFirCompilerFacility(
 
         return JvmIrCodegenFactory(
             configuration,
-            jvmGeneratorExtensions = jvmGeneratorExtensions,
             ideCodegenSettings = ideCodegenSettings,
         )
     }
@@ -1460,7 +1427,7 @@ private class KaFirDirectoryBasedCompiledCodeProvider(private val outputDirector
 
 private class SyntaxErrorReportingVisitor(
     private val useSiteSession: FirSession,
-    private val diagnosticConverter: (KtPsiDiagnostic) -> KaDiagnosticWithPsi<*>
+    private val diagnosticConverter: (KtDiagnosticWithSource) -> KaDiagnosticWithPsi<*>
 ) : KtTreeVisitorVoid() {
     private val collectedDiagnostics = mutableListOf<KaDiagnostic>()
 
@@ -1470,7 +1437,7 @@ private class SyntaxErrorReportingVisitor(
     override fun visitErrorElement(element: PsiErrorElement) {
         collectedDiagnostics += ConeSyntaxDiagnostic(element.errorDescription)
             .toFirDiagnostics(useSiteSession, KtRealPsiSourceElement(element), callOrAssignmentSource = null)
-            .map { diagnosticConverter(it as KtPsiDiagnostic) }
+            .map { diagnosticConverter(it as KtDiagnosticWithSource) }
 
         super.visitErrorElement(element)
     }

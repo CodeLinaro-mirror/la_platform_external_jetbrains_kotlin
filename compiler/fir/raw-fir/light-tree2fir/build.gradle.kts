@@ -1,18 +1,13 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("java-test-fixtures")
-    id("project-tests-convention")
+    id("test-coverage-convention")
     id("require-explicit-types")
 }
 
 group = "org.jetbrains.kotlin.fir"
-
-repositories {
-    mavenCentral()
-    mavenLocal()
-    maven { setUrl("https://www.jetbrains.com/intellij-repository/releases") }
-    maven { setUrl("https://packages.jetbrains.team/maven/p/ij/intellij-dependencies") }
-}
 
 dependencies {
     api(project(":compiler:fir:raw-fir:raw-fir.common"))
@@ -20,38 +15,47 @@ dependencies {
     implementation(project(":compiler:psi:psi-impl"))
     implementation(project(":compiler:psi:psi-frontend-utils"))
     implementation(project(":compiler:psi:parser"))
-    implementation(kotlinxCollectionsImmutable())
+    implementation(project(":compiler:multiplatform-parsing"))
 
     compileOnly(intellijCore())
     compileOnly(libs.guava)
 
-    testFixturesApi(libs.junit4)
+    testFixturesApi(platform(libs.junit.bom))
+    testFixturesApi(libs.junit.jupiter.api)
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
+
     testFixturesApi(testFixtures(project(":compiler:tests-common")))
     testFixturesApi(testFixtures(project(":compiler:tests-common-new")))
     testFixturesApi(testFixtures(project(":compiler:fir:raw-fir:psi2fir")))
     testFixturesApi(testFixtures(project(":compiler:fir:raw-fir:raw-fir.common")))
 
     testCompileOnly(kotlinTest("junit"))
-
-    testFixturesCompileOnly(intellijCore())
-    testImplementation(intellijCore())
 }
 
 sourceSets {
     "main" { projectDefault() }
-    "test" {
-        projectDefault()
-        generatedTestDir()
-    }
+    "test" { projectDefault() }
     "testFixtures" { projectDefault() }
 }
 
-projectTests {
-    testTask(jUnitMode = JUnitMode.JUnit4) {
-        workingDir = rootDir
-    }
+kotlin {
+    compilerOptions.optIn.addAll(
+        listOf(
+            "org.jetbrains.kotlin.fir.symbols.SymbolInternals",
+            "org.jetbrains.kotlin.fir.declarations.DirectDeclarationsAccess",
+            "org.jetbrains.kotlin.types.model.K2Only",
+        )
+    )
+}
 
-    testGenerator("org.jetbrains.kotlin.fir.lightTree.TestGeneratorForLightTree2FirKt")
+projectTests {
+    testTask()
+
+    testGenerator("org.jetbrains.kotlin.fir.lightTree.TestGeneratorForLightTree2FirKt", generateTestsInBuildDirectory = true)
+
+    testData(project(":compiler:fir:raw-fir").isolated, "testData")
+    testData(project(":compiler").isolated, "testData")
 }
 
 testsJar()

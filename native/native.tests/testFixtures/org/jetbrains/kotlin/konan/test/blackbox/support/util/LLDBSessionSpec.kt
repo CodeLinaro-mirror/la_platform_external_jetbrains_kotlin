@@ -37,17 +37,66 @@ abstract class LLDBSessionSpec {
         val kt84923Message = "attached to process, but could not pause execution; attach failed"
         assumeFalse(output.contains(kt84923Message)) { "Test skipped because of KT-84923" }
 
+        // Workaround for KT-87414: an lldb stepping race can leave a step-into command stuck at an already deleted internal breakpoint;
+        // the watchdog in konan_lldb_test_helper.py converts the resulting hang into this failure. Both markers are required:
+        // the watchdog/ message alone may also indicate a genuine deadlock in the tested program, which must still fail the test.
+        val stuckStepMessage = "A single step-into command didn't complete"
+        val deletedBreakpointMessage = "which has been deleted"
+        assumeFalse(output.contains(stuckStepMessage) && output.contains(deletedBreakpointMessage)) {
+            "Test skipped because of KT-87414"
+        }
+
+        // LLDB sporadically fails to run its Objective-C runtime introspection code in the inferior
+        // (timing- and load-dependent, so it only happens on some CI runs) and reports this warning.
+        // It is harmless for these tests: LLDB just falls back to symbol-based type lookup.
+        val sanitizedOutput = output.lineSequence()
+            .filterNot { line -> IGNORED_LLDB_WARNINGS.any { line.startsWith(it) } }
+            .joinToString("\n")
+
         // Ideally, we should just check that stderr is empty.
         // Tracked in KT-86532.
         for (prefix in listOf(PYTHON_EXCEPTION_HEADER, "warning:")) {
-            assertFalse(prefix in output) {
-                "Unexpected output in debugger: ${output.substring(output.indexOf(prefix))}"
+            assertFalse(prefix in sanitizedOutput) {
+                "Unexpected output in debugger: ${sanitizedOutput.substring(sanitizedOutput.indexOf(prefix))}"
             }
         }
     }
 
     companion object {
         private const val PYTHON_EXCEPTION_HEADER = "Traceback (most recent call last):"
+
+        private val IGNORED_LLDB_WARNINGS = listOf(
+            "warning: could not execute support code to read Objective-C class data in the process.",
+        )
+
+        fun replaceUnstableIds(lldbOutput: String): String {
+            val executablePathRegexp = Regex("""('\S+\.kexe' \(\S+\))|("\S+\.kexe")""")
+            val lldbScriptPath = Regex("""(\S+/konan_lldb.py)""")
+            val testHelperImportLine = Regex("""\(lldb\) command script import \S+/konan_lldb_test_helper\.py\r?\n""")
+            val processIdRegex = Regex("""Process \d+""")
+            val memoryAddressRegex = Regex("""0x[0-9a-fA-F]+""")
+            val valueId = Regex("""([^\s@]+)@[A-Za-z0-9]+""")
+            val nonKotlinFrames = Regex("""(.*frame #\d+: <frame pc>.*\.kexe`kfun:#main.*\n)(?:.*frame #\d+: <frame pc>.*\n)+""")
+            val breakpointOffset = Regex("""(Breakpoint .* \+ )\d+( at)""")
+            val inlineBreakpointOffset = Regex("""(\+ )\d+( \[inlined])""")
+            val angledInlineBreakpointOffset = Regex("""<\+\d+>( \[inlined])""")
+            val targetStoppedLine = Regex("""Target \d+: .* stopped\.\n""")
+            val setFormatLine = Regex("""\(lldb\) settings set .*-format .*\n""")
+
+            return lldbOutput
+                .replace(executablePathRegexp, "<path to executable>")
+                .replace(lldbScriptPath, "<path to lldb script>")
+                .replace(testHelperImportLine, "")
+                .replace(processIdRegex, "Process <process id>")
+                .replace(memoryAddressRegex, "<memory address>")
+                .replace(valueId, "$1<value id>")
+                .replace(nonKotlinFrames, "$1")
+                .replace(inlineBreakpointOffset, "+ <breakpoint offset>$2")
+                .replace(angledInlineBreakpointOffset, "<breakpoint offset>$1")
+                .replace(breakpointOffset, "$1<breakpoint offset>$2")
+                .replace(targetStoppedLine, "")
+                .replace(setFormatLine, "")
+        }
     }
 }
 

@@ -17,13 +17,13 @@ KtDeclarationModifierList(12,20): 'operator'
   null
 
 KtTypeReference(25,29): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(25,29): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -31,7 +31,8 @@ KtUserType(25,29): 'Test'
 KtNameReferenceExpression(25,29): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -43,13 +44,13 @@ KtParameter(35,41): 'i: Int'
   null
 
 KtTypeReference(38,41): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(38,41): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -57,19 +58,20 @@ KtUserType(38,41): 'Int'
 KtNameReferenceExpression(38,41): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtTypeReference(44,48): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(44,48): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -77,17 +79,20 @@ KtUserType(44,48): 'Test'
 KtNameReferenceExpression(44,48): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtThisExpression(51,55): 'this'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       KaReceiverParameterSymbol:
+        anchorPsi: KtTypeReference
         annotations: []
         callableId: null
+        contextParameters: []
         contextReceivers: []
         isActual: false
         isCompanion: false
@@ -101,22 +106,28 @@ KtThisExpression(51,55): 'this'
         name: <receiver>
         origin: SOURCE
         owningCallableSymbol: KaNamedFunctionSymbol(/plus)
+        psi: KtTypeReference
+        realPsi: KtTypeReference
         receiverParameter: null
         returnType: KaUsualClassType:
           annotations: []
           typeArguments: []
           type: Test
+        typeParameters: []
         visibility: PUBLIC
     ]
 
 KtNameReferenceExpression(51,55): 'this'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       KaReceiverParameterSymbol:
+        anchorPsi: KtTypeReference
         annotations: []
         callableId: null
+        contextParameters: []
         contextReceivers: []
         isActual: false
         isCompanion: false
@@ -130,11 +141,14 @@ KtNameReferenceExpression(51,55): 'this'
         name: <receiver>
         origin: SOURCE
         owningCallableSymbol: KaNamedFunctionSymbol(/plus)
+        psi: KtTypeReference
+        realPsi: KtTypeReference
         receiverParameter: null
         returnType: KaUsualClassType:
           annotations: []
           typeArguments: []
           type: Test
+        typeParameters: []
         visibility: PUBLIC
     ]
 
@@ -145,13 +159,13 @@ KtDeclarationModifierList(56,64): 'operator'
   null
 
 KtTypeReference(69,73): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(69,73): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -159,7 +173,8 @@ KtUserType(69,73): 'Test'
 KtNameReferenceExpression(69,73): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -171,13 +186,13 @@ KtParameter(85,91): 'i: Int'
   null
 
 KtTypeReference(88,91): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(88,91): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -185,19 +200,20 @@ KtUserType(88,91): 'Int'
 KtNameReferenceExpression(88,91): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtTypeReference(94,98): 'Unit'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
 
 KtUserType(94,98): 'Unit'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
@@ -205,7 +221,8 @@ KtUserType(94,98): 'Unit'
 KtNameReferenceExpression(94,98): 'Unit'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
@@ -220,13 +237,13 @@ KtDeclarationModifierList(103,111): 'operator'
   null
 
 KtTypeReference(116,120): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(116,120): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -234,7 +251,8 @@ KtUserType(116,120): 'Test'
 KtNameReferenceExpression(116,120): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -246,13 +264,13 @@ KtParameter(127,133): 'i: Int'
   null
 
 KtTypeReference(130,133): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(130,133): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -260,19 +278,20 @@ KtUserType(130,133): 'Int'
 KtNameReferenceExpression(130,133): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtTypeReference(136,140): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(136,140): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -280,17 +299,20 @@ KtUserType(136,140): 'Test'
 KtNameReferenceExpression(136,140): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtThisExpression(143,147): 'this'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       KaReceiverParameterSymbol:
+        anchorPsi: KtTypeReference
         annotations: []
         callableId: null
+        contextParameters: []
         contextReceivers: []
         isActual: false
         isCompanion: false
@@ -304,22 +326,28 @@ KtThisExpression(143,147): 'this'
         name: <receiver>
         origin: SOURCE
         owningCallableSymbol: KaNamedFunctionSymbol(/minus)
+        psi: KtTypeReference
+        realPsi: KtTypeReference
         receiverParameter: null
         returnType: KaUsualClassType:
           annotations: []
           typeArguments: []
           type: Test
+        typeParameters: []
         visibility: PUBLIC
     ]
 
 KtNameReferenceExpression(143,147): 'this'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       KaReceiverParameterSymbol:
+        anchorPsi: KtTypeReference
         annotations: []
         callableId: null
+        contextParameters: []
         contextReceivers: []
         isActual: false
         isCompanion: false
@@ -333,11 +361,14 @@ KtNameReferenceExpression(143,147): 'this'
         name: <receiver>
         origin: SOURCE
         owningCallableSymbol: KaNamedFunctionSymbol(/minus)
+        psi: KtTypeReference
+        realPsi: KtTypeReference
         receiverParameter: null
         returnType: KaUsualClassType:
           annotations: []
           typeArguments: []
           type: Test
+        typeParameters: []
         visibility: PUBLIC
     ]
 
@@ -348,13 +379,13 @@ KtDeclarationModifierList(148,156): 'operator'
   null
 
 KtTypeReference(161,165): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(161,165): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -362,7 +393,8 @@ KtUserType(161,165): 'Test'
 KtNameReferenceExpression(161,165): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -374,13 +406,13 @@ KtParameter(178,184): 'i: Int'
   null
 
 KtTypeReference(181,184): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(181,184): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -388,19 +420,20 @@ KtUserType(181,184): 'Int'
 KtNameReferenceExpression(181,184): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtTypeReference(187,191): 'Unit'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
 
 KtUserType(187,191): 'Unit'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
@@ -408,7 +441,8 @@ KtUserType(187,191): 'Unit'
 KtNameReferenceExpression(187,191): 'Unit'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
@@ -423,13 +457,13 @@ KtDeclarationModifierList(196,204): 'operator'
   null
 
 KtTypeReference(209,213): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(209,213): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -437,7 +471,8 @@ KtUserType(209,213): 'Test'
 KtNameReferenceExpression(209,213): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -449,13 +484,13 @@ KtParameter(218,224): 'i: Int'
   null
 
 KtTypeReference(221,224): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(221,224): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -463,19 +498,20 @@ KtUserType(221,224): 'Int'
 KtNameReferenceExpression(221,224): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtTypeReference(227,231): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(227,231): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -483,17 +519,20 @@ KtUserType(227,231): 'Test'
 KtNameReferenceExpression(227,231): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtThisExpression(234,238): 'this'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       KaReceiverParameterSymbol:
+        anchorPsi: KtTypeReference
         annotations: []
         callableId: null
+        contextParameters: []
         contextReceivers: []
         isActual: false
         isCompanion: false
@@ -507,22 +546,28 @@ KtThisExpression(234,238): 'this'
         name: <receiver>
         origin: SOURCE
         owningCallableSymbol: KaNamedFunctionSymbol(/div)
+        psi: KtTypeReference
+        realPsi: KtTypeReference
         receiverParameter: null
         returnType: KaUsualClassType:
           annotations: []
           typeArguments: []
           type: Test
+        typeParameters: []
         visibility: PUBLIC
     ]
 
 KtNameReferenceExpression(234,238): 'this'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       KaReceiverParameterSymbol:
+        anchorPsi: KtTypeReference
         annotations: []
         callableId: null
+        contextParameters: []
         contextReceivers: []
         isActual: false
         isCompanion: false
@@ -536,11 +581,14 @@ KtNameReferenceExpression(234,238): 'this'
         name: <receiver>
         origin: SOURCE
         owningCallableSymbol: KaNamedFunctionSymbol(/div)
+        psi: KtTypeReference
+        realPsi: KtTypeReference
         receiverParameter: null
         returnType: KaUsualClassType:
           annotations: []
           typeArguments: []
           type: Test
+        typeParameters: []
         visibility: PUBLIC
     ]
 
@@ -551,13 +599,13 @@ KtDeclarationModifierList(239,247): 'operator'
   null
 
 KtTypeReference(252,256): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(252,256): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -565,7 +613,8 @@ KtUserType(252,256): 'Test'
 KtNameReferenceExpression(252,256): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -577,13 +626,13 @@ KtParameter(267,273): 'i: Int'
   null
 
 KtTypeReference(270,273): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(270,273): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -591,19 +640,20 @@ KtUserType(270,273): 'Int'
 KtNameReferenceExpression(270,273): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtTypeReference(276,280): 'Unit'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
 
 KtUserType(276,280): 'Unit'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
@@ -611,7 +661,8 @@ KtUserType(276,280): 'Unit'
 KtNameReferenceExpression(276,280): 'Unit'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
@@ -626,13 +677,13 @@ KtDeclarationModifierList(285,293): 'operator'
   null
 
 KtTypeReference(298,302): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(298,302): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -640,7 +691,8 @@ KtUserType(298,302): 'Test'
 KtNameReferenceExpression(298,302): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -652,13 +704,13 @@ KtParameter(309,315): 'i: Int'
   null
 
 KtTypeReference(312,315): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(312,315): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -666,19 +718,20 @@ KtUserType(312,315): 'Int'
 KtNameReferenceExpression(312,315): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtTypeReference(318,322): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(318,322): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -686,17 +739,20 @@ KtUserType(318,322): 'Test'
 KtNameReferenceExpression(318,322): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtThisExpression(325,329): 'this'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       KaReceiverParameterSymbol:
+        anchorPsi: KtTypeReference
         annotations: []
         callableId: null
+        contextParameters: []
         contextReceivers: []
         isActual: false
         isCompanion: false
@@ -710,22 +766,28 @@ KtThisExpression(325,329): 'this'
         name: <receiver>
         origin: SOURCE
         owningCallableSymbol: KaNamedFunctionSymbol(/times)
+        psi: KtTypeReference
+        realPsi: KtTypeReference
         receiverParameter: null
         returnType: KaUsualClassType:
           annotations: []
           typeArguments: []
           type: Test
+        typeParameters: []
         visibility: PUBLIC
     ]
 
 KtNameReferenceExpression(325,329): 'this'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       KaReceiverParameterSymbol:
+        anchorPsi: KtTypeReference
         annotations: []
         callableId: null
+        contextParameters: []
         contextReceivers: []
         isActual: false
         isCompanion: false
@@ -739,11 +801,14 @@ KtNameReferenceExpression(325,329): 'this'
         name: <receiver>
         origin: SOURCE
         owningCallableSymbol: KaNamedFunctionSymbol(/times)
+        psi: KtTypeReference
+        realPsi: KtTypeReference
         receiverParameter: null
         returnType: KaUsualClassType:
           annotations: []
           typeArguments: []
           type: Test
+        typeParameters: []
         visibility: PUBLIC
     ]
 
@@ -754,13 +819,13 @@ KtDeclarationModifierList(330,338): 'operator'
   null
 
 KtTypeReference(343,347): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(343,347): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -768,7 +833,8 @@ KtUserType(343,347): 'Test'
 KtNameReferenceExpression(343,347): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -780,13 +846,13 @@ KtParameter(360,366): 'i: Int'
   null
 
 KtTypeReference(363,366): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(363,366): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -794,19 +860,20 @@ KtUserType(363,366): 'Int'
 KtNameReferenceExpression(363,366): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtTypeReference(369,373): 'Unit'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
 
 KtUserType(369,373): 'Unit'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
@@ -814,7 +881,8 @@ KtUserType(369,373): 'Unit'
 KtNameReferenceExpression(369,373): 'Unit'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
@@ -829,13 +897,13 @@ KtDeclarationModifierList(378,386): 'operator'
   null
 
 KtTypeReference(391,395): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(391,395): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -843,7 +911,8 @@ KtUserType(391,395): 'Test'
 KtNameReferenceExpression(391,395): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -855,13 +924,13 @@ KtParameter(400,406): 'i: Int'
   null
 
 KtTypeReference(403,406): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(403,406): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -869,19 +938,20 @@ KtUserType(403,406): 'Int'
 KtNameReferenceExpression(403,406): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtTypeReference(409,413): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(409,413): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -889,17 +959,20 @@ KtUserType(409,413): 'Test'
 KtNameReferenceExpression(409,413): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtThisExpression(416,420): 'this'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       KaReceiverParameterSymbol:
+        anchorPsi: KtTypeReference
         annotations: []
         callableId: null
+        contextParameters: []
         contextReceivers: []
         isActual: false
         isCompanion: false
@@ -913,22 +986,28 @@ KtThisExpression(416,420): 'this'
         name: <receiver>
         origin: SOURCE
         owningCallableSymbol: KaNamedFunctionSymbol(/rem)
+        psi: KtTypeReference
+        realPsi: KtTypeReference
         receiverParameter: null
         returnType: KaUsualClassType:
           annotations: []
           typeArguments: []
           type: Test
+        typeParameters: []
         visibility: PUBLIC
     ]
 
 KtNameReferenceExpression(416,420): 'this'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       KaReceiverParameterSymbol:
+        anchorPsi: KtTypeReference
         annotations: []
         callableId: null
+        contextParameters: []
         contextReceivers: []
         isActual: false
         isCompanion: false
@@ -942,11 +1021,14 @@ KtNameReferenceExpression(416,420): 'this'
         name: <receiver>
         origin: SOURCE
         owningCallableSymbol: KaNamedFunctionSymbol(/rem)
+        psi: KtTypeReference
+        realPsi: KtTypeReference
         receiverParameter: null
         returnType: KaUsualClassType:
           annotations: []
           typeArguments: []
           type: Test
+        typeParameters: []
         visibility: PUBLIC
     ]
 
@@ -957,13 +1039,13 @@ KtDeclarationModifierList(421,429): 'operator'
   null
 
 KtTypeReference(434,438): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
 
 KtUserType(434,438): 'Test'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -971,7 +1053,8 @@ KtUserType(434,438): 'Test'
 KtNameReferenceExpression(434,438): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -983,13 +1066,13 @@ KtParameter(449,455): 'i: Int'
   null
 
 KtTypeReference(452,455): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(452,455): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -997,19 +1080,20 @@ KtUserType(452,455): 'Int'
 KtNameReferenceExpression(452,455): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtTypeReference(458,462): 'Unit'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
 
 KtUserType(458,462): 'Unit'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
@@ -1017,7 +1101,8 @@ KtUserType(458,462): 'Unit'
 KtNameReferenceExpression(458,462): 'Unit'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Unit
     ]
@@ -1038,7 +1123,7 @@ KtProperty(484,500): 'var foo = Test()'
   null
 
 KtCallExpression(494,500): 'Test()'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(): Test
     ]
@@ -1046,7 +1131,8 @@ KtCallExpression(494,500): 'Test()'
 KtNameReferenceExpression(494,498): 'Test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Test
     ]
@@ -1055,7 +1141,7 @@ KtValueArgumentList(498,500): '()'
   null
 
 KtBinaryExpression(505,513): 'foo += 1'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /plus(<extension receiver>: Test, i: kotlin.Int): Test,
       /plusAssign(<extension receiver>: Test, i: kotlin.Int): kotlin.Unit
@@ -1067,7 +1153,8 @@ KtBinaryExpression(505,513): 'foo += 1'
 KtNameReferenceExpression(505,508): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       var foo: Test
     ]
@@ -1075,7 +1162,8 @@ KtNameReferenceExpression(505,508): 'foo'
 KtOperationReferenceExpression(509,511): '+='
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /plus(<extension receiver>: Test, i: kotlin.Int): Test,
       /plusAssign(<extension receiver>: Test, i: kotlin.Int): kotlin.Unit
@@ -1088,7 +1176,7 @@ KtConstantExpression(512,513): '1'
   null
 
 KtBinaryExpression(518,526): 'foo -= 1'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /minus(<extension receiver>: Test, i: kotlin.Int): Test,
       /minusAssign(<extension receiver>: Test, i: kotlin.Int): kotlin.Unit
@@ -1100,7 +1188,8 @@ KtBinaryExpression(518,526): 'foo -= 1'
 KtNameReferenceExpression(518,521): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       var foo: Test
     ]
@@ -1108,7 +1197,8 @@ KtNameReferenceExpression(518,521): 'foo'
 KtOperationReferenceExpression(522,524): '-='
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /minus(<extension receiver>: Test, i: kotlin.Int): Test,
       /minusAssign(<extension receiver>: Test, i: kotlin.Int): kotlin.Unit
@@ -1121,7 +1211,7 @@ KtConstantExpression(525,526): '1'
   null
 
 KtBinaryExpression(531,539): 'foo /= 1'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /div(<extension receiver>: Test, i: kotlin.Int): Test,
       /divAssign(<extension receiver>: Test, i: kotlin.Int): kotlin.Unit
@@ -1133,7 +1223,8 @@ KtBinaryExpression(531,539): 'foo /= 1'
 KtNameReferenceExpression(531,534): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       var foo: Test
     ]
@@ -1141,7 +1232,8 @@ KtNameReferenceExpression(531,534): 'foo'
 KtOperationReferenceExpression(535,537): '/='
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /div(<extension receiver>: Test, i: kotlin.Int): Test,
       /divAssign(<extension receiver>: Test, i: kotlin.Int): kotlin.Unit
@@ -1154,7 +1246,7 @@ KtConstantExpression(538,539): '1'
   null
 
 KtBinaryExpression(544,552): 'foo *= 1'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /times(<extension receiver>: Test, i: kotlin.Int): Test,
       /timesAssign(<extension receiver>: Test, i: kotlin.Int): kotlin.Unit
@@ -1166,7 +1258,8 @@ KtBinaryExpression(544,552): 'foo *= 1'
 KtNameReferenceExpression(544,547): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       var foo: Test
     ]
@@ -1174,7 +1267,8 @@ KtNameReferenceExpression(544,547): 'foo'
 KtOperationReferenceExpression(548,550): '*='
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /times(<extension receiver>: Test, i: kotlin.Int): Test,
       /timesAssign(<extension receiver>: Test, i: kotlin.Int): kotlin.Unit
@@ -1187,7 +1281,7 @@ KtConstantExpression(551,552): '1'
   null
 
 KtBinaryExpression(557,565): 'foo %= 1'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /rem(<extension receiver>: Test, i: kotlin.Int): Test,
       /remAssign(<extension receiver>: Test, i: kotlin.Int): kotlin.Unit
@@ -1199,7 +1293,8 @@ KtBinaryExpression(557,565): 'foo %= 1'
 KtNameReferenceExpression(557,560): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       var foo: Test
     ]
@@ -1207,7 +1302,8 @@ KtNameReferenceExpression(557,560): 'foo'
 KtOperationReferenceExpression(561,563): '%='
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /rem(<extension receiver>: Test, i: kotlin.Int): Test,
       /remAssign(<extension receiver>: Test, i: kotlin.Int): kotlin.Unit

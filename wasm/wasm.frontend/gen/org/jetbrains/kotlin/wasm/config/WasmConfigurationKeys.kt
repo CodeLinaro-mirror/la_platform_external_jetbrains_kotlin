@@ -37,6 +37,9 @@ object WasmConfigurationKeys {
     val WASM_USE_TRAPS_INSTEAD_OF_EXCEPTIONS = CompilerConfigurationKey.create<Boolean>("WASM_USE_TRAPS_INSTEAD_OF_EXCEPTIONS")
 
     @JvmField
+    val WASM_IC_GENERATE_UNCHANGED_MODULES = CompilerConfigurationKey.create<Boolean>("WASM_IC_GENERATE_UNCHANGED_MODULES")
+
+    @JvmField
     val WASM_USE_NEW_EXCEPTION_PROPOSAL = CompilerConfigurationKey.create<Boolean>("WASM_USE_NEW_EXCEPTION_PROPOSAL")
 
     @JvmField
@@ -85,6 +88,10 @@ object WasmConfigurationKeys {
     @JvmField
     val WASM_TEST_BOX_FUNCTION_TO_EXPORT = CompilerConfigurationKey.create<FqName>("WASM_TEST_BOX_FUNCTION_TO_EXPORT")
 
+    // Emit native Wasm tail-call instructions (return_call / return_call_ref) for non-tailrec tail calls.
+    @JvmField
+    val WASM_ENABLE_TAIL_CALLS = CompilerConfigurationKey.create<Boolean>("WASM_ENABLE_TAIL_CALLS")
+
 }
 
 var CompilerConfiguration.wasmEnableArrayRangeChecks: Boolean
@@ -110,6 +117,10 @@ var CompilerConfiguration.wasmTarget: WasmTarget
 var CompilerConfiguration.wasmUseTrapsInsteadOfExceptions: Boolean
     get() = getBoolean(WasmConfigurationKeys.WASM_USE_TRAPS_INSTEAD_OF_EXCEPTIONS)
     set(value) { put(WasmConfigurationKeys.WASM_USE_TRAPS_INSTEAD_OF_EXCEPTIONS, value) }
+
+var CompilerConfiguration.wasmIcGenerateUnchangedModules: Boolean
+    get() = getBoolean(WasmConfigurationKeys.WASM_IC_GENERATE_UNCHANGED_MODULES)
+    set(value) { put(WasmConfigurationKeys.WASM_IC_GENERATE_UNCHANGED_MODULES, value) }
 
 var CompilerConfiguration.wasmUseNewExceptionProposal: Boolean
     get() = getBoolean(WasmConfigurationKeys.WASM_USE_NEW_EXCEPTION_PROPOSAL)
@@ -166,4 +177,8 @@ var CompilerConfiguration.wasmGenerateClosedWorldMultimodule: Boolean
 var CompilerConfiguration.wasmTestBoxFunctionToExport: FqName?
     get() = get(WasmConfigurationKeys.WASM_TEST_BOX_FUNCTION_TO_EXPORT)
     set(value) { put(WasmConfigurationKeys.WASM_TEST_BOX_FUNCTION_TO_EXPORT, requireNotNull(value) { "nullable values are not allowed" }) }
+
+var CompilerConfiguration.wasmEnableTailCalls: Boolean
+    get() = getBoolean(WasmConfigurationKeys.WASM_ENABLE_TAIL_CALLS)
+    set(value) { put(WasmConfigurationKeys.WASM_ENABLE_TAIL_CALLS, value) }
 

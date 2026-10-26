@@ -112,6 +112,12 @@ public class SerializationJsBoxTestGenerated extends AbstractSerializationJsBoxT
   }
 
   @Test
+  @TestMetadata("encodeDefaultArrayContentEquals.kt")
+  public void testEncodeDefaultArrayContentEquals() {
+    run("encodeDefaultArrayContentEquals.kt");
+  }
+
+  @Test
   @TestMetadata("enumsAreCached.kt")
   public void testEnumsAreCached() {
     run("enumsAreCached.kt");
@@ -154,6 +160,12 @@ public class SerializationJsBoxTestGenerated extends AbstractSerializationJsBoxT
   }
 
   @Test
+  @TestMetadata("externalSerializerWithConcreteSupertype.kt")
+  public void testExternalSerializerWithConcreteSupertype() {
+    run("externalSerializerWithConcreteSupertype.kt");
+  }
+
+  @Test
   @TestMetadata("generatedClassifiersViaLibraryDependency.kt")
   public void testGeneratedClassifiersViaLibraryDependency() {
     run("generatedClassifiersViaLibraryDependency.kt");
@@ -172,9 +184,21 @@ public class SerializationJsBoxTestGenerated extends AbstractSerializationJsBoxT
   }
 
   @Test
+  @TestMetadata("genericWithClassUpperBoundMultiModule.kt")
+  public void testGenericWithClassUpperBoundMultiModule() {
+    run("genericWithClassUpperBoundMultiModule.kt");
+  }
+
+  @Test
   @TestMetadata("generics.kt")
   public void testGenerics() {
     run("generics.kt");
+  }
+
+  @Test
+  @TestMetadata("genericsExtended.kt")
+  public void testGenericsExtended() {
+    run("genericsExtended.kt");
   }
 
   @Test
@@ -250,6 +274,18 @@ public class SerializationJsBoxTestGenerated extends AbstractSerializationJsBoxT
   }
 
   @Test
+  @TestMetadata("kt88571.kt")
+  public void testKt88571() {
+    run("kt88571.kt");
+  }
+
+  @Test
+  @TestMetadata("kt88571SerializerFunction.kt")
+  public void testKt88571SerializerFunction() {
+    run("kt88571SerializerFunction.kt");
+  }
+
+  @Test
   @TestMetadata("localSerializable.kt")
   public void testLocalSerializable() {
     run("localSerializable.kt");
@@ -271,12 +307,6 @@ public class SerializationJsBoxTestGenerated extends AbstractSerializationJsBoxT
   @TestMetadata("mppInheritance.kt")
   public void testMppInheritance() {
     run("mppInheritance.kt");
-  }
-
-  @Test
-  @TestMetadata("multiFieldValueClasses.kt")
-  public void testMultiFieldValueClasses() {
-    run("multiFieldValueClasses.kt");
   }
 
   @Test

@@ -34,6 +34,7 @@ import org.jetbrains.kotlin.gradle.plugin.BuildFinishedListenerService
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
 import org.jetbrains.kotlin.gradle.plugin.diagnostics.KotlinToolingDiagnostics
 import org.jetbrains.kotlin.gradle.plugin.diagnostics.UsesKotlinToolingDiagnostics
+import org.jetbrains.kotlin.gradle.plugin.diagnostics.UsesKotlinToolingDiagnosticsParameters
 import org.jetbrains.kotlin.gradle.plugin.getKotlinPluginVersion
 import org.jetbrains.kotlin.gradle.plugin.internal.BuildIdService
 import org.jetbrains.kotlin.gradle.plugin.internal.state.TaskLoggers
@@ -41,7 +42,9 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinWithJavaTarget
 import org.jetbrains.kotlin.gradle.plugin.statistics.CompilerArgumentMetrics
 import org.jetbrains.kotlin.gradle.plugin.statistics.KotlinCompilerRefIndexMetrics
 import org.jetbrains.kotlin.gradle.tasks.*
-import org.jetbrains.kotlin.gradle.utils.*
+import org.jetbrains.kotlin.gradle.utils.IsolatedKotlinClasspathClassCastException
+import org.jetbrains.kotlin.gradle.utils.javaSourceSetsIfAvailable
+import org.jetbrains.kotlin.gradle.utils.newTmpFile
 import org.jetbrains.kotlin.incremental.IncrementalModuleEntry
 import org.jetbrains.kotlin.incremental.IncrementalModuleInfo
 import org.jetbrains.kotlin.statistics.metrics.StatisticsValuesConsumer
@@ -84,7 +87,7 @@ internal fun createGradleCompilerRunner(
             buildFinishedListenerService,
             buildIdService,
             buildSessionService,
-            fusMetricsConsumer
+            fusMetricsConsumer,
         )
     } else if (compilerExecutionSettings.generateCompilerRefIndex) {
         diagnosticsReporter.reportDiagnostic(
@@ -189,10 +192,11 @@ internal open class GradleCompilerRunner(
             )
             compilerArgs.version = false
         }
-        val argsArray = ArgumentUtils.convertArgumentsToStringList(compilerArgs).toTypedArray()
+        // adds -- to separate free args from other args to survive KGP's parsing back until reaching BTA
+        val argsArray = compilerArgs.toArgumentStrings(false, addFreeArgsDelimiter = this is GradleBuildToolsApiCompilerRunner).toTypedArray()
 
         fusMetricsConsumer.orNull?.let { metricsConsumer ->
-            CompilerArgumentMetrics.collectMetrics(compilerArgs, argsArray, metricsConsumer)
+            CompilerArgumentMetrics.collectMetrics(compilerArgs, argsArray, loggerProvider, metricsConsumer)
             KotlinCompilerRefIndexMetrics.collectMetrics(compilerExecutionSettings.generateCompilerRefIndex, metricsConsumer)
         }
 
@@ -228,7 +232,8 @@ internal open class GradleCompilerRunner(
         TaskLoggers.put(pathProvider, loggerProvider)
         return runCompilerAsync(
             workArgs,
-            taskOutputsBackup
+            taskOutputsBackup,
+            diagnostics = environment,
         )
     }
 
@@ -252,10 +257,11 @@ internal open class GradleCompilerRunner(
     protected open fun runCompilerAsync(
         workArgs: GradleKotlinCompilerWorkArguments,
         taskOutputsBackup: TaskOutputsBackup?,
+        diagnostics: UsesKotlinToolingDiagnosticsParameters,
     ): WorkQueue? {
         try {
             buildMetrics.addTimeMetric(CALL_WORKER)
-            val kotlinCompilerRunnable = GradleKotlinCompilerWork(workArgs)
+            val kotlinCompilerRunnable = GradleKotlinCompilerWork(workArgs, diagnostics)
             kotlinCompilerRunnable.run()
         } catch (e: FailedCompilationException) {
             // Restore outputs only for CompilationErrorException or OOMErrorException (see GradleKotlinCompilerWorkAction.execute)
@@ -307,6 +313,7 @@ internal open class GradleCompilerRunner(
         @Volatile
         private var cachedModulesInfo: IncrementalModuleInfo? = null
 
+        // Note: this function is not compatible with Isolated Projects KT-80262
         @Synchronized
         internal fun buildModulesInfo(gradle: Gradle): IncrementalModuleInfo {
             if (cachedGradle.get() === gradle && cachedModulesInfo != null) return cachedModulesInfo!!

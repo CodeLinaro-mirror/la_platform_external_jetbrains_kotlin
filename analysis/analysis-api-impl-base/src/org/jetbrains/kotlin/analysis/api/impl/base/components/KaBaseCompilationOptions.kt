@@ -193,11 +193,6 @@ class KaBaseCompilationOptionsBuilder(
     }
 
     @KaIdeApi
-    override fun ignoreConstOptimizationErrors(value: Boolean) = withValidityAssertion {
-        configuration.put(CommonConfigurationKeys.IGNORE_CONST_OPTIMIZATION_ERRORS, value)
-    }
-
-    @KaIdeApi
     override fun jvmExecutionStack(value: Sequence<PsiElement?>) = withValidityAssertion {
         jvmExecutionStackValue = value
     }
@@ -217,11 +212,6 @@ class KaBaseCompilationOptionsBuilder(
     override fun jvmUseInvokeDynamicForLambdas(value: Boolean) = withValidityAssertion {
         val scheme = if (value) JvmClosureGenerationScheme.INDY else JvmClosureGenerationScheme.CLASS
         configuration.put(JVMConfigurationKeys.LAMBDAS, scheme)
-    }
-
-    @KaIdeApi
-    override fun jvmLinkViaSignatures(value: Boolean) = withValidityAssertion {
-        configuration.put(JVMConfigurationKeys.LINK_VIA_SIGNATURES, value)
     }
 }
 

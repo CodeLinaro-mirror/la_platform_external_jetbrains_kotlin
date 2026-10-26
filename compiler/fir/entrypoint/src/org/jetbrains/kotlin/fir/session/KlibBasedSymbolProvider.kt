@@ -16,6 +16,7 @@ import org.jetbrains.kotlin.fir.scopes.FirKotlinScopeProvider
 import org.jetbrains.kotlin.library.KotlinLibrary
 import org.jetbrains.kotlin.library.components.metadata
 import org.jetbrains.kotlin.library.metadata.KlibDeserializedContainerSource
+import org.jetbrains.kotlin.library.metadata.KlibMetadataProtoBuf
 import org.jetbrains.kotlin.library.metadata.getIncompatibility
 import org.jetbrains.kotlin.library.metadata.parseModuleHeader
 import org.jetbrains.kotlin.metadata.deserialization.MetadataVersion
@@ -23,7 +24,6 @@ import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.serialization.deserialization.IncompatibleVersionErrorData
 import org.jetbrains.kotlin.util.toMetadataVersion
 import org.jetbrains.kotlin.utils.SmartList
-import java.nio.file.Paths
 
 class KlibBasedSymbolProvider(
     session: FirSession,
@@ -49,8 +49,10 @@ class KlibBasedSymbolProvider(
         }
 
 
-    private val moduleHeaders by lazy {
-        resolvedLibraries.associateWith { parseModuleHeader(metadataProvider(it).moduleHeaderData) }
+    private val moduleHeaders: Map<KotlinLibrary, KlibMetadataProtoBuf.Header> by lazy {
+        resolvedLibraries.associateWith {
+            parseModuleHeader(metadataProvider(it).moduleHeaderData)
+        }
     }
 
     override val fragmentNamesInLibraries: Map<String, List<KotlinLibrary>> by lazy {
@@ -79,8 +81,7 @@ class KlibBasedSymbolProvider(
     }
 
     override fun moduleData(library: KotlinLibrary): FirModuleData? {
-        val libraryPath = Paths.get(library.libraryFile.path)
-        return moduleDataProvider.getModuleData(libraryPath)
+        return moduleDataProvider.getModuleData(library.path)
     }
 
     override fun createDeserializedContainerSource(

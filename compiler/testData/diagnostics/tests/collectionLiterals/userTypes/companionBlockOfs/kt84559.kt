@@ -1,4 +1,4 @@
-// LANGUAGE: +CollectionLiterals +CompanionBlocksAndExtensions
+// LANGUAGE: +CompanionBlocks +CompanionExtensions
 // RUN_PIPELINE_TILL: FRONTEND
 // WITH_STDLIB
 

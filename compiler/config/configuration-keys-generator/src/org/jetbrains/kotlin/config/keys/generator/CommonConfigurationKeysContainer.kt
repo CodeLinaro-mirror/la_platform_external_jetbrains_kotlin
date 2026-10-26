@@ -6,10 +6,12 @@
 package org.jetbrains.kotlin.config.keys.generator
 
 import org.jetbrains.kotlin.cli.common.messages.MessageCollector
+import org.jetbrains.kotlin.components.ClassLoadersCache
 import org.jetbrains.kotlin.config.HmppCliModuleStructure
 import org.jetbrains.kotlin.config.IrVerificationMode
 import org.jetbrains.kotlin.config.LanguageVersionSettings
 import org.jetbrains.kotlin.config.MessageCollectorAccess
+import org.jetbrains.kotlin.config.ParserMode
 import org.jetbrains.kotlin.config.keys.generator.model.KeysContainer
 import org.jetbrains.kotlin.config.phaser.PhaseConfig
 import org.jetbrains.kotlin.incremental.components.*
@@ -35,7 +37,7 @@ object CommonConfigurationKeysContainer : KeysContainer("org.jetbrains.kotlin.co
     val IMPORT_TRACKER by key<ImportTracker>(throwOnNull = false)
     val METADATA_VERSION by key<BinaryVersion>()
     val USE_FIR by key<Boolean>()
-    val USE_LIGHT_TREE by key<Boolean>()
+    val PARSER_MODE by key<ParserMode>(defaultValue = "ParserMode.Default")
     val HMPP_MODULE_STRUCTURE by key<HmppCliModuleStructure>()
     val METADATA_KLIB by key<Boolean>()
     val USE_FIR_EXTRA_CHECKERS by key<Boolean>()
@@ -45,7 +47,6 @@ object CommonConfigurationKeysContainer : KeysContainer("org.jetbrains.kotlin.co
     val DUMP_MODEL by key<String>()
     val INCREMENTAL_COMPILATION by key<Boolean>()
     val ALLOW_ANY_SCRIPTS_IN_SOURCE_ROOTS by key<Boolean>()
-    val IGNORE_CONST_OPTIMIZATION_ERRORS by key<Boolean>()
 
     val MESSAGE_COLLECTOR_KEY by key<MessageCollector>(
         defaultValue = "MessageCollector.NONE",
@@ -73,4 +74,6 @@ object CommonConfigurationKeysContainer : KeysContainer("org.jetbrains.kotlin.co
     )
 
     val TARGET_PLATFORM by key<TargetPlatform>()
+
+    val CLASSLOADERS_CACHE by key<ClassLoadersCache>("Cache for classloaders to be used by compiler plugins (e.g. Kapt)", throwOnNull = false)
 }

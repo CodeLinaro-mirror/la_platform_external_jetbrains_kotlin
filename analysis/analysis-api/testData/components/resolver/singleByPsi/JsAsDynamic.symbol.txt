@@ -1,7 +1,8 @@
 KtNameReferenceExpression(85,94): 'asDynamic'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/js/asDynamic(<extension receiver>: kotlin.Any?): dynamic
     ]

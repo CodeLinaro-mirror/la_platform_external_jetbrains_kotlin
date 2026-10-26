@@ -1,8 +1,14 @@
+import org.jetbrains.kotlin.testFederation.DelicateTestFederationApi
+import org.jetbrains.kotlin.testFederation.Domain
+import org.jetbrains.kotlin.testFederation.testFederationDomains
+
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("java-test-fixtures")
-    id("project-tests-convention")
     id("test-inputs-check")
+    id("test-coverage-convention")
     id("require-explicit-types")
 }
 
@@ -21,6 +27,7 @@ dependencies {
     implementation(project(":compiler:fir:fir-deserialization"))
     implementation(project(":compiler:frontend.common.jvm"))
     implementation(project(":compiler:config.jvm"))
+    implementation(project(":compiler:fir:fir-jvm"))
     implementation(project(":compiler:frontend"))
     implementation(project(":core:compiler.common.web"))
 
@@ -55,6 +62,15 @@ dependencies {
     testRuntimeOnly(jpsModelImpl())
 }
 
+kotlin {
+    compilerOptions.optIn.addAll(
+        listOf(
+            "org.jetbrains.kotlin.fir.symbols.SymbolInternals",
+            "org.jetbrains.kotlin.fir.declarations.DirectDeclarationsAccess",
+            "org.jetbrains.kotlin.types.model.K2Only",
+        )
+    )
+}
 optInToObsoleteDescriptorBasedAPI()
 
 sourceSets {
@@ -67,6 +83,9 @@ fun Test.configure(configureJUnit: JUnitPlatformOptions.() -> Unit = {}) {
     useJUnitPlatform {
         configureJUnit()
     }
+
+    @OptIn(DelicateTestFederationApi::class)
+    testFederationDomains = listOf(Domain.Jvm)
 }
 
 projectTests {
@@ -75,22 +94,37 @@ projectTests {
     testData(project(":compiler").isolated, "testData/ir")
     testData(project(":compiler").isolated, "testData/klib")
     testData(project(":compiler").isolated, "testData/debug")
+    testData(project(":compiler").isolated, "testData/checkLocalVariablesTable")
+    testData(project(":compiler").isolated, "testData/writeSignature")
+    testData(project(":compiler").isolated, "testData/writeFlags")
     testData(project(":compiler:tests-spec").isolated, "testData/codegen")
+
+    val environment = listOf(JdkMajorVersion.JDK_1_8, JdkMajorVersion.JDK_11_0, JdkMajorVersion.JDK_17_0, JdkMajorVersion.JDK_21_0)
     testTask(
-        jUnitMode = JUnitMode.JUnit5,
-        defineJDKEnvVariables = listOf(JdkMajorVersion.JDK_1_8, JdkMajorVersion.JDK_11_0, JdkMajorVersion.JDK_17_0, JdkMajorVersion.JDK_21_0),
+        defineJDKEnvVariables = environment,
+        maxHeapSize = testMaxHeapSizeLarge,
+        garbageCollector = GarbageCollector.Parallel
     ) {
         configure()
     }
 
-    testTask("aggregateTests", jUnitMode = JUnitMode.JUnit5, skipInLocalBuild = true) {
+    testTask(
+        "aggregateTests",
+        defineJDKEnvVariables = environment,
+        skipInLocalBuild = true,
+        maxHeapSize = testMaxHeapSizeLarge,
+        garbageCollector = GarbageCollector.Parallel
+    ) {
         configure {
             excludeTags("FirPsiCodegenTest")
         }
-
     }
 
-    testTask("nightlyTests", jUnitMode = JUnitMode.JUnit5, skipInLocalBuild = true) {
+    testTask(
+        "nightlyTests",
+        defineJDKEnvVariables = environment,
+        skipInLocalBuild = true,
+    ) {
         configure {
             includeTags("FirPsiCodegenTest")
         }

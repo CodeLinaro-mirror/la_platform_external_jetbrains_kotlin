@@ -1,4 +1,6 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("java-test-fixtures")
 }
@@ -12,7 +14,7 @@ dependencies {
     testFixturesImplementation(project(":native:external-projects-test-utils"))
     testFixturesImplementation(project(":kotlin-util-klib-metadata"))
     testFixturesApi(testFixtures(project(":native:native.tests")))
-    testFixturesCompileOnly(testFederationRuntime)
+    testFixturesCompileOnly(project(":repo:test-runtime"))
 }
 
 sourceSets {
@@ -20,4 +22,6 @@ sourceSets {
     "testFixtures" { projectDefault() }
 }
 
-optInToK1Deprecation()
+tasks.named("check") {
+    dependsOn(subprojects.map { "${it.path}:check" })
+}

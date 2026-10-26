@@ -10,6 +10,12 @@ import org.jetbrains.kotlin.sir.providers.utils.UnsupportedDeclarationReporter
 import org.jetbrains.kotlin.swiftexport.standalone.UnsupportedDeclarationReporterKind
 import org.jetbrains.kotlin.swiftexport.standalone.utils.rootPackageToFqn
 
+public enum class SwiftModuleExportMode {
+    Full,
+    Transitive,
+    Excluded,
+}
+
 /**
  * @param experimentalFeatures currently used to pass custom settings in between KGP and SwiftExport.
  * We plan to improve experiments support and replace the map. See KT-75191 for details.
@@ -19,25 +25,25 @@ public data class SwiftModuleConfig(
     val rootPackage: String? = null,
     val unsupportedDeclarationReporterKind: UnsupportedDeclarationReporterKind = UnsupportedDeclarationReporterKind.Silent,
     val experimentalFeatures: Map<String, String> = emptyMap(),
-    val shouldBeFullyExported: Boolean,
-    /**
-     * When true, the module is a user cinterop klib whose types originate from a pre-existing ObjC module.
-     * Swift Export does not generate a separate Swift module for it; references emit `import <name>`
-     * and qualify types as `<name>.Type`, where `<name>` is the module's [InputModule.name]. The caller
-     * must set [InputModule.name] to the desired Objective-C / Swift module name.
-     * Must be combined with `shouldBeFullyExported = false`.
-     */
-    val moduleProvidedThroughCinterop: Boolean = false,
+    val exportMode: SwiftModuleExportMode,
 ) {
+    // TODO: remove me when OSIP-1138 is done
+    public constructor(
+        bridgeModuleName: String = DEFAULT_BRIDGE_MODULE_NAME,
+        rootPackage: String? = null,
+        unsupportedDeclarationReporterKind: UnsupportedDeclarationReporterKind = UnsupportedDeclarationReporterKind.Silent,
+        experimentalFeatures: Map<String, String> = emptyMap(),
+        shouldBeFullyExported: Boolean,
+    ) : this(
+        bridgeModuleName = bridgeModuleName,
+        rootPackage = rootPackage,
+        unsupportedDeclarationReporterKind = unsupportedDeclarationReporterKind,
+        experimentalFeatures = experimentalFeatures,
+        exportMode = if (shouldBeFullyExported) SwiftModuleExportMode.Full else SwiftModuleExportMode.Transitive,
+    )
 
     val targetPackageFqName: FqName? = rootPackage?.rootPackageToFqn()
     val unsupportedDeclarationReporter: UnsupportedDeclarationReporter = unsupportedDeclarationReporterKind.toReporter()
-
-    init {
-        require(!moduleProvidedThroughCinterop || !shouldBeFullyExported) {
-            "moduleProvidedThroughCinterop is incompatible with shouldBeFullyExported = true"
-        }
-    }
 
     public companion object {
         public const val ROOT_PACKAGE: String = "packageRoot"

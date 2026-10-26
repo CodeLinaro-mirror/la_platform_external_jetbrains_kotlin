@@ -1,13 +1,13 @@
 @file:kotlin.Suppress("DEPRECATION_ERROR")
+@file:kotlin.native.internal.objc.BindClassToObjCName(BaseClass::class, "14f_bounded_type9BaseClassC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(ConcreteSelfReferencing::class, "14f_bounded_type23ConcreteSelfReferencingC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(SelfReferencing::class, "14f_bounded_type15SelfReferencingC")
-@file:kotlin.native.internal.objc.BindClassToObjCName(MyComparable::class, "_MyComparable")
+@file:kotlin.native.internal.objc.BindClassToObjCName(MyComparable::class, "_f_bounded_type_MyComparable")
 
 import kotlin.native.internal.objc.BindReverseBridgeToMethod
 import kotlin.native.internal.ImportedBridge
 import kotlinx.cinterop.*
 import kotlin.native.internal.ExportedBridge
-import kotlinx.cinterop.internal.convertBlockPtrToKotlinFunction
 
 @ImportedBridge("MyComparable_compareTo__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable_____reverse_swift")
 internal external fun MyComparable_compareTo__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable_____reverse_swift(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Int
@@ -16,8 +16,8 @@ internal external fun MyComparable_compareTo__TypesOfArguments__Swift_Optional_a
 public fun MyComparable_compareTo__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable_____reverse(self: MyComparable<kotlin.Any?>, other: kotlin.Any?): Int {
     val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
     val __other = if (other == null) kotlin.native.internal.NativePtr.NULL else kotlin.native.internal.ref.createRetainedExternalRCRef(other)
-    val __result = MyComparable_compareTo__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable_____reverse_swift(__self, __other)
-    return __result
+    val _result = MyComparable_compareTo__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable_____reverse_swift(__self, __other)
+    return _result
 }
 
 @ImportedBridge("SelfReferencing_compareTo__TypesOfArguments__f_bounded_type_SelfReferencing____reverse_swift")
@@ -27,8 +27,15 @@ internal external fun SelfReferencing_compareTo__TypesOfArguments__f_bounded_typ
 public fun SelfReferencing_compareTo__TypesOfArguments__f_bounded_type_SelfReferencing____reverse(self: MyComparable<kotlin.Any?>, other: SelfReferencing<*>): Int {
     val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
     val __other = kotlin.native.internal.ref.createRetainedExternalRCRef(other)
-    val __result = SelfReferencing_compareTo__TypesOfArguments__f_bounded_type_SelfReferencing____reverse_swift(__self, __other)
-    return __result
+    val _result = SelfReferencing_compareTo__TypesOfArguments__f_bounded_type_SelfReferencing____reverse_swift(__self, __other)
+    return _result
+}
+
+@ExportedBridge("BaseClass_v_get")
+public fun BaseClass_v_get(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as BaseClass<*>
+    val _result = run { __self.v }
+    return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
 }
 
 @ExportedBridge("MyComparable_compareTo__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___")
@@ -41,6 +48,14 @@ public fun MyComparable_compareTo__TypesOfArguments__Swift_Optional_anyU20Kotlin
 
 @ExportedBridge("SelfReferencing_compareTo__TypesOfArguments__f_bounded_type_SelfReferencing__")
 public fun SelfReferencing_compareTo__TypesOfArguments__f_bounded_type_SelfReferencing__(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Int {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as MyComparable<kotlin.Any?>
+    val __other = kotlin.native.internal.ref.dereferenceExternalRCRef(other) as SelfReferencing<*>
+    val _result = run { __self.compareTo(__other) }
+    return _result
+}
+
+@ExportedBridge("SelfReferencing_compareTo__TypesOfArguments__f_bounded_type_SelfReferencing___direct", nonVirtualTargetMethod = "compareTo")
+public fun SelfReferencing_compareTo__TypesOfArguments__f_bounded_type_SelfReferencing___direct(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Int {
     val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as MyComparable<kotlin.Any?>
     val __other = kotlin.native.internal.ref.dereferenceExternalRCRef(other) as SelfReferencing<*>
     val _result = run { __self.compareTo(__other) }

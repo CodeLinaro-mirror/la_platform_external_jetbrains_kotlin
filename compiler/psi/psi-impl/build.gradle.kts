@@ -1,7 +1,8 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("java-test-fixtures")
-    id("project-tests-convention")
     id("test-data-manager")
     id("test-inputs-check")
 }
@@ -10,7 +11,6 @@ dependencies {
     api(project(":core:compiler.common"))
     api(project(":compiler:util"))
     api(project(":compiler:frontend.common"))
-    api(project(":kotlin-script-runtime"))
 
     compileOnly(intellijCore())
     compileOnly(libs.guava)
@@ -28,9 +28,23 @@ dependencies {
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
 
-    testImplementation(testFixtures(project(":compiler:psi:psi-api")))
     testFixturesCompileOnly(intellijCore())
     testCompileOnly(intellijCore())
+}
+
+kotlin {
+    // psi-impl implements the PSI API, so it opts in to all of its non-public markers
+    // (the same list psi-api excludes from its ABI dump) instead of repeating the
+    // suppression in every file.
+    compilerOptions.optIn.addAll(
+        listOf(
+            "org.jetbrains.kotlin.psi.KtImplementationDetail",
+            "org.jetbrains.kotlin.psi.KtNonPublicApi",
+            "org.jetbrains.kotlin.psi.KtIdeApi",
+            "org.jetbrains.kotlin.psi.KtExperimentalApi",
+            "org.jetbrains.kotlin.psi.KtPlatformInterface",
+        )
+    )
 }
 
 sourceSets {
@@ -43,7 +57,7 @@ sourceSets {
 }
 
 projectTests {
-    testTask(jUnitMode = JUnitMode.JUnit5)
+    testTask()
 
     testGenerator("org.jetbrains.kotlin.TestGeneratorForPsiImplKt")
 

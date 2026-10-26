@@ -1,16 +1,13 @@
-import org.gradle.kotlin.dsl.implementation
-
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
-    id("project-tests-convention")
 }
 
 repositories {
     if (!kotlinBuildProperties.isTeamcityBuild.get()) {
         androidXMavenLocal(androidXMavenLocalPath)
     }
-    composeGoogleMaven(libs.versions.compose.stable.get())
-    androidxSnapshotRepo(composeRuntimeSnapshot.versions.snapshot.id.get())
 }
 
 fun DependencyHandler.testImplementationArtifactOnly(dependency: String) {
@@ -19,10 +16,9 @@ fun DependencyHandler.testImplementationArtifactOnly(dependency: String) {
     }
 }
 
-optInToObsoleteDescriptorBasedAPI()
-
-kotlin {
-    jvmToolchain(11)
+jvmToolchains {
+    jdkVersion = JdkMajorVersion.JDK_11_0
+    targetBytecodeVersion = JdkMajorVersion.JDK_11_0
 }
 
 sourceSets {
@@ -34,12 +30,11 @@ optInToK1Deprecation()
 
 dependencies {
     // junit
-    testImplementation(libs.junit4)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter.api)
+    testImplementation(libs.junit.jupiter.params)
     testRuntimeOnly(libs.junit.platform.launcher)
     testRuntimeOnly(libs.junit.jupiter.engine)
-    testRuntimeOnly(libs.junit.vintage.engine)
     testRuntimeOnly(libs.intellij.fastutil)
     testRuntimeOnly(jpsModelImpl())
 
@@ -48,7 +43,7 @@ dependencies {
     testImplementation(project(":kotlin-stdlib-common"))
     testImplementation(project(":kotlin-reflect"))
     testImplementation(project(":kotlin-metadata-jvm"))
-    testImplementation(kotlinTest("junit"))
+    testImplementation(kotlinTest("junit5"))
     testImplementation(project(":compiler:ir.backend.common"))
     testImplementation(project(":compiler:cli"))
     testImplementation(project(":compiler:cli-base"))
@@ -63,6 +58,7 @@ dependencies {
     testImplementation(project(":core:deserialization.common.jvm"))
     testImplementation(project(":core:language.targets.jvm"))
     testImplementation(intellijCore())
+    testImplementation(libs.opentelemetry.api)
     testImplementation(libs.guava)
 
     // Compose compiler deps
@@ -79,8 +75,11 @@ dependencies {
 
     // runtime tests
     testImplementationArtifactOnly(composeRuntime())
+    testImplementationArtifactOnly(composeRuntimeDesktop())
     testImplementationArtifactOnly(composeRuntimeAnnotations())
+    testImplementationArtifactOnly(composeRuntimeAnnotationsJvm())
     testImplementation(libs.androidx.collections)
+    testRuntimeOnly(project(":kotlin-script-runtime"))
 
     // other compose
     testImplementationArtifactOnly(compose("foundation", "foundation"))
@@ -98,7 +97,7 @@ dependencies {
 }
 
 projectTests {
-    testTask(jUnitMode = JUnitMode.JUnit5, maxHeapSizeMb = 1024) {
+    testTask(maxHeapSize = testMaxHeapSizeSmall) {
         workingDir = rootDir
         jvmArgs("--add-opens=jdk.jdi/com.sun.tools.jdi=ALL-UNNAMED")
         environment("CI", kotlinBuildProperties.isTeamcityBuild.get())

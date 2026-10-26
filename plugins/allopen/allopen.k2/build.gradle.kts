@@ -1,6 +1,8 @@
 description = "Kotlin AllOpen Compiler Plugin (K2)"
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
 }
 

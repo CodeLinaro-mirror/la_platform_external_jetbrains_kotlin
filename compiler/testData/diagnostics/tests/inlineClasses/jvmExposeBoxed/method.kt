@@ -1,5 +1,4 @@
-// RUN_PIPELINE_TILL: BACKEND
-// SKIP_JAVAC
+// RUN_PIPELINE_TILL: CODEGEN
 // WITH_STDLIB
 
 @file:OptIn(ExperimentalStdlibApi::class)

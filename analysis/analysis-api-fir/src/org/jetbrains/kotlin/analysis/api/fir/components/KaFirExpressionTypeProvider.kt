@@ -6,16 +6,19 @@
 package org.jetbrains.kotlin.analysis.api.fir.components
 
 import com.intellij.psi.PsiElement
+import org.jetbrains.kotlin.KtFakeSourceElementKind
 import org.jetbrains.kotlin.analysis.api.KaImplementationDetail
 import org.jetbrains.kotlin.analysis.api.fir.KaFirSession
+import org.jetbrains.kotlin.analysis.api.fir.symbols.KaFirDestructuringDeclarationSymbol
+import org.jetbrains.kotlin.analysis.api.fir.symbols.KaFirValueParameterSymbol
 import org.jetbrains.kotlin.analysis.api.fir.unwrapSafeCall
 import org.jetbrains.kotlin.analysis.api.fir.utils.unwrap
 import org.jetbrains.kotlin.analysis.api.impl.base.components.KaBaseSessionComponent
 import org.jetbrains.kotlin.analysis.api.impl.base.components.withPsiValidityAssertion
-import org.jetbrains.kotlin.analysis.api.impl.base.util.unexpectedElementError
 import org.jetbrains.kotlin.analysis.api.internals.KaInternalsExpressionTypeProvider
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
+import org.jetbrains.kotlin.analysis.api.symbols.KaSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.containingSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.directlyOverriddenSymbols
 import org.jetbrains.kotlin.analysis.api.types.KaErrorType
@@ -23,6 +26,7 @@ import org.jetbrains.kotlin.analysis.api.types.KaFunctionType
 import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.analysis.api.types.createInheritanceTypeSubstitutor
 import org.jetbrains.kotlin.analysis.low.level.api.fir.api.getOrBuildFir
+import org.jetbrains.kotlin.analysis.low.level.api.fir.api.getOrBuildFirOfType
 import org.jetbrains.kotlin.analysis.low.level.api.fir.api.getOrBuildFirSafe
 import org.jetbrains.kotlin.analysis.low.level.api.fir.api.resolveToFirSymbol
 import org.jetbrains.kotlin.fir.*
@@ -40,11 +44,15 @@ import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.psi
 import org.jetbrains.kotlin.psi.*
+import org.jetbrains.kotlin.psi.psiUtil.getAssignmentByLHS
 import org.jetbrains.kotlin.psi.psiUtil.getOutermostParenthesizerOrThis
 import org.jetbrains.kotlin.psi.psiUtil.inferClassIdByPsi
+import org.jetbrains.kotlin.psi.psiUtil.unwrapParenthesesLabelsAndAnnotations
 import org.jetbrains.kotlin.util.OperatorNameConventions
 import org.jetbrains.kotlin.utils.addToStdlib.applyIf
+import org.jetbrains.kotlin.utils.addToStdlib.runIf
 import org.jetbrains.kotlin.utils.exceptions.rethrowExceptionWithDetails
+import org.jetbrains.kotlin.utils.exceptions.unexpectedElementError
 import org.jetbrains.kotlin.utils.exceptions.withPsiEntry
 
 @KaImplementationDetail
@@ -53,6 +61,23 @@ internal class KaFirExpressionTypeProvider(
 ) : KaBaseSessionComponent<KaFirSession>(), KaInternalsExpressionTypeProvider, KaFirSessionComponent {
 
     override fun expressionType(expression: KtExpression): KaType? = expression.withPsiValidityAssertion {
+        expression.getExpressionTypeByPsiOrNull(noExpectedType = false)?.let { return it }
+
+        val unwrappedElement = expression.unwrap()
+
+        /** Assignment target handling requires the [FirElement] for the entire assignment call. */
+        val assignmentExpression = unwrappedElement.getAssignmentByLHS()
+        if (assignmentExpression != null) {
+            val fir = assignmentExpression.getOrBuildFir(resolutionFacade)
+            if (fir != null) {
+                return getAssignmentLhsType(
+                    lhsExpression = expression,
+                    fir = fir,
+                    isAugmented = assignmentExpression.operationToken != KtTokens.EQ
+                )
+            }
+        }
+
         // There are various cases where we have no corresponding fir due to invalid code
         // Some examples:
         // ```
@@ -67,7 +92,7 @@ internal class KaFirExpressionTypeProvider(
         // private var
         // ```
         // Volatile does not have a corresponding element, so `FirFileImpl` is returned
-        val fir = expression.unwrap().getOrBuildFir(resolutionFacade) ?: return null
+        val fir = unwrappedElement.getOrBuildFir(resolutionFacade) ?: return null
         return try {
             getKtExpressionType(expression, fir)
         } catch (e: Exception) {
@@ -79,7 +104,7 @@ internal class KaFirExpressionTypeProvider(
     }
 
     private fun getKtExpressionType(expression: KtExpression, fir: FirElement): KaType? = when (fir) {
-        is FirFunctionCall -> getReturnTypeForArrayStyleAssignmentTarget(expression, fir) ?: fir.resolvedType.asKaType()
+        is FirFunctionCall -> getArrayElementIncrementDecrementExpressionType(expression, fir) ?: fir.resolvedType.asKaType()
         is FirSuperReceiverExpression -> {
             // For unresolved `super`, we manually create an intersection type so that IDE features like completion can work correctly.
             val containingClass = (fir.dispatchReceiver as? FirThisReceiverExpression)?.calleeReference?.boundSymbol as? FirClassSymbol<*>
@@ -157,28 +182,92 @@ internal class KaFirExpressionTypeProvider(
         }
     }
 
-    private fun getReturnTypeForArrayStyleAssignmentTarget(
-        expression: KtExpression,
-        fir: FirFunctionCall,
-    ): KaType? {
+    /**
+     * Compute type for the increment-decrement expression if its operand is the array access operation, e.g.:
+     *
+     * ```kotlin
+     * val a = arrayOf(1)
+     * val x = <expr>a[0]++</expr>
+     * ```
+     */
+    private fun getArrayElementIncrementDecrementExpressionType(expression: KtExpression, fir: FirFunctionCall): KaType? {
+        // ++foo[i], bar[j]-- or similar
+        if (expression !is KtUnaryExpression) return null
+        if (expression.baseExpression !is KtArrayAccessExpression) return null
+        if (expression.operationToken !in KtTokens.INCREMENT_AND_DECREMENT) return null
+
         // When we're in a call like `a[x] = y`, we want to get the `set` call's last argument's type.
         if (fir.calleeReference !is FirResolvedNamedReference || fir.calleeReference.name != OperatorNameConventions.SET) return null
 
-        when (expression) {
-            is KtArrayAccessExpression -> {
-                val assignment = expression.parent as? KtBinaryExpression ?: return null
-                if (assignment.operationToken !in KtTokens.ALL_ASSIGNMENTS) return null
-                if (assignment.left != expression) return null
+        return getLastArgumentType(fir)
+    }
+
+    /**
+     * Compute the expression type of [lhsExpression], an assignment target, e.g.: `lhsExpression = ...`.
+     */
+    private fun getAssignmentLhsType(lhsExpression: KtExpression, fir: FirElement, isAugmented: Boolean): KaType? {
+        return when (fir) {
+            is FirFunctionCall -> {
+                getReturnTypeForPluginModifiedAssignment(fir)
+                    ?: getReturnTypeForArrayElementAssignmentTarget(lhsExpression, fir)
+                    ?: runIf(isAugmented) {
+                        // For non-augmented assignments, there is no 'get' call so the LHS expression type is undefined
+                        fir.explicitReceiver?.resolvedType?.asKaType()
+                    }
             }
-            is KtUnaryExpression -> {
-                if (expression.baseExpression !is KtArrayAccessExpression) return null
-                if (expression.operationToken !in KtTokens.INCREMENT_AND_DECREMENT) return null
+            is FirVariableAssignment -> {
+                fir.lValue.resolvedType.asKaType()
             }
-            else -> return null
+            else -> null
+        }
+    }
+
+    /**
+     * Compute return type for the 'assignment' plugin-altered assignment (see 'plugins/assign-plugin').
+     *
+     * Unlike the regular assignment, the assignment target points to the value wrapper (container), while 'expressionType' returns
+     * the unwrapped value type (`String` in the code snippet below):
+     *
+     * ```kotlin
+     * @ValueContainer
+     * class Container(private var storage: String) {
+     *     fun assign(value: String) { storage = value }
+     * }
+     *
+     * val property = Container("foo")
+     *
+     * fun test() {
+     *     <expr>property</expr> = "bar"
+     * }
+     * ```
+     */
+    private fun getReturnTypeForPluginModifiedAssignment(firCall: FirFunctionCall): KaType? {
+        if (firCall.calleeReference.source?.kind != KtFakeSourceElementKind.AssignmentPluginAltered) return null
+        val firArgument = firCall.resolvedArgumentMapping?.keys?.lastOrNull() ?: return null
+
+        val firEffectiveCall = when (firArgument) {
+            is FirFunctionCall if firArgument.source?.kind is KtFakeSourceElementKind.DesugaredAugmentedAssign -> firArgument
+            else -> firCall
         }
 
-        val setTargetParameterType = fir.argumentsToSubstitutedValueParameters()?.values?.lastOrNull()?.substitutedType ?: return null
-        return setTargetParameterType.asKaType()
+        return getLastArgumentType(firEffectiveCall)
+    }
+
+    /**
+     * Compute return type for the array element assignment target, e.g.:
+     *
+     * ```kotlin
+     * val foo = arrayOf(1, 2, 3)
+     * foo[0] = -1
+     * ```
+     */
+    private fun getReturnTypeForArrayElementAssignmentTarget(lhsExpression: KtExpression, firCall: FirFunctionCall): KaType? {
+        if (lhsExpression !is KtArrayAccessExpression) return null
+        return getLastArgumentType(firCall)
+    }
+
+    private fun getLastArgumentType(firCall: FirFunctionCall): KaType? {
+        return firCall.argumentsToSubstitutedValueParameters()?.values?.lastOrNull()?.substitutedType?.asKaType()
     }
 
     private data class SubstitutedValueParameter(val parameter: FirValueParameter, val substitutedType: ConeKotlinType)
@@ -198,16 +287,20 @@ internal class KaFirExpressionTypeProvider(
     override fun returnType(declaration: KtDeclarationWithReturnType): KaType = declaration.withPsiValidityAssertion {
         declaration.inferReturnTypeByPsi()?.let { return it }
 
-        val firDeclaration = if (declaration is KtParameter && declaration.ownerDeclaration == null) {
-            declaration.getOrBuildFir(resolutionFacade)
-        } else {
-            declaration.resolveToFirSymbol(resolutionFacade, FirResolvePhase.TYPES).fir
+        // Function type parameters have no symbol
+        if (declaration is KtParameter && declaration.isFunctionTypeParameter) {
+            val firParameter = declaration.getOrBuildFirOfType<FirFunctionTypeParameter>(resolutionFacade)
+            return firParameter.returnTypeRef.coneType.asKaType()
         }
 
-        return when (firDeclaration) {
-            is FirCallableDeclaration -> firDeclaration.symbol.resolvedReturnType.asKaType()
-            is FirFunctionTypeParameter -> firDeclaration.returnTypeRef.coneType.asKaType()
-            else -> unexpectedElementError<FirElement>(firDeclaration)
+        return when (val symbol = with(analysisSession) { declaration.symbol }) {
+            // The symbol has the element type, while the declaration is consumed as an array at the use site
+            is KaFirValueParameterSymbol if symbol.isVararg -> symbol.firSymbol.resolvedReturnType.asKaType()
+            is KaCallableSymbol -> symbol.returnType
+
+            // The destructuring declaration symbol is not callable, but its underlying container variable has a type
+            is KaFirDestructuringDeclarationSymbol -> symbol.firSymbol.resolvedReturnType.asKaType()
+            else -> unexpectedElementError<KaSymbol>(symbol)
         }
     }
 
@@ -221,7 +314,7 @@ internal class KaFirExpressionTypeProvider(
         fun KtDeclarationWithReturnType.hasDeclaredReturnType() = when (this) {
             is KtNamedFunction -> typeReference != null
             is KtProperty -> typeReference != null || getter?.typeReference != null
-            is KtPropertyAccessor -> typeReference != null
+            is KtPropertyAccessor -> typeReference != null || property.typeReference != null
             else -> false
         }
 
@@ -238,13 +331,49 @@ internal class KaFirExpressionTypeProvider(
             is KtPropertyAccessor -> bodyExpression
             else -> null
         }
-        return when (singleExpression) {
-            is KtStringTemplateExpression -> analysisSession.builtinTypes.string
-            is KtConstantExpression -> {
-                val classId = singleExpression.inferClassIdByPsi()
-                primitiveTypesMap[classId]?.value
+        return singleExpression?.getExpressionTypeByPsiOrNull(noExpectedType = true)
+    }
+
+    private fun KtExpression.getExpressionTypeByPsiOrNull(noExpectedType: Boolean): KaType? {
+        val unwrappedExpression = unwrapParenthesesLabelsAndAnnotations()
+        return with(analysisSession.builtinTypes) {
+            when (unwrappedExpression) {
+                is KtStringTemplateExpression -> string
+                is KtConstructorDelegationReferenceExpression, is KtLoopExpression -> unit
+                is KtBinaryExpression -> {
+                    when (unwrappedExpression.operationToken) {
+                        // Not overloadable, always boolean
+                        KtTokens.EQEQEQ, KtTokens.EXCLEQEQEQ, KtTokens.EQEQ, KtTokens.EXCLEQ,
+                        KtTokens.LT, KtTokens.GT, KtTokens.LTEQ, KtTokens.GTEQ,
+                            -> boolean
+                        // Only used for boolean operations. Bitwise operations use infix functions
+                        KtTokens.ANDAND, KtTokens.OROR -> boolean
+                        else -> null
+                    }
+                }
+                is KtIsExpression -> boolean
+                is KtContinueExpression, is KtBreakExpression, is KtThrowExpression, is KtReturnExpression, is KtLabelReferenceExpression,
+                    -> nothing
+                is KtConstantExpression -> {
+                    val classId = unwrappedExpression.inferClassIdByPsi()
+                    /**
+                     * Type of [int] literals is defined by their expected types:
+                     * ```kotlin
+                     * fun main() {
+                     *     val number: Byte = 1 // Byte, not Int
+                     *     val number2: Long = 1 // Long, not Int
+                     * }
+                     * ```
+                     *
+                     * Calculating the expected type might require building FIR.
+                     * If so, this PSI optimization doesn't make sense.
+                     * But if there is no any expected type ([noExpectedType] == `true`), then
+                     * it's safe to return just [int]
+                     */
+                    primitiveTypesMap[classId]?.value?.takeIf { noExpectedType || it != int }
+                }
+                else -> null
             }
-            else -> null
         }
     }
 
@@ -274,6 +403,7 @@ internal class KaFirExpressionTypeProvider(
             ?: getExpectedTypeOfIndexingParameter(unwrapped)
             ?: getExpectedTypeOfInfixFunctionParameter(unwrapped)
             ?: getExpectedTypeOfCollectionLiteralElement(unwrapped)
+            ?: getExpectedTypeOfArrayOfCallElement(unwrapped)
             ?: getExpectedTypeByVariableAssignment(unwrapped)
             ?: getExpectedTypeByPropertyDeclaration(unwrapped)
             ?: getExpectedTypeByCallableExpressionBody(unwrapped)
@@ -303,6 +433,30 @@ internal class KaFirExpressionTypeProvider(
 
         val collectionLiteralType = expectedType(collectionLiteral) ?: return null
         return with(analysisSession) { collectionLiteralType.arrayElementType }
+    }
+
+    /**
+     * Returns the expected type of an expression nested inside an `arrayOf(...)`-like
+     * call used as an annotation argument, e.g., the `FOO` in `@Anno(arg = arrayOf(FOO))`
+     * where `arg` has an array-like type.
+     *
+     * In annotation arguments the frontend rewrites `arrayOf(...)` (as well as the
+     * primitive `intArrayOf(...)`, `doubleArrayOf(...)`, etc.) into a [FirCollectionLiteral],
+     * which has neither a callee nor value parameters. Hence [getExpectedTypeOfFunctionParameter]
+     * cannot derive the element's expected type, and we fall back to treating the call
+     * like a collection literal: the expected type of a nested element is the element type
+     * of the array type that the call itself is expected to produce.
+     *
+     * Note that for `arrayOf(...)` calls outside of annotations the frontend keeps the
+     * regular call, so the [FirCollectionLiteral] check below filters those out (they are
+     * already handled by [getExpectedTypeOfFunctionParameter]).
+     */
+    private fun getExpectedTypeOfArrayOfCallElement(expression: PsiElement): KaType? {
+        val call = expression.getFunctionCallAsWithThisAsParameter()?.call ?: return null
+        if (call.getOrBuildFir(resolutionFacade)?.unwrapSafeCall() !is FirCollectionLiteral) return null
+
+        val arrayType = expectedType(call) ?: return null
+        return with(analysisSession) { arrayType.arrayElementType }
     }
 
     private fun getExpectedTypeByDelegatedSuperType(expression: PsiElement): KaType? {

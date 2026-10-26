@@ -1,6 +1,5 @@
 // RUN_PIPELINE_TILL: FRONTEND
 // ISSUE: KT-79330
-// LANGUAGE: +CollectionLiterals
 
 class MyList<T> {
     companion object {
@@ -38,7 +37,7 @@ fun testVar() {
 fun testConcat() {
     val a: MyList<Int> = concat([1, 2, 3], [4, 5, 6])
     val b: MyList<Int> = concat([], [])
-    val c: MyList<Int> <!INITIALIZER_TYPE_MISMATCH!>=<!> concat([""], [1, 2, 3])
+    val c: MyList<Int> = <!INITIALIZER_TYPE_MISMATCH!>concat<!>([""], [1, 2, 3])
     val d = concat([1, 2, 3], [4, 5, 6])
     val e = concat([1, 2, 3], ["string"])
     val f = concat([], [null])

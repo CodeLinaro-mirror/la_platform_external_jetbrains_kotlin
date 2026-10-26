@@ -72,6 +72,12 @@ public class AtomicfuJsTestGenerated extends AbstractAtomicfuJsTest {
     }
 
     @Test
+    @TestMetadata("InlineExtensionProperties.kt")
+    public void testInlineExtensionProperties() {
+      run("InlineExtensionProperties.kt");
+    }
+
+    @Test
     @TestMetadata("InlineExtensionWithTypeParameterTest.kt")
     public void testInlineExtensionWithTypeParameterTest() {
       run("InlineExtensionWithTypeParameterTest.kt");
@@ -194,15 +200,15 @@ public class AtomicfuJsTestGenerated extends AbstractAtomicfuJsTest {
     }
 
     @Test
-    @TestMetadata("MultiFileCAS.kt")
-    public void testMultiFileCAS() {
-      run("MultiFileCAS.kt");
-    }
-
-    @Test
     @TestMetadata("MultiInitTest.kt")
     public void testMultiInitTest() {
       run("MultiInitTest.kt");
+    }
+
+    @Test
+    @TestMetadata("PlusMinus.kt")
+    public void testPlusMinus() {
+      run("PlusMinus.kt");
     }
 
     @Test
@@ -221,6 +227,56 @@ public class AtomicfuJsTestGenerated extends AbstractAtomicfuJsTest {
     @TestMetadata("UncheckedCastTest.kt")
     public void testUncheckedCastTest() {
       run("UncheckedCastTest.kt");
+    }
+  }
+
+  @Nested
+  @TestMetadata("plugins/atomicfu/atomicfu-compiler/testData/box/companion_blocks")
+  @TestDataPath("$PROJECT_ROOT")
+  public class Companion_blocks {
+    private void run(String fileName) {
+      runTest("plugins/atomicfu/atomicfu-compiler/testData/box/companion_blocks/" + fileName);
+    }
+
+    @Test
+    public void testAllFilesPresentInCompanion_blocks() {
+      KtTestUtil.assertAllTestsPresentByMetadataWithExcluded(this.getClass(), new File("plugins/atomicfu/atomicfu-compiler/testData/box/companion_blocks"), Pattern.compile("^(.+)\\.kt$"), null, true);
+    }
+
+    @Test
+    @TestMetadata("ComanionTraces.kt")
+    public void testComanionTraces() {
+      run("ComanionTraces.kt");
+    }
+
+    @Test
+    @TestMetadata("CompanionBlockProperties.kt")
+    public void testCompanionBlockProperties() {
+      run("CompanionBlockProperties.kt");
+    }
+
+    @Test
+    @TestMetadata("CompanionExtensionProperties.kt")
+    public void testCompanionExtensionProperties() {
+      run("CompanionExtensionProperties.kt");
+    }
+
+    @Test
+    @TestMetadata("CompanionFunctions.kt")
+    public void testCompanionFunctions() {
+      run("CompanionFunctions.kt");
+    }
+
+    @Test
+    @TestMetadata("DelegatedCompanionProperties.kt")
+    public void testDelegatedCompanionProperties() {
+      run("DelegatedCompanionProperties.kt");
+    }
+
+    @Test
+    @TestMetadata("InlineExtensionProperties.kt")
+    public void testInlineExtensionProperties() {
+      run("InlineExtensionProperties.kt");
     }
   }
 
@@ -261,6 +317,12 @@ public class AtomicfuJsTestGenerated extends AbstractAtomicfuJsTest {
     @TestMetadata("DelegatedPropertiesTest.kt")
     public void testDelegatedPropertiesTest() {
       run("DelegatedPropertiesTest.kt");
+    }
+
+    @Test
+    @TestMetadata("InitializationOrderTest.kt")
+    public void testInitializationOrderTest() {
+      run("InitializationOrderTest.kt");
     }
   }
 
@@ -307,6 +369,12 @@ public class AtomicfuJsTestGenerated extends AbstractAtomicfuJsTest {
     @TestMetadata("FieldInObjectTest.kt")
     public void testFieldInObjectTest() {
       run("FieldInObjectTest.kt");
+    }
+
+    @Test
+    @TestMetadata("InvokeLoopFromInlineFun.kt")
+    public void testInvokeLoopFromInlineFun() {
+      run("InvokeLoopFromInlineFun.kt");
     }
 
     @Test

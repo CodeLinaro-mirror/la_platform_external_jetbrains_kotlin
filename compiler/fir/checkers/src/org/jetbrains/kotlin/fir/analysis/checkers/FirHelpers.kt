@@ -1,5 +1,5 @@
 /*
- * Copyright 2010-2025 JetBrains s.r.o. and Kotlin Programming Language contributors.
+ * Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
@@ -7,13 +7,9 @@ package org.jetbrains.kotlin.fir.analysis.checkers
 
 import com.intellij.lang.LighterASTNode
 import org.jetbrains.kotlin.*
-import org.jetbrains.kotlin.builtins.StandardNames.HASHCODE_NAME
+import org.jetbrains.kotlin.builtins.StandardNames
 import org.jetbrains.kotlin.config.LanguageFeature
-import org.jetbrains.kotlin.descriptors.BasicValueClassRepresentation
-import org.jetbrains.kotlin.descriptors.ClassKind
-import org.jetbrains.kotlin.descriptors.FullValueClassRepresentation
-import org.jetbrains.kotlin.descriptors.Modality
-import org.jetbrains.kotlin.descriptors.Visibilities
+import org.jetbrains.kotlin.descriptors.*
 import org.jetbrains.kotlin.descriptors.annotations.KotlinTarget
 import org.jetbrains.kotlin.diagnostics.DiagnosticReporter
 import org.jetbrains.kotlin.diagnostics.SourceElementPositioningStrategy
@@ -23,6 +19,7 @@ import org.jetbrains.kotlin.fir.*
 import org.jetbrains.kotlin.fir.analysis.checkers.RecursionType.Plain
 import org.jetbrains.kotlin.fir.analysis.checkers.RecursionType.ViaTypeParameters
 import org.jetbrains.kotlin.fir.analysis.checkers.context.CheckerContext
+import org.jetbrains.kotlin.fir.analysis.checkers.context.findClosest
 import org.jetbrains.kotlin.fir.analysis.diagnostics.FirErrors
 import org.jetbrains.kotlin.fir.analysis.getChild
 import org.jetbrains.kotlin.fir.declarations.*
@@ -38,6 +35,7 @@ import org.jetbrains.kotlin.fir.resolve.dfa.cfg.CFGNode
 import org.jetbrains.kotlin.fir.resolve.dfa.cfg.FinallyBlockExitNode
 import org.jetbrains.kotlin.fir.resolve.dfa.cfg.JumpNode
 import org.jetbrains.kotlin.fir.resolve.dfa.controlFlowGraph
+import org.jetbrains.kotlin.fir.resolve.providers.firProvider
 import org.jetbrains.kotlin.fir.scopes.*
 import org.jetbrains.kotlin.fir.scopes.impl.declaredMemberScope
 import org.jetbrains.kotlin.fir.scopes.impl.multipleDelegatesWithTheSameSignature
@@ -45,7 +43,9 @@ import org.jetbrains.kotlin.fir.symbols.FirBasedSymbol
 import org.jetbrains.kotlin.fir.symbols.SymbolInternals
 import org.jetbrains.kotlin.fir.symbols.impl.*
 import org.jetbrains.kotlin.fir.symbols.lazyResolveToPhase
+import org.jetbrains.kotlin.fir.symbols.resolvedControlFlowGraphReference
 import org.jetbrains.kotlin.fir.types.*
+import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
 import org.jetbrains.kotlin.lexer.KtTokens.VAL_VAR
 import org.jetbrains.kotlin.name.*
 import org.jetbrains.kotlin.psi.KtParameter
@@ -61,7 +61,6 @@ import org.jetbrains.kotlin.types.model.isNullableType
 import org.jetbrains.kotlin.util.ImplementationStatus
 import org.jetbrains.kotlin.util.OperatorNameConventions
 import org.jetbrains.kotlin.util.getChildren
-import org.jetbrains.kotlin.utils.addToStdlib.applyIf
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.contract
 
@@ -133,7 +132,7 @@ fun ConeKotlinType.isValueClass(session: FirSession): Boolean {
     return toRegularClassSymbol(session)?.isInlineOrValue == true
 }
 
-fun ConeKotlinType.isBasicSingleFieldValueClass(session: FirSession): Boolean =
+fun ConeKotlinType.isInlineClass(session: FirSession): Boolean =
     with(session.typeContext) { typeConstructor().isInlineClass() }
 
 fun ConeKotlinType.getValueClassTypeRecursionType(session: FirSession): RecursionType? =
@@ -150,12 +149,12 @@ private fun ConeKotlinType.getValueClassTypeRecursionType(
     val asRegularClass = plainRegularClass ?: leastUpperBound(session).toRegularClassSymbol(session) ?: return null
     val primaryConstructor = asRegularClass.primaryConstructorIfAny(session) ?: return null
     // Recursion in Value Classes with nullable types (e.g. `value class VC(val x: VC?, ...)`) is supported only for Multi-Field Full Value Classes
-    // Generally, there is no need to disallow it for Single-field value classes as well, so there is KT-86498 for that.
+    // Generally, there is no need to disallow it for single-field value classes as well, so there is KT-86498 for that.
     // Below we forbid recursion for all other cases
-    // Reminder: Single-field value class is basic if it has @JvmInline annotation or if the FullValueClasses feature is disabled
+    // Reminder: single-field value class is considered inline if it has @JvmInline annotation or if the FullValueClasses feature is disabled
     val isSubjectForCheck = when (asRegularClass.valueClassRepresentation) {
         null -> false
-        is BasicValueClassRepresentation -> true
+        is InlineClassRepresentation -> true
         is FullValueClassRepresentation if isNullableType() -> primaryConstructor.valueParameterSymbols.size == 1
         is FullValueClassRepresentation -> true
     }
@@ -378,7 +377,7 @@ fun FirCallableSymbol<*>.getImplementationStatus(
             if (
                 parentClassSymbol is FirRegularClassSymbol &&
                 parentClassSymbol.isData &&
-                symbol.matchesDataClassSyntheticMemberSignatures
+                symbol.isMethodOfAny
             ) {
                 return ImplementationStatus.INHERITED_OR_SYNTHESIZED
             }
@@ -421,29 +420,6 @@ private fun List<FirCallableSymbol<*>>.subjectToManyNotImplemented(): Boolean {
     return false
 }
 
-private val FirNamedFunctionSymbol.matchesDataClassSyntheticMemberSignatures: Boolean
-    get() {
-        val name = callableId.callableName
-        return receiverParameterSymbol == null &&
-                !hasContextParameters &&
-                (name == OperatorNameConventions.EQUALS && matchesEqualsSignature) ||
-                (name == HASHCODE_NAME && matchesHashCodeSignature) ||
-                (name == OperatorNameConventions.TO_STRING && matchesToStringSignature)
-    }
-
-// NB: we intentionally do not check return types
-private val FirNamedFunctionSymbol.matchesEqualsSignature: Boolean
-    get() {
-        val valueParameters = valueParameterSymbols
-        return valueParameters.size == 1 && valueParameters[0].resolvedReturnType.isNullableAny
-    }
-
-private val FirNamedFunctionSymbol.matchesHashCodeSignature: Boolean
-    get() = valueParameterSymbols.isEmpty()
-
-private val FirNamedFunctionSymbol.matchesToStringSignature: Boolean
-    get() = valueParameterSymbols.isEmpty()
-
 val Name.isDelegated: Boolean get() = asString().startsWith("\$\$delegate_")
 
 val ConeTypeProjection.isConflictingOrNotInvariant: Boolean get() = kind != ProjectionKind.INVARIANT || this is ConeKotlinTypeConflictingProjection
@@ -452,6 +428,8 @@ val CheckerContext.secondToLastContainer: FirElement?
     get() = nthLastContainer(2)
 
 fun CheckerContext.nthLastContainer(n: Int): FirElement? = containingElements.let { it.getOrNull(it.size - n) }
+
+val CheckerContext.isInsideAnnotationCall: Boolean get() = callsOrAssignments.any { it is FirAnnotationCall }
 
 context(context: CheckerContext, reporter: DiagnosticReporter)
 fun checkTypeMismatch(
@@ -515,9 +493,11 @@ fun checkTypeMismatch(
                 )
             ) return
 
+            val calleeSource = (rValue as? FirQualifiedAccessExpression)?.calleeReference?.source
             val factory = when {
                 !isInitializer -> FirErrors.ASSIGNMENT_TYPE_MISMATCH
                 source.elementType == KtNodeTypes.BACKING_FIELD -> FirErrors.FIELD_INITIALIZER_TYPE_MISMATCH
+                calleeSource?.kind is KtFakeSourceElementKind.DesugaredForLoop -> FirErrors.TYPE_MISMATCH
                 else -> FirErrors.INITIALIZER_TYPE_MISMATCH
             }
 
@@ -698,7 +678,7 @@ fun getActualTargetList(container: FirAnnotationContainer, session: FirSession):
     val annotated =
         if (container is FirBackingField) {
             when {
-                !container.propertySymbol.hasBackingField -> container.propertyIfBackingField
+                !container.propertySymbol.hasAnnotatableBackingField -> container.propertyIfBackingField
                 container.propertySymbol.getContainingClassSymbol()?.classKind == ClassKind.ANNOTATION_CLASS -> {
                     @OptIn(AnnotationTargetListForDeprecation::class)
                     return TargetLists.T_MEMBER_PROPERTY_IN_ANNOTATION
@@ -736,15 +716,23 @@ fun getActualTargetList(container: FirAnnotationContainer, session: FirSession):
                     if (annotated.source?.kind == KtFakeSourceElementKind.PropertyFromParameter) {
                         TargetLists.T_VALUE_PARAMETER_WITH_VAL
                     } else {
-                        TargetLists.T_MEMBER_PROPERTY(annotated.hasBackingField, annotated.delegate != null, isCompanionMember = false)
+                        TargetLists.T_MEMBER_PROPERTY(
+                            backingField = annotated.hasAnnotatableBackingField,
+                            delegate = annotated.delegate != null,
+                            isCompanionMember = false,
+                        )
                     }
                 annotated.isCompanionBlockMember -> TargetLists.T_MEMBER_PROPERTY(
-                    backingField = annotated.hasBackingField,
+                    backingField = annotated.hasAnnotatableBackingField,
                     delegate = annotated.delegate != null,
-                    isCompanionMember = true
+                    isCompanionMember = true,
                 )
                 else ->
-                    TargetLists.T_TOP_LEVEL_PROPERTY(annotated.hasBackingField, annotated.delegate != null, isCompanionExtension = annotated.isCompanionExtension)
+                    TargetLists.T_TOP_LEVEL_PROPERTY(
+                        backingField = annotated.hasAnnotatableBackingField,
+                        delegate = annotated.delegate != null,
+                        isCompanionExtension = annotated.isCompanionExtension,
+                    )
             }
         }
         is FirValueParameter -> {
@@ -965,8 +953,12 @@ fun ConeKotlinType.forEachClassId(f: (ClassId) -> Unit) {
         is ConeDefinitelyNotNullType -> original.forEachClassId(f)
         is ConeCapturedType -> constructor.supertypes?.forEach { it.forEachClassId(f) }
         is ConeIntersectionType -> intersectedTypes.forEach { it.forEachClassId(f) }
+        is ConeUnionType -> {
+            primaryType.forEachClassId(f)
+            richErrorTypes.forEach { it.forEachClassId(f) }
+        }
         is ConeTypeParameterType -> lookupTag.symbol.resolvedBounds.forEach { it.coneType.forEachClassId(f) }
-        is ConeLookupTagBasedType -> fullyExpandedType().classId?.let(f)
+        is ConeClassLikeType -> fullyExpandedType().classId.let(f)
         is ConeStubTypeForTypeVariableInSubtyping,
         is ConeTypeVariableType,
         is ConeIntegerLiteralType -> {}
@@ -1047,27 +1039,31 @@ fun ConeKotlinType.isMalformedExpandedType(allowNullableNothing: Boolean): Boole
 }
 
 context(context: CheckerContext)
-private fun ConeKotlinType.containsMalformedArgument(allowNullableNothing: Boolean) =
+private fun ConeKotlinType.containsMalformedArgument(allowNullableNothing: Boolean): Boolean =
     typeArguments.any {
         it.type?.fullyExpandedType()?.isMalformedExpandedType(allowNullableNothing) == true
     }
 
 context(context: CheckerContext, reporter: DiagnosticReporter)
-fun KtSourceElement?.requireFeatureSupport(
+inline fun KtSourceElement?.requireFeatureSupport(
     feature: LanguageFeature,
     positioningStrategy: SourceElementPositioningStrategy? = null,
+    ifSupported: () -> Unit = {},
 ) {
     if (feature.isDisabled()) {
         reporter.reportOn(this, FirErrors.UNSUPPORTED_FEATURE, feature to context.languageVersionSettings, positioningStrategy)
+    } else {
+        ifSupported()
     }
 }
 
 context(context: CheckerContext, reporter: DiagnosticReporter)
-fun FirElement.requireFeatureSupport(
+inline fun FirElement.requireFeatureSupport(
     feature: LanguageFeature,
     positioningStrategy: SourceElementPositioningStrategy? = null,
+    ifSupported: () -> Unit = {},
 ) {
-    source.requireFeatureSupport(feature, positioningStrategy)
+    source.requireFeatureSupport(feature, positioningStrategy, ifSupported)
 }
 
 context(context: CheckerContext)
@@ -1109,16 +1105,8 @@ fun FirBasedSymbol<*>?.isExpect(): Boolean {
     }
 }
 
-context(context: SessionHolder)
 fun FirResolvedQualifier.resolvedSymbolOrCompanionSymbol(): FirClassLikeSymbol<*>? {
-    return symbol?.applyIf(resolvedToCompanionObject) {
-        fullyExpandedClass()?.resolvedCompanionObjectSymbol
-    }
-}
-
-context(context: SessionHolder)
-fun FirResolvedQualifier.resolvedCompanionSymbol(): FirClassLikeSymbol<*>? {
-    return symbol.takeIf { resolvedToCompanionObject }?.fullyExpandedClass()?.resolvedCompanionObjectSymbol
+    return if (resolvedToCompanionObject) accessedObjectSymbol else qualifierSymbol
 }
 
 context(context: CheckerContext)
@@ -1184,3 +1172,110 @@ fun FirFunctionSymbol<*>.isArrayLambdaConstructor(): Boolean {
             valueParameterSymbols.size == 2 &&
             resolvedReturnType.isArrayOrPrimitiveArray
 }
+
+/**
+ * @return true if the symbol is generated `copy` function from a data-class
+ */
+fun FirFunction.isCopyMethod(): Boolean =
+    origin == FirDeclarationOrigin.Synthetic.DataClassMember
+            && nameOrSpecialName == StandardNames.DATA_CLASS_COPY
+            && getContainingClassSymbol()?.isData == true
+
+@OptIn(SymbolInternals::class)
+context(context: CheckerContext)
+fun FirBasedSymbol<*>.isExportedToJs(): Boolean {
+    val declaration = fir
+    val session = context.session
+
+    if (declaration is FirMemberDeclaration) {
+        val visibility = declaration.visibility
+        if (visibility != Visibilities.Public && visibility != Visibilities.Protected) {
+            return false
+        }
+
+        /**
+         * We don't need to check anything except the `copy` method because
+         * - `componentN` are not exported to JS at all. See [org.jetbrains.kotlin.ir.backend.js.lower.ExcludeSyntheticDeclarationsFromExportLowering]
+         * - `toString`, `hashCode`, and `equals` are members of `Any` so they are exported anyway. See [org.jetbrains.kotlin.ir.backend.js.ir.shouldDeclarationBeExported]
+         */
+        if (
+            declaration.origin == FirDeclarationOrigin.Synthetic.DataClassMember &&
+            declaration.nameOrSpecialName != StandardNames.DATA_CLASS_COPY
+        ) {
+            return false
+        }
+    }
+
+    if (hasAnnotationOrInsideAnnotatedClass(StandardClassIds.Annotations.jsExportIgnore, session)) {
+        return false
+    }
+
+    if (
+        hasAnnotationOrInsideAnnotatedClass(StandardClassIds.Annotations.jsExport, session) ||
+        hasAnnotationOrInsideAnnotatedClass(StandardClassIds.Annotations.jsExportDefault, session) ||
+        getAnnotationBooleanParameter(StandardClassIds.Annotations.jsImplicitExport, session) == true ||
+        getContainingFile()?.symbol.hasAnnotation(StandardClassIds.Annotations.jsExport, session)
+    ) {
+        /**
+         * The rules for exporting data class copy functions are inheriting rules for consistent `copy` visibility,
+         * described in KT-11914. The migration process is exactly the same as for the visibility modifiers (described in details in the same ticket)
+         *
+         * For more context see [shouldExportDataClassCopy] from org.jetbrains.kotlin.ir.backend.js.ir package
+         */
+        if (declaration is FirFunction && declaration.isCopyMethod()) {
+            val dataClass = getContainingClassSymbol()
+            val primaryConstructor = dataClass?.getPrimaryConstructorSymbol(session, context.scopeSession) ?: return false
+
+            return when {
+                dataClass.hasAnnotation(StandardClassIds.Annotations.ExposedCopyVisibility, session) -> true
+                primaryConstructor.isExportedToJs() -> true
+                LanguageFeature.DataClassCopyRespectsConstructorVisibility.isEnabled() -> false
+                else -> !dataClass.hasAnnotation(StandardClassIds.Annotations.ConsistentCopyVisibility, session)
+            }
+        }
+
+        return true
+    }
+
+    return false
+}
+
+fun FirBasedSymbol<*>.getContainingFile(): FirFile? {
+    return when (this) {
+        is FirCallableSymbol<*> -> moduleData.session.firProvider.getFirCallableContainerFile(this)
+        is FirClassLikeSymbol<*> -> moduleData.session.firProvider.getFirClassifierContainerFileIfAny(this)
+        else -> null
+    }
+}
+
+internal fun FirDeclaration.containsErrorTypes(): Boolean {
+    var hasErrorType = false
+
+    accept(object : FirVisitorVoid() {
+        override fun visitElement(element: FirElement) {
+            element.acceptChildren(this)
+        }
+
+        override fun visitErrorTypeRef(errorTypeRef: FirErrorTypeRef) {
+            hasErrorType = true
+        }
+
+        override fun visitResolvedTypeRef(resolvedTypeRef: FirResolvedTypeRef) {
+            if (resolvedTypeRef.coneType.hasError()) {
+                hasErrorType = true
+            }
+        }
+    }, null)
+
+    return hasErrorType
+}
+
+context(context: CheckerContext)
+internal fun isInConstContext(): Boolean {
+    if (context.findClosest<FirPropertySymbol> { it.isConst } != null) return true
+    if (context.callsOrAssignments.any { it is FirAnnotation }) return true
+    return false
+}
+
+val ConeKotlinType.isTypealiasToAny: Boolean
+    get() = abbreviatedType != null && isAny

@@ -1,7 +1,6 @@
 // RUN_PIPELINE_TILL: FRONTEND
 // ISSUE: KT-75315
 // WITH_STDLIB
-// LANGUAGE: +ContextSensitiveResolutionUsingExpectedType
 
 open class MyClass {
     object InheritorObject : MyClass()
@@ -17,11 +16,11 @@ fun overload(arg: MyClass) = arg
 
 
 fun test() {
-    overload(<!UNRESOLVED_REFERENCE!>EnumValue1<!>)
+    overload(EnumValue1)
 
-    var v1: MyEnum = overload(<!UNRESOLVED_REFERENCE!>EnumValue1<!>)
+    var v1: MyEnum = overload(EnumValue1)
 
-    overload(<!UNRESOLVED_REFERENCE!>InheritorObject<!>)
+    overload(InheritorObject)
 
 }
 

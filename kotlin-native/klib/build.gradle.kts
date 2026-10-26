@@ -1,4 +1,6 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
 }
 
@@ -12,6 +14,7 @@ dependencies {
     implementation(project(":kotlin-util-klib-abi"))
     implementation(project(":kotlin-util-klib-metadata"))
     implementation(project(":tools:kotlinp-klib"))
+    implementation(project(":native:cinterop.deserialization"))
     implementation(project(":kotlinx-metadata-klib")) { isTransitive = false }
     implementation(project(":kotlin-metadata")) { isTransitive = false }
 }
@@ -20,5 +23,3 @@ sourceSets {
     "main" { projectDefault() }
     "test" { none() }
 }
-
-optInToK1Deprecation()

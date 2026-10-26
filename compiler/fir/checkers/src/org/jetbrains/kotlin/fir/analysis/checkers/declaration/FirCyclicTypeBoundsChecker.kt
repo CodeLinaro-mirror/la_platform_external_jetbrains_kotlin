@@ -5,7 +5,6 @@
 
 package org.jetbrains.kotlin.fir.analysis.checkers.declaration
 
-import com.intellij.util.containers.addIfNotNull
 import org.jetbrains.kotlin.diagnostics.DiagnosticReporter
 import org.jetbrains.kotlin.diagnostics.reportOn
 import org.jetbrains.kotlin.fir.analysis.checkers.MppCheckerKind
@@ -13,6 +12,7 @@ import org.jetbrains.kotlin.fir.analysis.checkers.context.CheckerContext
 import org.jetbrains.kotlin.fir.analysis.diagnostics.FirErrors
 import org.jetbrains.kotlin.fir.declarations.*
 import org.jetbrains.kotlin.fir.resolve.diagnostics.ConeCyclicTypeBound
+import org.jetbrains.kotlin.fir.resolve.typeParameterSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirTypeParameterSymbol
 import org.jetbrains.kotlin.fir.types.*
 
@@ -48,7 +48,9 @@ object FirCyclicTypeBoundsChecker : FirBasicDeclarationChecker(MppCheckerKind.Co
             for (typeParameter in typeParameterCycle) {
                 //for some reason FE 1.0 report differently for class declarations
                 val targets = if (declaration is FirRegularClass) {
-                    typeParameter.originalBounds().filter { typeParameterCycle.contains(extractTypeParamSymbol(it.coneType)) }.mapNotNull { it.source }
+                    typeParameter.originalBounds()
+                        .filter { extractTypeParamSymbols(it.coneType).any(typeParameterCycle::contains) }
+                        .mapNotNull { it.source }
                 } else {
                     listOf(typeParameter.source)
                 }
@@ -59,7 +61,7 @@ object FirCyclicTypeBoundsChecker : FirBasicDeclarationChecker(MppCheckerKind.Co
         }
     }
 
-    private fun FirTypeParameterSymbol.originalBounds() = resolvedBounds.flatMap { it.unwrapBound() }
+    private fun FirTypeParameterSymbol.originalBounds(): List<FirTypeRef> = resolvedBounds.flatMap { it.unwrapBound() }
 
     private fun FirTypeRef.unwrapBound(): List<FirTypeRef> =
         if (this is FirErrorTypeRef && diagnostic is ConeCyclicTypeBound) {
@@ -70,8 +72,22 @@ object FirCyclicTypeBoundsChecker : FirBasicDeclarationChecker(MppCheckerKind.Co
 
 
     private fun extractTypeParamSymbols(ref: FirTypeRef): List<FirTypeParameterSymbol> =
-        ref.unwrapBound().mapNotNull { extractTypeParamSymbol(it.coneType) }
+        ref.unwrapBound().flatMap { extractTypeParamSymbols(it.coneType) }
 
-    private fun extractTypeParamSymbol(type: ConeKotlinType): FirTypeParameterSymbol? =
-        (type.unwrapToSimpleTypeUsingLowerBound() as? ConeTypeParameterType)?.lookupTag?.typeParameterSymbol
+    private fun extractTypeParamSymbols(type: ConeKotlinType): List<FirTypeParameterSymbol> {
+        return when (val simpleKotlinType = type.unwrapToSimpleTypeUsingLowerBound()) {
+            is ConeTypeParameterType -> [simpleKotlinType.lookupTag.typeParameterSymbol]
+            is ConeUnionType -> buildList {
+                addAll(extractTypeParamSymbols(simpleKotlinType.primaryType))
+                simpleKotlinType.richErrorTypes.flatMapTo(this) { extractTypeParamSymbols(it) }
+            }
+            is ConeCapturedType,
+            is ConeIntegerLiteralType,
+            is ConeIntersectionType,
+            is ConeClassLikeType,
+            is ConeStubType,
+            is ConeTypeVariableType,
+                -> emptyList()
+        }
+    }
 }

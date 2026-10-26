@@ -5,25 +5,22 @@
 
 package org.jetbrains.kotlin.psi.stubs
 
-import com.intellij.lang.ASTNode
 import com.intellij.psi.stubs.StubElement
 import com.intellij.psi.stubs.StubInputStream
 import com.intellij.psi.stubs.StubOutputStream
+import org.jetbrains.kotlin.KtNodeTypes
 import org.jetbrains.kotlin.contracts.description.KtContractDescriptionElement
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.psi.KtClassLikeDeclaration
 import org.jetbrains.kotlin.psi.KtEnumEntry
-import org.jetbrains.kotlin.psi.KtImplementationDetail
 import org.jetbrains.kotlin.psi.KtObjectDeclaration
-import org.jetbrains.kotlin.psi.stubs.elements.KtStubElementTypes
-import org.jetbrains.kotlin.psi.stubs.elements.KtTokenSets
 import org.jetbrains.kotlin.psi.stubs.impl.KotlinContractEffectType
 import org.jetbrains.kotlin.psi.stubs.impl.KotlinContractSerializationVisitor
 import org.jetbrains.kotlin.psi.stubs.impl.KotlinTypeBean
 
-object StubUtils {
+internal object StubUtils {
     @JvmStatic
     fun deserializeClassId(dataStream: StubInputStream): ClassId? {
         val classId = dataStream.readName() ?: return null
@@ -49,7 +46,6 @@ object StubUtils {
     }
 
     @JvmStatic
-    @Suppress("DEPRECATION") // KT-78356
     fun createClassId(parentStub: StubElement<*>, currentDeclaration: KtClassLikeDeclaration): ClassId? {
         if (currentDeclaration is KtObjectDeclaration && currentDeclaration.isObjectLiteral()) {
             return null
@@ -58,12 +54,16 @@ object StubUtils {
         return when (parentStub) {
             is KotlinFileStub -> parentStub.createTopLevelClassId(currentDeclaration)
             is KotlinScriptStub -> parentStub.createClassId(currentDeclaration)
-            is KotlinPlaceHolderStub<*> if parentStub.stubType == KtStubElementTypes.CLASS_BODY -> {
-                val containingClassStub = parentStub.parentStub as? KotlinClassifierStub
-                if (containingClassStub != null && currentDeclaration !is KtEnumEntry) {
-                    containingClassStub.classId?.createNestedClassId(currentDeclaration.nameAsSafeName)
-                } else {
-                    null
+            is KotlinPlaceHolderStub<*> if parentStub.elementType == KtNodeTypes.CLASS_BODY -> {
+                when (val containingStub = parentStub.parentStub) {
+                    // As in `ClassIdCalculator`, a `companion { }` block doesn't contribute to the class ID of its declarations
+                    is KotlinPlaceHolderStub<*> if containingStub.elementType == KtNodeTypes.COMPANION_BLOCK -> {
+                        containingStub.parentStub?.let { createClassId(it, currentDeclaration) }
+                    }
+                    is KotlinClassifierStub if currentDeclaration !is KtEnumEntry -> {
+                        containingStub.classId?.createNestedClassId(currentDeclaration.nameAsSafeName)
+                    }
+                    else -> null
                 }
             }
             else -> null
@@ -78,23 +78,11 @@ object StubUtils {
     private fun KotlinScriptStub.createClassId(currentDeclaration: KtClassLikeDeclaration): ClassId? {
         val fileStub = parentStub as? KotlinFileStub ?: return null
 
-        @OptIn(KtImplementationDetail::class)
         return if (isReplSnippet) {
             val snippetClassName = fqName.shortName()
             fileStub.createTopLevelClassId(snippetClassName).createNestedClassId(currentDeclaration.nameAsSafeName)
         } else {
             fileStub.createTopLevelClassId(currentDeclaration)
-        }
-    }
-
-    @JvmStatic
-    internal tailrec fun isDeclaredInsideValueArgument(node: ASTNode?): Boolean {
-        val parent = node?.treeParent
-        return when (parent?.elementType) {
-            // Constants are allowed only in the argument position
-            KtStubElementTypes.VALUE_ARGUMENT -> true
-            null, in KtTokenSets.DECLARATION_TYPES -> false
-            else -> isDeclaredInsideValueArgument(parent)
         }
     }
 

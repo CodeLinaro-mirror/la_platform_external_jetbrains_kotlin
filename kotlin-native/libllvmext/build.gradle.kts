@@ -17,7 +17,6 @@
 import org.gradle.kotlin.dsl.named
 import org.jetbrains.kotlin.tools.lib
 import org.jetbrains.kotlin.tools.solib
-import org.jetbrains.kotlin.*
 import org.jetbrains.kotlin.cpp.CppUsage
 import org.jetbrains.kotlin.konan.target.Family.*
 import org.jetbrains.kotlin.konan.target.HostManager
@@ -25,13 +24,14 @@ import org.jetbrains.kotlin.konan.target.TargetWithSanitizer
 import org.jetbrains.kotlin.tools.ToolExecutionTask
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("kotlin.native.build-tools-conventions")
     id("native")
     id("native-dependencies")
     id("git-clang-format")
     id("java-test-fixtures")
-    id("project-tests-convention")
     id("test-inputs-check")
 }
 
@@ -116,7 +116,7 @@ native {
     }
 }
 
-val cppApiElements by configurations.creating {
+val cppApiElements = configurations.create("cppApiElements") {
     isCanBeConsumed = true
     isCanBeResolved = false
     attributes {
@@ -125,7 +125,7 @@ val cppApiElements by configurations.creating {
     }
 }
 
-val cppLinkElements by configurations.creating {
+val cppLinkElements = configurations.create("cppLinkElements") {
     isCanBeConsumed = true
     isCanBeResolved = false
     attributes {
@@ -140,14 +140,14 @@ artifacts {
     add(cppLinkElements.name, tasks.named<ToolExecutionTask>(library).map { it.output })
 }
 
-val printLlvmDir by tasks.registering {
+val printLlvmDir = tasks.register("printLlvmDir") {
     dependsOn(nativeDependencies.llvmDependency)
     doLast {
         println(nativeDependencies.llvmPath)
     }
 }
 
-val hostLlvmDistribution by configurations.creating {
+val hostLlvmDistribution = configurations.create("hostLlvmDistribution") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
@@ -193,7 +193,7 @@ projectTests {
     testGenerator("org.jetbrains.kotlin.generators.tests.GenerateFileCheckTestsKt", generateTestsInBuildDirectory = true, configureTestDataCollection = {
         filePatterns.set(listOf("**/*.ll"))
     })
-    testTask(jUnitMode = JUnitMode.JUnit5) {
+    testTask {
         if (HostManager.hostIsMingw) {
             enabled = false
         } else {
@@ -201,10 +201,6 @@ projectTests {
                 llvmPlugin.fileProvider(tasks.named<ToolExecutionTask>(kotlinLlvmPlugin).map { it.output })
                 llvmDistribution.from(hostLlvmDistribution)
             })
-
-            testInputsCheck {
-                isNative.set(true) // uses ~/.konan
-            }
         }
     }
 }

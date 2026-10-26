@@ -1,6 +1,8 @@
 KaLocalVariableSymbol:
+  anchorPsi: KtProperty
   annotations: []
   callableId: null
+  contextParameters: []
   contextReceivers: []
   isActual: false
   isCompanion: false
@@ -14,11 +16,14 @@ KaLocalVariableSymbol:
   modality: FINAL
   name: prop
   origin: SOURCE
+  psi: KtProperty
+  realPsi: KtProperty
   receiverParameter: null
   returnType: KaUsualClassType:
     annotations: []
     typeArguments: []
     type: kotlin/String
+  typeParameters: []
   visibility: LOCAL
   getContainingFileSymbol: KaFileSymbol(propertyFromInitBlock.kt)
   getContainingJvmClassName: null

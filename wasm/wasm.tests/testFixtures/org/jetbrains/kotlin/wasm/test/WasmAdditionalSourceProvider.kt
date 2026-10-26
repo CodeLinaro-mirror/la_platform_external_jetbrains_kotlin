@@ -21,7 +21,7 @@ class WasmWasiBoxTestHelperSourceProvider(testServices: TestServices) : Addition
         testModuleStructure: TestModuleStructure
     ): List<TestFile> {
         val fileWithBoxFun = module.files.singleOrNull {
-            it.isKtFile && it.originalContent.contains(Regex("(^|\\n)\\bfun\\s+box\\(\\)\\s*(?::\\s*String|=)"))
+            it.isKtFile && it.originalContent.contains(Regex("(^|\\n)(?:\\w+\\s+)*\\bfun\\s+box\\(\\)\\s*(?::\\s*String|=)"))
         }
 
         // no box function
@@ -56,9 +56,11 @@ class WasmAdditionalSourceProvider(testServices: TestServices) : AdditionalSourc
         testModuleStructure: TestModuleStructure
     ): List<TestFile> {
         if (WasmEnvironmentConfigurationDirectives.NO_COMMON_FILES in module.directives) return emptyList()
-        // For multiplatform projects, add the files only to common modules with no dependencies.
-        if (module.languageVersionSettings.supportsFeature(LanguageFeature.MultiPlatformProjects) &&
-            module.allDependencies.isNotEmpty()) {
+        if (module.allDependencies.isNotEmpty() &&
+            // This optimization (don't add additional files to modules with dependencies) should not be done
+            // for tests which golden data depends on sourcemaps, for ex, stepping tests.
+            WasmEnvironmentConfigurationDirectives.GENERATE_SOURCE_MAP !in module.directives
+        ) {
             return emptyList()
         }
         return getAdditionalGlobalFiles() + getAdditionalLocalFiles(module.files.first().originalFile.parent)

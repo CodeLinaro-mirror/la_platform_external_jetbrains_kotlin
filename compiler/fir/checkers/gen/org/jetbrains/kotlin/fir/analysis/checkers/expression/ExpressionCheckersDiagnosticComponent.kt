@@ -183,16 +183,16 @@ class ExpressionCheckersDiagnosticComponent(
         checkers.allInaccessibleReceiverCheckers.check(inaccessibleReceiverExpression, data)
     }
 
+    override fun visitFunctionTypeConversionExpression(functionTypeConversionExpression: FirFunctionTypeConversionExpression, data: CheckerContext) {
+        checkers.allFunctionTypeConversionExpressionCheckers.check(functionTypeConversionExpression, data)
+    }
+
     override fun visitExpression(expression: FirExpression, data: CheckerContext) {
         checkers.allBasicExpressionCheckers.check(expression, data)
     }
 
     override fun visitVarargArgumentsExpression(varargArgumentsExpression: FirVarargArgumentsExpression, data: CheckerContext) {
         checkers.allBasicExpressionCheckers.check(varargArgumentsExpression, data)
-    }
-
-    override fun visitFunctionTypeConversionExpression(functionTypeConversionExpression: FirFunctionTypeConversionExpression, data: CheckerContext) {
-        checkers.allBasicExpressionCheckers.check(functionTypeConversionExpression, data)
     }
 
     override fun visitWrappedExpression(wrappedExpression: FirWrappedExpression, data: CheckerContext) {
@@ -239,6 +239,10 @@ class ExpressionCheckersDiagnosticComponent(
         checkers.allBasicExpressionCheckers.check(qualifiedErrorAccessExpression, data)
     }
 
+    override fun visitNumericClassConversion(numericClassConversion: FirNumericClassConversion, data: CheckerContext) {
+        checkers.allBasicExpressionCheckers.check(numericClassConversion, data)
+    }
+
     override fun visitDelegatedConstructorCall(delegatedConstructorCall: FirDelegatedConstructorCall, data: CheckerContext) {
         checkers.allCallCheckers.check(delegatedConstructorCall, data)
     }
@@ -281,9 +285,7 @@ class ExpressionCheckersDiagnosticComponent(
     ) {
         for (checker in this) {
             try {
-                context(context, reporter) {
-                    checker.check(element)
-                }
+                checker.check(element, context = context, reporter = reporter)
             } catch (e: Exception) {
                 rethrowExceptionWithDetails("Exception in expression checkers", e) {
                     withFirEntry("element", element)

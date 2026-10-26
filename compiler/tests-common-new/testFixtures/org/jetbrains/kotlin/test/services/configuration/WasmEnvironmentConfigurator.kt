@@ -7,12 +7,14 @@ package org.jetbrains.kotlin.test.services.configuration
 
 import org.jetbrains.kotlin.backend.common.linkage.partial.setupPartialLinkageConfig
 import org.jetbrains.kotlin.cli.common.arguments.K2JSCompilerArguments
+import org.jetbrains.kotlin.cli.common.testEnvironment
 import org.jetbrains.kotlin.config.*
 import org.jetbrains.kotlin.config.AnalysisFlags.allowFullyQualifiedNameInKClass
-import org.jetbrains.kotlin.ir.backend.js.MainModule
 import org.jetbrains.kotlin.js.config.*
 import org.jetbrains.kotlin.platform.wasm.WasmTarget
+import org.jetbrains.kotlin.platform.wasm.isWasm
 import org.jetbrains.kotlin.test.builders.TestConfigurationBuilder
+import org.jetbrains.kotlin.test.checkTestInfrastructure
 import org.jetbrains.kotlin.test.directives.JsEnvironmentConfigurationDirectives.INFER_MAIN_MODULE
 import org.jetbrains.kotlin.test.directives.JsEnvironmentConfigurationDirectives.PROPERTY_LAZY_INITIALIZATION
 import org.jetbrains.kotlin.test.directives.JsEnvironmentConfigurationDirectives.SOURCE_MAP_EMBED_SOURCES
@@ -20,6 +22,7 @@ import org.jetbrains.kotlin.test.directives.KlibBasedCompilerTestDirectives
 import org.jetbrains.kotlin.test.directives.KlibBasedCompilerTestDirectives.KLIB_RELATIVE_PATH_BASES
 import org.jetbrains.kotlin.test.directives.WasmEnvironmentConfigurationDirectives
 import org.jetbrains.kotlin.test.directives.WasmEnvironmentConfigurationDirectives.DISABLE_WASM_EXCEPTION_HANDLING
+import org.jetbrains.kotlin.test.directives.WasmEnvironmentConfigurationDirectives.ENABLE_TAIL_CALLS
 import org.jetbrains.kotlin.test.directives.WasmEnvironmentConfigurationDirectives.FORCE_DEBUG_FRIENDLY_COMPILATION
 import org.jetbrains.kotlin.test.directives.WasmEnvironmentConfigurationDirectives.SOURCE_MAP_INCLUDE_MAPPINGS_FROM_UNAVAILABLE_FILES
 import org.jetbrains.kotlin.test.directives.WasmEnvironmentConfigurationDirectives.USE_NEW_EXCEPTION_HANDLING_PROPOSAL
@@ -36,7 +39,6 @@ import org.jetbrains.kotlin.test.services.*
 import org.jetbrains.kotlin.utils.addToStdlib.applyIf
 import org.jetbrains.kotlin.wasm.config.WasmConfigurationKeys
 import org.jetbrains.kotlin.wasm.config.wasmTarget
-import java.io.File
 
 abstract class WasmEnvironmentConfigurator(
     testServices: TestServices,
@@ -87,6 +89,7 @@ abstract class WasmEnvironmentConfigurator(
     }
 
     override fun configureCompilerConfiguration(configuration: CompilerConfiguration, module: TestModule) {
+        configuration.testEnvironment = true
         configuration.moduleKind = ModuleKind.ES
         configuration.moduleName = module.name
 
@@ -105,6 +108,8 @@ class WasmFirstStageEnvironmentConfigurator(
 
     // TODO KT-85876: this is in large part a duplicate of JsFirstStageEnvironmentConfigurator, refactor this
     override fun configureCompilerConfiguration(configuration: CompilerConfiguration, module: TestModule) {
+        if (!module.targetPlatform(testServices).isWasm()) return
+
         super.configureCompilerConfiguration(configuration, module)
         configuration.phaseConfig = createJsTestPhaseConfig(testServices, module)
 
@@ -156,8 +161,7 @@ open class WasmSecondStageEnvironmentConfigurator(
         val klibFriendDependencies: List<String> = getKlibDependencies(module, testServices, DependencyRelation.FriendDependency)
             .map { it.absolutePath }
         val klibArtifact = testServices.artifactsProvider.getArtifact(module, ArtifactKinds.KLib)
-        val mainModule = MainModule.Klib(klibArtifact.outputFile.absolutePath)
-        val mainPath = File(mainModule.libPath).canonicalPath
+        val mainPath = klibArtifact.outputFile.canonicalPath
         configuration.libraries = runtimeKlibs + klibDependencies + klibFriendDependencies + mainPath
         configuration.friendLibraries = klibFriendDependencies
         configuration.includes = mainPath
@@ -183,18 +187,9 @@ open class WasmSecondStageEnvironmentConfigurator(
 
         configuration.put(WasmConfigurationKeys.WASM_USE_TRAPS_INSTEAD_OF_EXCEPTIONS, DISABLE_WASM_EXCEPTION_HANDLING in registeredDirectives)
 
-        val hasUseNewExceptionsDirective = USE_NEW_EXCEPTION_HANDLING_PROPOSAL in registeredDirectives
-        val hasUseOldExceptionsDirective = USE_OLD_EXCEPTION_HANDLING_PROPOSAL in registeredDirectives
-        if (hasUseNewExceptionsDirective && hasUseOldExceptionsDirective) error("Can't use both old and new exception handling proposals")
-
-        val useNewExceptions = when {
-            hasUseNewExceptionsDirective -> true
-            hasUseOldExceptionsDirective -> false
-            else -> wasmTarget == WasmTarget.WASI
-        }
-
-        configuration.put(WasmConfigurationKeys.WASM_USE_NEW_EXCEPTION_PROPOSAL, useNewExceptions)
+        configuration.put(WasmConfigurationKeys.WASM_USE_NEW_EXCEPTION_PROPOSAL, registeredDirectives.useNewExceptionHandling(wasmTarget))
         configuration.put(WasmConfigurationKeys.WASM_USE_STACK_SWITCHING_PROPOSAL, USE_STACK_SWITCHING_PROPOSAL in registeredDirectives)
+        configuration.put(WasmConfigurationKeys.WASM_ENABLE_TAIL_CALLS, ENABLE_TAIL_CALLS in registeredDirectives)
         configuration.put(WasmConfigurationKeys.WASM_NO_JS_TAG, WASM_NO_JS_TAG in registeredDirectives)
         configuration.put(
             WasmConfigurationKeys.WASM_INTERNAL_LOCAL_VARIABLE_PREFIX,
@@ -225,3 +220,19 @@ fun TestConfigurationBuilder.enableByConfigurationKey(key: CompilerConfiguration
         { WasmJsCompilerConfigurationKeyEnablerConfigurator(it, key) }
     )
 }
+
+fun RegisteredDirectives.useNewExceptionHandling(wasmTarget: WasmTarget): Boolean {
+    val hasUseNewExceptionsDirective = USE_NEW_EXCEPTION_HANDLING_PROPOSAL in this
+    val hasUseOldExceptionsDirective = USE_OLD_EXCEPTION_HANDLING_PROPOSAL in this
+    checkTestInfrastructure(!(hasUseNewExceptionsDirective && hasUseOldExceptionsDirective)) {
+        "Can't use both old and new exception handling proposals"
+    }
+    return when {
+        hasUseNewExceptionsDirective -> true
+        hasUseOldExceptionsDirective -> false
+        else -> wasmTarget == WasmTarget.WASI
+    }
+}
+
+fun TestServices.useNewExceptionHandling(wasmTarget: WasmTarget): Boolean =
+    moduleStructure.allDirectives.useNewExceptionHandling(wasmTarget)

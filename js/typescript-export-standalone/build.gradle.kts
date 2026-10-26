@@ -1,4 +1,6 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("gradle-plugin-compiler-dependency-configuration")
 }
@@ -12,17 +14,16 @@ kotlin {
 dependencies {
     compileOnly(kotlinStdlib())
 
-    implementation(project(":analysis:analysis-api"))
     implementation(project(":analysis:analysis-api-standalone"))
+    implementation(project(":core:compiler.common"))
     implementation(project(":core:compiler.common.js"))
     implementation(project(":core:util.runtime"))
     implementation(project(":js:js.ast"))
     implementation(project(":js:typescript-export-model"))
     implementation(project(":js:typescript-printer"))
     implementation(project(":libraries:tools:analysis-api-based-klib-reader"))
-    implementation(project(":kotlin-util-klib-metadata"))
 
-    api(project(":core:compiler.common"))
+    api(project(":kotlin-util-klib-metadata"))
     api(project(":js:js.config"))
 }
 

@@ -1,7 +1,8 @@
 KtNameReferenceExpression(16,20): 'call'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /call(): kotlin.Unit
     ]

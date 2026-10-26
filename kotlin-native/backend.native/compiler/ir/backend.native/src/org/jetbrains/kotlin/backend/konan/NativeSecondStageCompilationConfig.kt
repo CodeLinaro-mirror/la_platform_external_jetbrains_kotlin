@@ -9,9 +9,13 @@ import com.google.common.base.StandardSystemProperty
 import com.intellij.openapi.project.Project
 import org.jetbrains.kotlin.backend.common.linkage.partial.partialLinkageConfig
 import org.jetbrains.kotlin.backend.konan.ir.BridgesPolicy
+import org.jetbrains.kotlin.backend.konan.library.KlibDAG
+import org.jetbrains.kotlin.backend.konan.library.KlibDAGBuilder
+import org.jetbrains.kotlin.backend.konan.library.deserialize
 import org.jetbrains.kotlin.backend.konan.objcexport.ObjCEntryPoints
 import org.jetbrains.kotlin.backend.konan.objcexport.readObjCEntryPoints
 import org.jetbrains.kotlin.backend.konan.serialization.PartialCacheInfo
+import org.jetbrains.kotlin.backend.konan.serialization.loadNativeKlibs
 import org.jetbrains.kotlin.backend.konan.util.reportCompilationErrorAndThrow
 import org.jetbrains.kotlin.backend.konan.util.systemCacheRootDirectory
 import org.jetbrains.kotlin.backend.konan.util.toObsoleteKind
@@ -21,16 +25,18 @@ import org.jetbrains.kotlin.config.*
 import org.jetbrains.kotlin.config.nativeBinaryOptions.*
 import org.jetbrains.kotlin.config.nativeBinaryOptions.SanitizerKind
 import org.jetbrains.kotlin.config.nativeBinaryOptions.UnitSuspendFunctionObjCExport
+import org.jetbrains.kotlin.io.readProperties
 import org.jetbrains.kotlin.konan.config.*
-import org.jetbrains.kotlin.konan.file.File
 import org.jetbrains.kotlin.konan.library.isExplicitlySpecifiedByUserInCLIArgument
-import org.jetbrains.kotlin.konan.properties.loadProperties
 import org.jetbrains.kotlin.konan.target.*
-import org.jetbrains.kotlin.library.KotlinLibrary
-import org.jetbrains.kotlin.native.resolve.KonanLibrariesResolveSupport
 import org.jetbrains.kotlin.utils.KotlinNativePaths
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.Paths
+import java.util.Properties
+import kotlin.io.path.Path
+import kotlin.io.path.isDirectory
+import kotlin.io.path.name
 
 class NativeSecondStageCompilationConfig(
         val project: Project,
@@ -87,6 +93,7 @@ class NativeSecondStageCompilationConfig(
     private val platformManager = PlatformManager(distribution)
     internal val targetManager = platformManager.targetManager(configuration.konanTarget)
     override val target = targetManager.target
+
     internal val phaseConfig = configuration.phaseConfig!!
 
     // See https://youtrack.jetbrains.com/issue/KT-67692.
@@ -292,7 +299,7 @@ class NativeSecondStageCompilationConfig(
     val objcEntryPoints: ObjCEntryPoints by lazy {
         configuration
                 .get(BinaryOptions.objcExportEntryPointsPath)
-                ?.let { File(it).readObjCEntryPoints() }
+                ?.let { Path(it).readObjCEntryPoints() }
                 ?: ObjCEntryPoints.ALL
     }
 
@@ -317,13 +324,6 @@ class NativeSecondStageCompilationConfig(
     val forceNativeThreadStateForFunctions: Set<String> =
             configuration.get(BinaryOptions.forceNativeThreadStateForFunctions)?.toSet()
                     ?: defaultForceNativeThreadStateForFunctions
-
-    val globalDataLazyInit: Boolean
-        get() = configuration.get(BinaryOptions.globalDataLazyInit)?.also {
-            if (!it) {
-                configuration.report(CliDiagnostics.KONAN_ARGUMENT_STRONG_WARNING, "Eager Global Data initialization is deprecated")
-            }
-        } ?: true
 
     private val defaultGenericSafeCasts = !optimizationsEnabled // For now disabled in -opt due to performance penalty.
     val genericSafeCasts: Boolean by lazy {
@@ -383,41 +383,9 @@ class NativeSecondStageCompilationConfig(
 
     internal val produceStaticFramework get() = configuration.staticFramework
 
-    private val resolve = KonanLibrariesResolveSupport(
-            configuration, target, distribution, resolveManifestDependenciesLenient = true
-    )
+    override val loadedKlibs = loadNativeKlibs(configuration, target)
 
-    val resolvedLibraries get() = resolve.resolvedLibraries
-
-    val includedLibraries: List<KotlinLibrary>
-        get() = getIncludedLibraries(
-                configuration.konanIncludedLibraries.map { File(it) },
-                configuration,
-                resolve.resolvedLibraries
-        )
-
-    val exportedLibraries: List<KotlinLibrary>
-        get() = getExportedLibraries(configuration, resolve.resolvedLibraries, resolve.resolver.searchPathResolver, report = true)
-
-    /**
-     * Returns the list of libraries in reverse topological order.
-     */
-    fun librariesWithDependencies(): List<KotlinLibrary> {
-        return resolvedLibraries.filterRoots {
-            // Let's leave only those dependencies (roots) that have been explicitly specified by the used in compiler's CLI.
-            //
-            // The implicit dependencies (those that are loaded from the Kotlin/Native distribution: stdlib & platform libraries)
-            // should be skipped. There might be 100+ platform libraries per a target, and we don't want ALL of them to participate
-            // in the expensive IR-linkage process.
-            //
-            // Later upon the subsequent `getFullList()` call, some of the implicit dependencies will be added. But only if they
-            // are mentioned in `depends=` manifest property in root libraries. Which means only a small really required subset
-            // of them will be added.
-            it.library.isExplicitlySpecifiedByUserInCLIArgument && !purgeUserLibs
-        }.getFullList()
-    }
-
-    internal val externalDependenciesFile = configuration.externalDependencies?.let(::File)
+    internal val externalDependenciesFile = configuration.externalDependencies?.let(::Path)
 
     val fullExportedNamePrefix: String
         get() = configuration.fullExportedNamePrefix ?: implicitModuleName
@@ -476,14 +444,17 @@ class NativeSecondStageCompilationConfig(
         } ?: true
     }
 
+    val enableReleaseBinaryCache: Boolean
+        get() = configuration.get(BinaryOptions.enableReleaseBinaryCache) ?: false
+
     internal val runtimeLinkageStrategy: RuntimeLinkageStrategy by lazy {
         // Intentionally optimize in debug mode only. See `RuntimeLinkageStrategy`.
         val defaultStrategy = if (debug) RuntimeLinkageStrategy.Optimize else RuntimeLinkageStrategy.Raw
         configuration.get(BinaryOptions.linkRuntime) ?: defaultStrategy
     }
 
-    override val manifestProperties = configuration.konanManifestAddend?.let {
-        File(it).loadProperties()
+    override val manifestProperties: Properties? = configuration.konanManifestAddend?.let {
+        Path(it).readProperties()
     }
 
     private val defaultPropertyLazyInitialization = true
@@ -506,7 +477,7 @@ class NativeSecondStageCompilationConfig(
         "Konan_main"
     }
 
-    internal val testDumpFile: File? = configuration.testDumpOutputPath?.let(::File)
+    internal val testDumpFile: Path? = configuration.testDumpOutputPath?.let(::Path)
 
     internal val useDebugInfoInNativeLibs = configuration.get(BinaryOptions.stripDebugInfoFromNativeLibs) == false
 
@@ -529,6 +500,7 @@ class NativeSecondStageCompilationConfig(
     private fun StringBuilder.appendCommonCacheFlavor() {
         append(target.toString())
         if (debug) append("-g")
+        if (optimizationsEnabled) append("-opt")
         append("STATIC")
 
         if (perFileCacheForStdlib != defaultPerFileCacheForStdlib)
@@ -588,32 +560,41 @@ class NativeSecondStageCompilationConfig(
         appendCommonCacheFlavor()
         append("-user")
         append("-pl")
+        if (swiftExport)
+            append("-swift_export")
     }
 
-    internal val systemCacheDirectory = File(distribution.systemCacheRootDirectory.absolutePath).child(systemCacheFlavorString)
+    internal val systemCacheDirectory = Path(distribution.systemCacheRootDirectory.absolutePath).resolve(systemCacheFlavorString)
 
     private val autoCacheRootDirectory = configuration.autoCacheDir?.let {
-        File(it).apply {
-            if (!isDirectory) configuration.reportCompilationErrorAndThrow("auto cache directory $this is not found or is not a directory")
+        Path(it).apply {
+            if (!isDirectory()) configuration.reportCompilationErrorAndThrow("auto cache directory $this is not found or is not a directory")
         }
-    } ?: File(distribution.systemCacheRootDirectory.absolutePath)
-    internal val autoCacheDirectory = autoCacheRootDirectory.child(userCacheFlavorString)
+    } ?: Path(distribution.systemCacheRootDirectory.absolutePath)
+    internal val autoCacheDirectory = autoCacheRootDirectory.resolve(userCacheFlavorString)
     private val incrementalCacheRootDirectory = configuration.incrementalCacheDir?.let {
-        File(it).apply {
-            if (!isDirectory) configuration.reportCompilationErrorAndThrow("incremental cache directory $this is not found or is not a directory")
+        Path(it).apply {
+            if (!isDirectory()) configuration.reportCompilationErrorAndThrow("incremental cache directory $this is not found or is not a directory")
         }
     }
-    internal val incrementalCacheDirectory = incrementalCacheRootDirectory?.child(userCacheFlavorString)
+    internal val incrementalCacheDirectory = incrementalCacheRootDirectory?.resolve(userCacheFlavorString)
+    internal val dumpBuiltCachesTo = configuration.dumpBuiltCachesTo
 
     internal val ignoreCacheReason = when {
-        optimizationsEnabled -> "for optimized compilation"
+        optimizationsEnabled && !enableReleaseBinaryCache -> "with global optimizations"
         forceNativeThreadStateForFunctions != defaultForceNativeThreadStateForFunctions -> "with non-default forceNativeThreadStateForFunctions"
         else -> null
     }
 
-    internal val cacheSupport = CacheSupport(
+    internal var cacheSupport: CacheSupport = createCacheSupport(
+            klibDag = configuration.serializedKlibDag?.deserialize(loadedKlibs.all)
+                    ?: KlibDAGBuilder(loadedKlibs.all) { it.isExplicitlySpecifiedByUserInCLIArgument }.build()
+    )
+        private set
+
+    private fun createCacheSupport(klibDag: KlibDAG) = CacheSupport(
             configuration = configuration,
-            resolvedLibraries = resolvedLibraries,
+            klibDag = klibDag,
             ignoreCacheReason = ignoreCacheReason,
             systemCacheDirectory = systemCacheDirectory,
             autoCacheDirectory = autoCacheDirectory,
@@ -621,6 +602,11 @@ class NativeSecondStageCompilationConfig(
             target = target,
             produce = produce
     )
+
+    internal fun reloadCacheSupport() {
+        // Reuse CachedKlibs.
+        cacheSupport = createCacheSupport(cacheSupport.klibDag)
+    }
 
     internal val cachedLibraries: CachedLibraries
         get() = cacheSupport.cachedLibraries
@@ -638,7 +624,7 @@ class NativeSecondStageCompilationConfig(
             else
                 CachedLibraries.getCachedLibraryName(it.klib)
         }
-                ?: File(outputPath).name
+                ?: Path(outputPath).name
 
     /**
      * Do not compile binary when compiling framework.
@@ -708,9 +694,6 @@ class NativeSecondStageCompilationConfig(
 
     val languageVersionSettings: LanguageVersionSettings
         get() = configuration.get(CommonConfigurationKeys.LANGUAGE_VERSION_SETTINGS)!!
-
-    val purgeUserLibs: Boolean
-        get() = configuration.konanPurgeUserLibs
 
     val isInteropStubs: Boolean
         get() = manifestProperties?.getProperty("interop") == "true"

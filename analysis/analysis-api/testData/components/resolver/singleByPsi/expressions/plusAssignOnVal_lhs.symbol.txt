@@ -1,7 +1,8 @@
 KtNameReferenceExpression(73,74): 'l'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       l: A
     ]

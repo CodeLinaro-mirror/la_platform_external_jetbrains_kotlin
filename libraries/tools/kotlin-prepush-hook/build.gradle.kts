@@ -1,6 +1,11 @@
 import org.gradle.api.Project
 import java.io.File
 
+plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
+}
+
 // In the upstream KT compiler repo, ".git" is a directory. `Project.removePrePushHookIfExists()` finds
 // ".git/hooks/pre-push.sample" and removes it. However, on studio-main `external/jetbrains/kotlin`, we
 // link ".git" to a symbolic link "../../../.repo/projects/external/jetbrains/kotlin.git". This script

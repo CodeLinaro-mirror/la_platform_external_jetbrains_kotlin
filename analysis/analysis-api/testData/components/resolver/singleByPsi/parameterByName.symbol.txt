@@ -1,7 +1,8 @@
 KtNameReferenceExpression(66,68): 'bb'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       bb: kotlin.Int
     ]

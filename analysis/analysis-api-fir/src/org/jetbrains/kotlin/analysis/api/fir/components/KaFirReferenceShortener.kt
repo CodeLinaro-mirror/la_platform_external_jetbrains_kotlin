@@ -8,9 +8,9 @@ package org.jetbrains.kotlin.analysis.api.fir.components
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.SmartPsiElementPointer
+import com.intellij.psi.createSmartPointer
 import com.intellij.psi.util.parentOfType
 import com.intellij.psi.util.parentsOfType
-import org.jetbrains.kotlin.KtFakeSourceElementKind
 import org.jetbrains.kotlin.analysis.api.components.*
 import org.jetbrains.kotlin.analysis.api.fir.KaFirSession
 import org.jetbrains.kotlin.analysis.api.fir.components.ElementsToShortenCollector.PartialOrderOfScope.Companion.toPartialOrder
@@ -104,7 +104,6 @@ internal class KaFirReferenceShortener(
             ?: file
 
         val firDeclaration = declarationToVisit.getCorrespondingFirElement() ?: return ShortenCommandImpl(
-            @Suppress("DEPRECATION")
             file.createSmartPointer(),
             importsToAdd = emptySet(),
             starImportsToAdd = emptySet(),
@@ -148,7 +147,6 @@ internal class KaFirReferenceShortener(
         )
         kDocCollector.visitElement(declarationToVisit)
 
-        @Suppress("DEPRECATION")
         return ShortenCommandImpl(
             file.createSmartPointer(),
             additionalImports.simpleImports,
@@ -183,11 +181,9 @@ private class FirTowerDataContextProvider private constructor(
         fun create(resolutionFacade: LLResolutionFacade, targetElement: KtElement): FirTowerDataContextProvider {
             val firFile = targetElement.containingKtFile.getOrBuildFirFile(resolutionFacade)
 
-            val designation = ContextCollector.computeDesignation(firFile, targetElement)
-
             val contextProvider = ContextCollector.process(
                 firFile,
-                designation,
+                targetElement,
                 preferBodyContext = false, // we only query SELF context
                 shouldTriggerBodyAnalysis = true,
                 filter = { ContextCollector.FilterResponse.CONTINUE }
@@ -545,43 +541,15 @@ private class ElementsToShortenCollector(
 
         val classifierId = resolvedTypeRef.coneType.abbreviatedTypeOrSelf.lowerBoundIfFlexible().candidateClassId ?: return
 
+        val enclosingTypeOperatorCall = resolvedTypeRef.enclosingTypeOperatorCall(resolutionFacade)
+
         findClassifierQualifierToShorten(
             classifierId,
             typeElement,
-            // TODO: Pass correct information after CSR shortening for types is available (KT-84719, KTIJ-38225)
-            wholeQualifierIsResolvableByContextSensitiveResolution = false
+            wholeQualifierIsResolvableByContextSensitiveResolution =
+                enclosingTypeOperatorCall?.isResolvableByContextSensitiveResolution == true,
         )?.let(::addElementToShorten)
     }
-
-    /**
-     * Retrieves the corresponding [KtUserType] PSI the given [FirResolvedTypeRef].
-     *
-     * This code handles some quirks of FIR sources and PSI:
-     * - in `vararg args: String` declaration, `String` type reference has fake source, but `Array<String>` has real source
-     * (see [KtFakeSourceElementKind.ArrayTypeFromVarargParameter]).
-     * - if FIR reference points to the type with generic parameters (like `Foo<Bar>`), its source is not [KtTypeReference], but
-     * [KtNameReferenceExpression].
-     */
-    private val FirResolvedTypeRef.correspondingTypePsi: KtUserType?
-        get() {
-            val sourcePsi = when {
-                // array type for vararg parameters is not present in the code, so no need to handle it
-                delegatedTypeRef?.source?.kind == KtFakeSourceElementKind.ArrayTypeFromVarargParameter -> null
-
-                // but the array's underlying type is present with a fake source, and needs to be handled
-                source?.kind == KtFakeSourceElementKind.ArrayTypeFromVarargParameter -> psi
-
-                else -> realPsi
-            }
-
-            val outerTypeElement = when (sourcePsi) {
-                is KtTypeReference -> sourcePsi.typeElement
-                is KtNameReferenceExpression -> sourcePsi.parent as? KtTypeElement
-                else -> null
-            }
-
-            return outerTypeElement?.unwrapNullability() as? KtUserType
-        }
 
     val ConeKotlinType.candidateClassId: ClassId?
         get() {

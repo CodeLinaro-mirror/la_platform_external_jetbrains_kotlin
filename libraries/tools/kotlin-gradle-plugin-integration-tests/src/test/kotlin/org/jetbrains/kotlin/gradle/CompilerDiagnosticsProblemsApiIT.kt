@@ -10,12 +10,12 @@ import org.gradle.util.GradleVersion
 import org.jetbrains.kotlin.gradle.testbase.*
 import org.junit.jupiter.api.DisplayName
 import org.jetbrains.kotlin.gradle.testbase.assertProblemsReportContainsDiagnostic
+import kotlin.io.path.writeText
 
 @DisplayName("Compiler Diagnostics Problems API tests")
 @GradleTestVersions(
-    minVersion = TestVersions.Gradle.G_8_11, // This test asserts via the HTML problems report, which is available from Gradle 8.11+
     additionalVersions = [
-        TestVersions.Gradle.G_8_13
+        TestVersions.Gradle.G_9_5,
     ]
 )
 @OtherGradlePluginTests
@@ -30,10 +30,11 @@ class CompilerDiagnosticsProblemsApiIT : KGPBaseTest() {
             }
 
             kotlinSourcesDir().source("deprecatedUsage.kt") {
+                //language=kotlin
                 """
                 @Deprecated("Use newFunction instead")
                 fun oldFunction(): String = "old"
-
+                
                 fun callerOfOldFunction(): String = oldFunction()
                 """.trimIndent()
             }
@@ -42,7 +43,7 @@ class CompilerDiagnosticsProblemsApiIT : KGPBaseTest() {
                 assertOutputContains(Regex("""file:///.*deprecatedUsage\.kt"""))
                 assertOutputContainsAny("is deprecated", "Use newFunction instead")
                 assertProblemsReportContainsDiagnostic(
-                    "compiler-warning",
+                    "DEPRECATION",
                     "Use newFunction instead",
                     gradleVersion,
                 )
@@ -52,8 +53,7 @@ class CompilerDiagnosticsProblemsApiIT : KGPBaseTest() {
 
     @GradleTest
     @GradleTestVersions(
-        minVersion = TestVersions.Gradle.G_8_11,
-        additionalVersions = [TestVersions.Gradle.G_8_13, TestVersions.Gradle.G_9_3],
+        additionalVersions = [TestVersions.Gradle.G_9_3],
     )
     @DisplayName("Test compiler warning is not duplicated in build output by Problems API renderer")
     fun testCompilerWarningNotDuplicatedInOutput(gradleVersion: GradleVersion) {
@@ -84,7 +84,7 @@ class CompilerDiagnosticsProblemsApiIT : KGPBaseTest() {
 
                 // The warning should be reported to the Problems API HTML report
                 assertProblemsReportContainsDiagnostic(
-                    "compiler-warning",
+                    "DEPRECATION",
                     "Use newFunction instead",
                     gradleVersion,
                 )
@@ -113,7 +113,7 @@ class CompilerDiagnosticsProblemsApiIT : KGPBaseTest() {
                 assertOutputContains(Regex("""file:///.*errorFile\.kt"""))
                 assertOutputContains(Regex("""[Uu]nresolved reference"""))
                 assertProblemsReportContainsDiagnostic(
-                    "compiler-error",
+                    "UNRESOLVED_REFERENCE",
                     "nresolved reference",
                     gradleVersion,
                 )

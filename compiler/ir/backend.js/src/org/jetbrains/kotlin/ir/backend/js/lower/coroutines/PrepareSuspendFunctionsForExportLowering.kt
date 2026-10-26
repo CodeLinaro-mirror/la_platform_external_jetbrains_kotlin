@@ -13,21 +13,19 @@ import org.jetbrains.kotlin.backend.common.lower.irBlockBody
 import org.jetbrains.kotlin.backend.common.phaser.PhasePrerequisites
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.descriptors.Modality
+import org.jetbrains.kotlin.ir.IrStatement
 import org.jetbrains.kotlin.ir.UNDEFINED_OFFSET
 import org.jetbrains.kotlin.ir.backend.js.JsIrBackendContext
 import org.jetbrains.kotlin.ir.backend.js.JsLoweredDeclarationOrigin
 import org.jetbrains.kotlin.ir.backend.js.ir.JsIrBuilder
+import org.jetbrains.kotlin.ir.backend.js.ir.excludeFromJsExport
 import org.jetbrains.kotlin.ir.backend.js.ir.isExported
 import org.jetbrains.kotlin.ir.backend.js.lower.PrepareExportedDefaultImplementationsLowering
 import org.jetbrains.kotlin.ir.backend.js.lower.coroutines.PrepareSuspendFunctionsForExportLowering.Companion.EXPORTED_SUSPEND_FUNCTION_BRIDGE
 import org.jetbrains.kotlin.ir.backend.js.lower.coroutines.PrepareSuspendFunctionsForExportLowering.Companion.PROMISIFIED_MEMBER_WRAPPER
 import org.jetbrains.kotlin.ir.backend.js.lower.coroutines.PrepareSuspendFunctionsForExportLowering.Companion.bridgeFunction
 import org.jetbrains.kotlin.ir.backend.js.lower.coroutines.PrepareSuspendFunctionsForExportLowering.Companion.virtualBridgeFunction
-import org.jetbrains.kotlin.ir.backend.js.utils.JsAnnotations
-import org.jetbrains.kotlin.ir.backend.js.utils.getJsName
-import org.jetbrains.kotlin.ir.backend.js.utils.getJsNameOrKotlinName
-import org.jetbrains.kotlin.ir.backend.js.utils.isJsExportIgnore
-import org.jetbrains.kotlin.ir.backend.js.utils.isJsStaticDeclaration
+import org.jetbrains.kotlin.ir.backend.js.utils.*
 import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.builders.declarations.buildFun
 import org.jetbrains.kotlin.ir.declarations.*
@@ -48,7 +46,6 @@ import org.jetbrains.kotlin.name.SpecialNames
 import org.jetbrains.kotlin.utils.addToStdlib.runIf
 import org.jetbrains.kotlin.utils.compactIfPossible
 import org.jetbrains.kotlin.utils.memoryOptimizedPlus
-import kotlin.getValue
 
 /**
  * The lowering generates a few functions from the original exported suspend functions
@@ -180,7 +177,6 @@ internal class PrepareSuspendFunctionsForExportLowering(private val context: JsI
     private val jsClassFunctionSymbol = context.symbols.jsClass
     private val jsEqeqeqFunctionSymbol = context.symbols.jsEqeqeq
     private val promisifyFunctionSymbol = context.symbols.promisifyFunctionSymbol
-    private val jsExportIgnoreAnnotation = context.symbols.jsExportIgnoreAnnotationSymbol.owner.constructors.single()
     private val jsPrototypeFunctionSymbol = context.symbols.jsPrototypeOfSymbol
     private val jsIsFunction = context.symbols.jsIsFunction
     private val jsMethodReference = context.symbols.jsMethodReference
@@ -409,13 +405,11 @@ internal class PrepareSuspendFunctionsForExportLowering(private val context: JsI
             }
 
             bridgeFunc.parent = originalFunc.parent
+            bridgeFunc.annotations = originalFunc.annotations.filter {
+                !it.isAnnotation(JsAnnotations.jsNameFqn) && !it.isAnnotation(JsAnnotations.jsStatic)
+            }
 
-            bridgeFunc.annotations = buildList {
-                add(JsIrBuilder.buildAnnotation(jsExportIgnoreAnnotation.symbol))
-                originalFunc.annotations.filterTo(this) {
-                    !it.isAnnotation(JsAnnotations.jsNameFqn) && !it.isAnnotation(JsAnnotations.jsStatic)
-                }
-            }.compactIfPossible()
+            bridgeFunc.excludeFromJsExport(context)
 
             bridgeFunc.parameters.forEach {
                 if (it.defaultValue != null) {
@@ -518,7 +512,7 @@ internal class PrepareSuspendFunctionsForExportLowering(private val context: JsI
 
     private fun IrMutableAnnotationContainer.addJsName(name: String) {
         annotations = annotations memoryOptimizedPlus JsIrBuilder.buildAnnotation(jsNameAnnotation.symbol).apply {
-            arguments[0] = name.toIrConst(context.irBuiltIns.stringType)
+            arguments[0] = JsIrBuilder.buildString(context.irBuiltIns.stringType, name)
         }
     }
 
@@ -530,12 +524,19 @@ internal class PrepareSuspendFunctionsForExportLowering(private val context: JsI
 @PhasePrerequisites(PrepareSuspendFunctionsForExportLowering::class)
 class ReplaceExportedSuspendFunctionsCallsWithTheirBridgeCall(private val context: JsIrBackendContext) : BodyLoweringPass {
     override fun lower(irBody: IrBody, container: IrDeclaration) {
-        if (
-            container is IrSimpleFunction &&
-            (container.origin == EXPORTED_SUSPEND_FUNCTION_BRIDGE || container.origin == PROMISIFIED_MEMBER_WRAPPER)
-        ) return
+        // No need to replace calls inside synthetic $promisified and $suspendBridge function bodies
+        if (container is IrSimpleFunction && container.isSyntheticSuspendCallContainer)
+            return
 
         irBody.transformChildrenVoid(object : IrElementTransformerVoid() {
+            override fun visitSimpleFunction(declaration: IrSimpleFunction): IrStatement {
+                // In case of anonymous classes, we also need to exempt from replacing nested promisified and bridge function declarations
+                if (declaration.isSyntheticSuspendCallContainer)
+                    return declaration
+
+                return super.visitSimpleFunction(declaration)
+            }
+
             override fun visitCall(expression: IrCall): IrExpression {
                 // In the case of super.suspendCall, as an optimization, we can keep the call without bridging it
                 // since at compile time we know that it's always a Kotlin suspend function
@@ -549,6 +550,9 @@ class ReplaceExportedSuspendFunctionsCallsWithTheirBridgeCall(private val contex
             }
         })
     }
+
+    private val IrSimpleFunction.isSyntheticSuspendCallContainer: Boolean
+        get() = origin == EXPORTED_SUSPEND_FUNCTION_BRIDGE || origin == PROMISIFIED_MEMBER_WRAPPER
 }
 
 /** We need to ignore exporting of the original functions only after all the exported suspend function calls
@@ -558,14 +562,10 @@ class ReplaceExportedSuspendFunctionsCallsWithTheirBridgeCall(private val contex
  **/
 @PhasePrerequisites(PrepareSuspendFunctionsForExportLowering::class, ReplaceExportedSuspendFunctionsCallsWithTheirBridgeCall::class)
 class IgnoreOriginalSuspendFunctionsThatWereExportedLowering(private val context: JsIrBackendContext) : DeclarationTransformer {
-    private val jsExportIgnoreAnnotation = context.symbols.jsExportIgnoreAnnotationSymbol.owner.constructors.single()
-
     override fun transformFlat(declaration: IrDeclaration): List<IrDeclaration>? {
         if (declaration is IrSimpleFunction && declaration.isExportedSuspendFunction(context)) {
-            declaration.annotations =
-                declaration.annotations.filter { !it.isAnnotation(JsAnnotations.jsNameFqn) } memoryOptimizedPlus JsIrBuilder.buildAnnotation(
-                    jsExportIgnoreAnnotation.symbol
-                )
+            declaration.annotations = declaration.annotations.filter { !it.isAnnotation(JsAnnotations.jsNameFqn) }
+            declaration.excludeFromJsExport(context)
         }
 
         return null

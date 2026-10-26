@@ -8,6 +8,9 @@ package org.jetbrains.kotlin.sir.providers.impl
 import org.jetbrains.kotlin.analysis.api.symbols.*
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
 import org.jetbrains.kotlin.analysis.api.types.symbol
+import org.jetbrains.kotlin.name.ClassId
+import org.jetbrains.kotlin.name.FqName
+import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.sir.providers.SirDeclarationNamer
 import org.jetbrains.kotlin.sir.providers.utils.objCNameAnnotation
 import org.jetbrains.kotlin.utils.filterIsInstanceAnd
@@ -21,11 +24,22 @@ public class SirDeclarationNamerImpl : SirDeclarationNamer {
     private fun KaDeclarationSymbol.getName(): String? {
         objCNameAnnotation?.name?.let { return it }
         return when (this) {
-            is KaNamedClassSymbol -> this.classId?.shortClassName?.asString()
+            is KaNamedClassSymbol -> this.objCProtocolName() ?: this.classId?.shortClassName?.asString()
             is KaPropertySymbol -> this.name.asString()
             is KaCallableSymbol -> this.mangleCallableName()
             else -> error(this)
         }
+    }
+
+    private fun KaNamedClassSymbol.objCProtocolName(): String? {
+        if (classKind != KaClassKind.INTERFACE || !isExternalObjCProtocol()) return null
+        return classId?.shortClassName?.asString()?.removeSuffix("Protocol")
+    }
+
+    private fun KaNamedClassSymbol.isExternalObjCProtocol(): Boolean {
+        val cInteropPackage = FqName("kotlinx.cinterop")
+        val externalObjCClassClassId = ClassId(cInteropPackage, Name.identifier("ExternalObjCClass"))
+        return externalObjCClassClassId in annotations
     }
 
     private fun KaCallableSymbol.mangleCallableName(): String? {
@@ -60,7 +74,7 @@ public class SirDeclarationNamerImpl : SirDeclarationNamer {
         // It is a top-level function, and its name starts with an uppercase.
 
         val returnType = this.returnType.abbreviation ?: this.returnType
-        val classIds = generateSequence(returnType.symbol) { symbol ->
+        val isFactoryFunction = generateSequence(returnType.symbol) { symbol ->
             when (symbol) {
                 is KaTypeAliasSymbol -> symbol.expandedType.symbol
                 is KaClassSymbol -> {
@@ -74,10 +88,11 @@ public class SirDeclarationNamerImpl : SirDeclarationNamer {
                     }.firstOrNull()?.symbol as KaClassSymbol?
                 }
             }
-        }.takeWhile { it.isTopLevel }.mapNotNull { it.classId }
-        // The return type is based on a top-level class or typealias with `classId`.
+        }.takeWhile { it.isTopLevel }.mapNotNull { it.classId }.any {
+            callableId.packageName == it.packageFqName && callableId.callableName.asString().endsWith(it.shortClassName.asString())
+        }
 
-        return if (classIds.any { callableId.packageName == it.packageFqName && callableId.callableName == it.shortClassName }) {
+        return if (isFactoryFunction) {
             // They match ⇒ mangle the function name by lowercasing the first latter.
             callableId.callableName.asString().replaceFirstChar { it.lowercase() }
         } else {

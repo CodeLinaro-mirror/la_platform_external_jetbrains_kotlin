@@ -1,7 +1,8 @@
 KtNameReferenceExpression(96,102): 'Helper'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Foo.Helper
     ]

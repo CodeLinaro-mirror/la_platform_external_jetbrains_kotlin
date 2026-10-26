@@ -20,7 +20,7 @@ object CommonDeclarationCheckers : DeclarationCheckers() {
     override val basicDeclarationCheckers: Set<FirBasicDeclarationChecker> = setOf(
         FirModifierChecker,
         FirConflictsDeclarationChecker.Regular,
-        FirConflictsDeclarationChecker.ForExpectClass,
+        FirConflictsDeclarationChecker.ForExpect,
         FirTypeConstraintsChecker,
         FirReservedUnderscoreDeclarationChecker,
         FirExposedVisibilityDeclarationChecker,
@@ -32,7 +32,6 @@ object CommonDeclarationCheckers : DeclarationCheckers() {
         FirExplicitApiDeclarationChecker,
         FirAnnotationChecker,
         FirPublishedApiChecker,
-        FirContextReceiversDeprecatedDeclarationChecker,
         FirOptInMarkedDeclarationChecker,
         FirExpectConsistencyChecker,
         FirOptionalExpectationDeclarationChecker,
@@ -70,7 +69,6 @@ object CommonDeclarationCheckers : DeclarationCheckers() {
         FirSuspendLimitationsChecker,
         FirInfixFunctionDeclarationChecker,
         FirOperatorModifierChecker,
-        FirTailrecFunctionChecker,
         FirVersionOverloadsChecker,
     )
 
@@ -115,6 +113,8 @@ object CommonDeclarationCheckers : DeclarationCheckers() {
         FirNotImplementedOverrideChecker,
         FirNotImplementedOverrideSimpleEnumEntryChecker.Regular,
         FirNotImplementedOverrideSimpleEnumEntryChecker.ForExpectClass,
+        FirEqualityBoundOverrideChecker.Regular,
+        FirEqualityBoundOverrideChecker.ForExpect,
         FirThrowableSubclassChecker,
         FirOpenMemberChecker,
         FirClassVarianceChecker,
@@ -166,6 +166,7 @@ object CommonDeclarationCheckers : DeclarationCheckers() {
         FirObjectConstructorChecker,
         FirInlineClassDeclarationChecker,
         FirEnumEntryInitializationChecker,
+        FirErrorClassLanguageFeatureChecker,
     )
 
     override val constructorCheckers: Set<FirConstructorChecker> = setOf(
@@ -180,6 +181,7 @@ object CommonDeclarationCheckers : DeclarationCheckers() {
         FirTooLargeFunctionImportChecker,
         FirTopLevelPropertiesChecker,
         FirPackageConflictsWithClassifierChecker,
+        FirKotlinPackageChecker,
         PlatformClassMappedToKotlinImportsChecker,
     )
 
@@ -224,6 +226,7 @@ object CommonDeclarationCheckers : DeclarationCheckers() {
         FirValueParameterDefaultValueTypeMismatchChecker,
         FirMissingDependencyClassForParameterChecker,
         FirDestructuringParameterChecker,
+        FirExplicitEqualityBoundAnnotationChecker,
     )
 
     override val enumEntryCheckers: Set<FirEnumEntryChecker> = setOf(

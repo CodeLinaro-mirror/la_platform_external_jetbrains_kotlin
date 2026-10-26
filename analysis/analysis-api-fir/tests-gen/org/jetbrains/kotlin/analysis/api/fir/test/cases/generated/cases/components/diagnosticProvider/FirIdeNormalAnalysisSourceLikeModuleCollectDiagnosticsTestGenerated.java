@@ -195,6 +195,12 @@ public class FirIdeNormalAnalysisSourceLikeModuleCollectDiagnosticsTestGenerated
   }
 
   @Test
+  @TestMetadata("equalityBoundFromLibrary.kt")
+  public void testEqualityBoundFromLibrary() {
+    run("equalityBoundFromLibrary.kt");
+  }
+
+  @Test
   @TestMetadata("errorsInFunctionalInterfacesInstances.kt")
   public void testErrorsInFunctionalInterfacesInstances() {
     run("errorsInFunctionalInterfacesInstances.kt");
@@ -204,6 +210,12 @@ public class FirIdeNormalAnalysisSourceLikeModuleCollectDiagnosticsTestGenerated
   @TestMetadata("externalAnnotations.kt")
   public void testExternalAnnotations() {
     run("externalAnnotations.kt");
+  }
+
+  @Test
+  @TestMetadata("fullValueClasses.kt")
+  public void testFullValueClasses() {
+    run("fullValueClasses.kt");
   }
 
   @Test
@@ -363,6 +375,24 @@ public class FirIdeNormalAnalysisSourceLikeModuleCollectDiagnosticsTestGenerated
   }
 
   @Test
+  @TestMetadata("privateAnnotationFromLibrary.kt")
+  public void testPrivateAnnotationFromLibrary() {
+    run("privateAnnotationFromLibrary.kt");
+  }
+
+  @Test
+  @TestMetadata("privateAnnotationFromSameModule.kt")
+  public void testPrivateAnnotationFromSameModule() {
+    run("privateAnnotationFromSameModule.kt");
+  }
+
+  @Test
+  @TestMetadata("privateAnnotationFromSourceModule.kt")
+  public void testPrivateAnnotationFromSourceModule() {
+    run("privateAnnotationFromSourceModule.kt");
+  }
+
+  @Test
   @TestMetadata("resolutionErrors.kt")
   public void testResolutionErrors() {
     run("resolutionErrors.kt");
@@ -372,6 +402,12 @@ public class FirIdeNormalAnalysisSourceLikeModuleCollectDiagnosticsTestGenerated
   @TestMetadata("sameCallableIdFromDependencies.kt")
   public void testSameCallableIdFromDependencies() {
     run("sameCallableIdFromDependencies.kt");
+  }
+
+  @Test
+  @TestMetadata("superTypeCallDiagnostics.kt")
+  public void testSuperTypeCallDiagnostics() {
+    run("superTypeCallDiagnostics.kt");
   }
 
   @Test
@@ -396,6 +432,18 @@ public class FirIdeNormalAnalysisSourceLikeModuleCollectDiagnosticsTestGenerated
   @TestMetadata("unavailableRecord.kt")
   public void testUnavailableRecord() {
     run("unavailableRecord.kt");
+  }
+
+  @Test
+  @TestMetadata("unreachableCodeInClassInitializerAndConstructor.kt")
+  public void testUnreachableCodeInClassInitializerAndConstructor() {
+    run("unreachableCodeInClassInitializerAndConstructor.kt");
+  }
+
+  @Test
+  @TestMetadata("unreachableCodeInPropertyInitializer.kt")
+  public void testUnreachableCodeInPropertyInitializer() {
+    run("unreachableCodeInPropertyInitializer.kt");
   }
 
   @Test
@@ -511,6 +559,12 @@ public class FirIdeNormalAnalysisSourceLikeModuleCollectDiagnosticsTestGenerated
     @TestMetadata("mustUseReturnValueHalfEnabledFromLibrary.kt")
     public void testMustUseReturnValueHalfEnabledFromLibrary() {
       run("mustUseReturnValueHalfEnabledFromLibrary.kt");
+    }
+
+    @Test
+    @TestMetadata("returnsParameterContract.kt")
+    public void testReturnsParameterContract() {
+      run("returnsParameterContract.kt");
     }
 
     @Test
@@ -679,6 +733,12 @@ public class FirIdeNormalAnalysisSourceLikeModuleCollectDiagnosticsTestGenerated
     @TestMetadata("deprecationAtTopLevel.kt")
     public void testDeprecationAtTopLevel() {
       run("deprecationAtTopLevel.kt");
+    }
+
+    @Test
+    @TestMetadata("destructuringEntrySuppression.kt")
+    public void testDestructuringEntrySuppression() {
+      run("destructuringEntrySuppression.kt");
     }
 
     @Test

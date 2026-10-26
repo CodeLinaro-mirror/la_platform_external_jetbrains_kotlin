@@ -1,7 +1,8 @@
 KtNameReferenceExpression(100,102): 'TA'
   isImplicitReferenceToCompanion: true
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /TA
     ]

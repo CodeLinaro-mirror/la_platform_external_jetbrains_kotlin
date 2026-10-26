@@ -35,10 +35,10 @@ import org.jetbrains.kotlin.gradle.logging.kotlinDebug
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilerArgumentsProducer.ContributeCompilerArgumentsContext
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilerArgumentsProducer.CreateCompilerArgumentsContext
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilerArgumentsProducer.CreateCompilerArgumentsContext.Companion.create
+import org.jetbrains.kotlin.gradle.plugin.diagnostics.reportUnsupportedKotlinArchiveLibraries
 import org.jetbrains.kotlin.gradle.report.BuildReportMode
 import org.jetbrains.kotlin.gradle.targets.js.internal.LibraryFilterCachingService
 import org.jetbrains.kotlin.gradle.targets.js.internal.UsesLibraryFilterCachingService
-import org.jetbrains.kotlin.gradle.targets.js.ir.WASM_BACKEND
 import org.jetbrains.kotlin.gradle.tasks.internal.KotlinJsOptionsCompat
 import org.jetbrains.kotlin.gradle.utils.chainedDisallowChanges
 import org.jetbrains.kotlin.gradle.utils.getFile
@@ -100,8 +100,6 @@ abstract class Kotlin2JsCompile @Inject constructor(
     val outputFileProperty: Property<File>
         get() = _outputFileProperty
 
-    override val produceUnpackagedKlib: Property<Boolean> = objectFactory.property(Boolean::class.java).value(true).chainedDisallowChanges()
-
     override val klibOutput: Provider<File>
         get() = destinationDirectory.asFile
 
@@ -131,6 +129,9 @@ abstract class Kotlin2JsCompile @Inject constructor(
 
     @get:Nested
     override val multiplatformStructure: K2MultiplatformStructure = objectFactory.newInstance()
+
+    @get:Internal
+    internal abstract val getIsWasmPlatform: Property<Boolean>
 
     @Suppress("DeprecatedCallableAddReplaceWith")
     @Deprecated("KTIJ-25227: Necessary override for IDEs < 2023.2", level = DeprecationLevel.ERROR)
@@ -197,6 +198,7 @@ abstract class Kotlin2JsCompile @Inject constructor(
 
             args.libraries = runSafe {
                 libraries
+                    .apply { reportUnsupportedKotlinArchiveLibraries(this@Kotlin2JsCompile) }
                     .filter { libraryFilter(it) }
                     .filterMainCompilationKlibArtifact()
                     .map { it.absolutePath }
@@ -318,6 +320,7 @@ abstract class Kotlin2JsCompile @Inject constructor(
         logger.debug("Calling compiler")
 
         val dependencies = libraries
+            .apply { reportUnsupportedKotlinArchiveLibraries(this@Kotlin2JsCompile) }
             .filter { libraryFilter(it) }
             .filterMainCompilationKlibArtifact()
             .map { it.normalize().absolutePath }
@@ -359,11 +362,12 @@ abstract class Kotlin2JsCompile @Inject constructor(
             outputFiles = allOutputFiles(),
             reportingSettings = reportingSettings(),
             incrementalCompilationEnvironment = icEnv,
-            compilerArgumentsLogLevel = kotlinCompilerArgumentsLogLevel.get()
+            compilerArgumentsLogLevel = kotlinCompilerArgumentsLogLevel.get(),
+            toolingDiagnosticsContext = toolingDiagnosticsContext,
+            toolingDiagnosticsCollector = toolingDiagnosticsCollector,
         )
         processArgsBeforeCompile(args)
-        @Suppress("DEPRECATION")
-        if (args.wasm || args.freeArgs.contains(WASM_BACKEND)) {
+        if (getIsWasmPlatform.getOrElse(false)) {
             val wasmArgs = copyK2JSCompilerArguments(args, KotlinWasmCompilerArguments())
             compilerRunner.runWasmCompilerAsync(
                 wasmArgs,

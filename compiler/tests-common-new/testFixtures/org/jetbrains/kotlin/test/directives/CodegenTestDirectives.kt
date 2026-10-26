@@ -7,7 +7,7 @@ package org.jetbrains.kotlin.test.directives
 
 import org.jetbrains.kotlin.test.TargetBackend
 import org.jetbrains.kotlin.test.backend.handlers.*
-import org.jetbrains.kotlin.test.backend.ir.JvmIrBackendFacade
+import org.jetbrains.kotlin.test.backend.ir.AbstractJvmIrBackendFacade
 import org.jetbrains.kotlin.test.directives.model.DirectiveApplicability.File
 import org.jetbrains.kotlin.test.directives.model.DirectiveApplicability.Global
 import org.jetbrains.kotlin.test.directives.model.SimpleDirectivesContainer
@@ -29,11 +29,6 @@ object CodegenTestDirectives : SimpleDirectivesContainer() {
     )
 
     val IGNORE_BACKEND_MULTI_MODULE by enumDirective<TargetBackend>(
-        description = "Ignore failures of multimodule test on target backend",
-        applicability = Global
-    )
-
-    val IGNORE_BACKEND_K2_MULTI_MODULE by enumDirective<TargetBackend>(
         description = "Ignore failures of multimodule test on target backend if test uses K2 frontend",
         applicability = Global
     )
@@ -55,6 +50,11 @@ object CodegenTestDirectives : SimpleDirectivesContainer() {
 
     val CHECK_BYTECODE_LISTING by directive(
         description = "Dump generated classes to .txt or _ir.txt file",
+        applicability = Global
+    )
+
+    val CHECK_JVM_FLAGS by directive(
+        description = "Check the JVM access flags of the declarations described by the TESTED_OBJECT_KIND/TESTED_OBJECTS/FLAGS directives",
         applicability = Global
     )
 
@@ -81,9 +81,13 @@ object CodegenTestDirectives : SimpleDirectivesContainer() {
         description = "Ignore dex checkers"
     )
 
+    val IGNORE_VALHALLA by directive(
+        description = "Ignore the test in the Valhalla codegen smoke test runner (e.g. behaviour that legitimately differs on a real Valhalla JDK)"
+    )
+
     val IGNORE_ERRORS by directive(
         description = """
-            If this directive is enabled then ${JvmIrBackendFacade::class} won't produce any binaries for test
+            If this directive is enabled then ${AbstractJvmIrBackendFacade::class} won't produce any binaries for test
               if there are errors in it
         """.trimIndent()
     )
@@ -108,8 +112,24 @@ object CodegenTestDirectives : SimpleDirectivesContainer() {
         description = "Dumps generated backend IR after inlining (enables ${IrTextDumpHandler::class} after inlining)"
     )
 
+    val DUMP_IR_AFTER_SPLITTING by directive(
+        description = "Dumps generated backend IR after splitting (enables ${IrTextDumpHandler::class} after splitting)"
+    )
+
+    val DUMP_IR_AFTER_INLINE_DIFFERENCE by enumDirective<TargetBackend>(
+        description = "Specifies list of target backends which have different golden data for IR dumps after inlining"
+    )
+
+    val DUMP_IR_AFTER_SPLITTING_DIFFERENCE by enumDirective<TargetBackend>(
+        description = "Specifies list of target backends which have different golden data for IR dumps after splitting"
+    )
+
     val DUMP_IR_OF_PREPROCESSED_INLINE_FUNCTIONS by directive(
         description = "Dumps generated backend IR of preprocessed inline functions (enables ${IrPreprocessedInlineFunctionDumpHandler::class})"
+    )
+
+    val DUMP_IR_DIFFERENCE by enumDirective<TargetBackend>(
+        description = "Specifies list of target backends which have different golden data for IR dumps"
     )
 
     val DUMP_EXTERNAL_CLASS by stringDirective(
@@ -232,6 +252,20 @@ object CodegenTestDirectives : SimpleDirectivesContainer() {
 
     val DISABLE_IR_VARARG_TYPE_CHECKS by enumDirective<TargetBackend>(
         description = "Don't check for vararg type mismatches when validating IR on the target backend"
+    )
+
+    val DISABLE_IR_TYPE_PARAMETER_SCOPE_CHECKS by enumDirective<TargetBackend>(
+        description = "Don't check for out-of-scope type parameter usages when validating IR on the target backend"
+    )
+
+    val RESULT_OUTPUT_EXTENSION by stringDirective(
+        description = """
+            Specify the expected result file extension.
+            
+            Setting this directive forces box test output to a dedicated file.
+            Useful when output is large and file diffs are more useful than
+            assertions in the test file.
+        """.trimIndent(),
     )
 }
 

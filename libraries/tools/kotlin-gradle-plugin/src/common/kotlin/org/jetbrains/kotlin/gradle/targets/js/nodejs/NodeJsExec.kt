@@ -5,25 +5,27 @@
 
 package org.jetbrains.kotlin.gradle.targets.js.nodejs
 
+import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.*
 import org.gradle.work.DisableCachingByDefault
 import org.gradle.work.NormalizeLineEndings
-import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinJsCompilation
 import org.jetbrains.kotlin.gradle.targets.js.KotlinWasmTargetType
 import org.jetbrains.kotlin.gradle.targets.js.NpmVersions
 import org.jetbrains.kotlin.gradle.targets.js.RequiredKotlinJsDependency
 import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrCompilation
+import org.jetbrains.kotlin.gradle.targets.js.ir.dependsOnNpmTooling
+import org.jetbrains.kotlin.gradle.targets.js.ir.nodeJsRoot
+import org.jetbrains.kotlin.gradle.targets.js.ir.npmToolingDir
 import org.jetbrains.kotlin.gradle.targets.js.npm.NpmProjectModules
 import org.jetbrains.kotlin.gradle.targets.js.npm.RequiresNpmDependenciesTask
 import org.jetbrains.kotlin.gradle.targets.js.npm.npmProject
-import org.jetbrains.kotlin.gradle.targets.js.npm.npmToolingDir
 import org.jetbrains.kotlin.gradle.targets.wasm.internal.isWasm
 import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsRootExtension
 import org.jetbrains.kotlin.gradle.targets.web.nodejs.nodeJsEnvSpec
-import org.jetbrains.kotlin.gradle.targets.web.nodejs.nodeJsRoot
 import org.jetbrains.kotlin.gradle.tasks.registerTask
 import org.jetbrains.kotlin.gradle.utils.getFile
 import org.jetbrains.kotlin.gradle.utils.newFileProperty
@@ -111,11 +113,12 @@ constructor(
         ): TaskProvider<NodeJsExec> {
             val target = compilation.target
             val project = target.project
-            val nodeJsRoot = compilation.nodeJsRoot
+
+            val nodeJsRoot = compilation.nodeJsRoot()
             val nodeJsEnvSpec = compilation.nodeJsEnvSpec
 
             val npmProject = compilation.npmProject
-            val npmToolingDir = compilation.npmToolingDir
+            val npmToolingDir: Provider<Directory> = compilation.npmToolingDir()
 
             return project.registerTask(
                 name,
@@ -126,17 +129,11 @@ constructor(
                 it.executable = nodeJsEnvSpec.executable.get()
                 if (compilation.target.wasmTargetType != KotlinWasmTargetType.WASI) {
                     it.workingDir(npmProject.dir)
-                    it.dependsOn(
-                        nodeJsRoot.npmInstallTaskProvider,
-                    )
-                    it.dependsOn(nodeJsRoot.packageManagerExtension.map { it.postInstallTasks })
-
-                    if (compilation.isWasm) {
-                        it.dependsOn((nodeJsRoot as WasmNodeJsRootExtension).toolingInstallTaskProvider)
-                    }
+                    it.dependsOnNpmTooling(compilation)
                 }
 
-                it.npmToolingEnvDir.fileProvider(npmToolingDir).disallowChanges()
+                it.npmToolingEnvDir.set(npmToolingDir)
+                it.npmToolingEnvDir.disallowChanges()
 
                 with(nodeJsEnvSpec) {
                     it.dependsOn(project.nodeJsSetupTaskProvider)
@@ -145,34 +142,5 @@ constructor(
                 it.configuration()
             }
         }
-
-        @Deprecated(
-            "Use create(KotlinJsIrCompilation, name, configuration). Scheduled for removal in Kotlin 2.5.",
-            replaceWith = ReplaceWith("create(compilation, name, configuration)"),
-            // KT-85179 Used by kotlinx-benchmark https://github.com/Kotlin/kotlinx-benchmark/issues/355
-            level = DeprecationLevel.HIDDEN
-        )
-        fun create(
-            compilation: KotlinJsCompilation,
-            name: String,
-            configuration: NodeJsExec.() -> Unit = {},
-        ): TaskProvider<NodeJsExec> =
-            register(
-                compilation as KotlinJsIrCompilation,
-                name,
-                configuration
-            )
-
-        @Deprecated(
-            "Use register instead. Scheduled for removal in Kotlin 2.5.",
-            ReplaceWith("register(compilation, name, configuration)"),
-            level = DeprecationLevel.HIDDEN
-            // KT-85179 Used by kotlinx-benchmark https://github.com/Kotlin/kotlinx-benchmark/issues/355
-        )
-        fun create(
-            compilation: KotlinJsIrCompilation,
-            name: String,
-            configuration: NodeJsExec.() -> Unit = {},
-        ): TaskProvider<NodeJsExec> = register(compilation, name, configuration)
     }
 }

@@ -17,7 +17,7 @@
 package androidx.compose.compiler.plugins.kotlin
 
 import org.jetbrains.kotlin.config.CompilerConfiguration
-import org.junit.Test
+import org.junit.jupiter.api.Test
 
 class SanityCheckCodegenTests : AbstractCodegenTest() {
     @Test
@@ -149,7 +149,6 @@ class SanityCheckGroupOptimizationCodegenTests : AbstractCodegenTest() {
         put(
             ComposeConfiguration.FEATURE_FLAGS,
             listOf(
-                FeatureFlag.StrongSkipping.featureName,
                 FeatureFlag.OptimizeNonSkippingGroups.featureName,
             )
         )

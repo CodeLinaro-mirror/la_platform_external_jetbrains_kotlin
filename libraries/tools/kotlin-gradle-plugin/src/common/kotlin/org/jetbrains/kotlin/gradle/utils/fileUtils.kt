@@ -8,15 +8,17 @@ package org.jetbrains.kotlin.gradle.utils
 import org.gradle.api.Project
 import org.gradle.api.file.*
 import org.gradle.api.provider.Provider
-import org.gradle.util.GradleVersion
 import org.jetbrains.kotlin.gradle.plugin.internal.CustomPropertiesFileValueSource
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.nio.file.attribute.PosixFilePermission
 import java.util.*
 import java.util.function.Consumer
+import kotlin.io.path.getPosixFilePermissions
+import kotlin.io.path.setPosixFilePermissions
 
 /**
  * Create all possible case-sensitive permutations for given [String].
@@ -62,18 +64,14 @@ internal fun Iterable<File>.toPathsArray(): Array<String> =
     map { it.normalize().absolutePath }.toTypedArray()
 
 internal fun newTmpFile(prefix: String, suffix: String? = null, directory: File? = null, deleteOnExit: Boolean = true): File {
-    return try {
-        (if (directory == null) Files.createTempFile(prefix, suffix) else Files.createTempFile(directory.toPath(), prefix, suffix))
-    } catch (e: NoSuchFileException) {
-        val parentDir = e.file.parentFile
-
-        if (parentDir.isFile) throw IOException("Temp folder $parentDir is not a directory")
-        if (!parentDir.isDirectory) {
-            if (!parentDir.mkdirs()) throw IOException("Could not create temp directory $parentDir")
-        }
-
-        Files.createTempFile(parentDir.toPath(), prefix, suffix)
-    }.toFile().apply { if (deleteOnExit) deleteOnExit() }
+    val tempFile = if (directory == null) {
+        Files.createTempFile(prefix, suffix)
+    } else {
+        val tempDir = directory.toPath()
+        Files.createDirectories(tempDir)
+        Files.createTempFile(tempDir, prefix, suffix)
+    }
+    return tempFile.toFile().apply { if (deleteOnExit) deleteOnExit() }
 }
 
 internal fun File.isParentOf(childCandidate: File, strict: Boolean = false): Boolean {
@@ -124,21 +122,6 @@ internal fun Provider<RegularFile>.getFile(): File = get().asFile
 
 @JvmName("getDirectoryAsFile") // avoids jvm signature clash
 internal fun Provider<Directory>.getFile(): File = get().asFile
-
-/**
- * Checks if the file exists, taking into account compatibility with different versions of Gradle.
- * It should be used instead of [File.exists] in checking UPD inputs. See KT-54232 for more info.
- *
- * @return `true` if the file exists, `false` otherwise.
- *
- * NOTE: You can remove this method and all its usages since the minimal supported version of gradle become 8.0
- */
-internal fun File.existsCompat(): Boolean =
-    if (GradleVersion.current() >= GradleVersion.version("8.0")) {
-        true
-    } else {
-        exists()
-    }
 
 /**
  * Loads 'local.properties' file content as [Properties].
@@ -263,3 +246,10 @@ internal val Path.invariantSeparatorsPathString: String
         val separator = fileSystem.separator
         return if (separator != "/") toString().replace(separator, "/") else toString()
     }
+
+// replacement for File.setExecutable
+internal fun Path.setExecutable() {
+    setPosixFilePermissions(
+        getPosixFilePermissions() + PosixFilePermission.OWNER_EXECUTE
+    )
+}

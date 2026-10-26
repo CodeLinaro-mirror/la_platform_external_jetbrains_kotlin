@@ -2,7 +2,8 @@
   KtNameReferenceExpression(109,116): 'MyClass'
     isImplicitReferenceToCompanion: false
     contextSensitiveResolutionStatus: NotAvailable
-    KaSymbolResolutionSuccess:
+    lookupLocally: false
+    KaSimpleSymbolResolutionSuccess:
       symbols = [
         test/MyClass
       ]
@@ -11,7 +12,8 @@
   KtNameReferenceExpression(139,146): 'MyClass'
     isImplicitReferenceToCompanion: false
     contextSensitiveResolutionStatus: NotAvailable
-    KaSymbolResolutionSuccess:
+    lookupLocally: false
+    KaSimpleSymbolResolutionSuccess:
       symbols = [
         test/MyClass
       ]
@@ -20,7 +22,8 @@
   KtNameReferenceExpression(165,169): 'List'
     isImplicitReferenceToCompanion: false
     contextSensitiveResolutionStatus: NotAvailable
-    KaSymbolResolutionSuccess:
+    lookupLocally: false
+    KaSimpleSymbolResolutionSuccess:
       symbols = [
         kotlin/collections/List
       ]
@@ -29,7 +32,8 @@
   KtNameReferenceExpression(196,207): 'MutableList'
     isImplicitReferenceToCompanion: false
     contextSensitiveResolutionStatus: NotAvailable
-    KaSymbolResolutionSuccess:
+    lookupLocally: false
+    KaSimpleSymbolResolutionSuccess:
       symbols = [
         kotlin/collections/MutableList
       ]
@@ -38,7 +42,8 @@
   KtNameReferenceExpression(240,247): 'MyClass'
     isImplicitReferenceToCompanion: false
     contextSensitiveResolutionStatus: NotAvailable
-    KaSymbolResolutionSuccess:
+    lookupLocally: false
+    KaSimpleSymbolResolutionSuccess:
       symbols = [
         test/MyClass
       ]
@@ -47,7 +52,8 @@
   KtNameReferenceExpression(303,310): 'MyClass'
     isImplicitReferenceToCompanion: false
     contextSensitiveResolutionStatus: NotAvailable
-    KaSymbolResolutionSuccess:
+    lookupLocally: false
+    KaSimpleSymbolResolutionSuccess:
       symbols = [
         test/MyClass
       ]
@@ -56,7 +62,8 @@
   KtNameReferenceExpression(346,353): 'MyClass'
     isImplicitReferenceToCompanion: false
     contextSensitiveResolutionStatus: NotAvailable
-    KaSymbolResolutionSuccess:
+    lookupLocally: false
+    KaSimpleSymbolResolutionSuccess:
       symbols = [
         test/MyClass
       ]
@@ -65,7 +72,8 @@
   KtNameReferenceExpression(385,389): 'List'
     isImplicitReferenceToCompanion: false
     contextSensitiveResolutionStatus: NotAvailable
-    KaSymbolResolutionSuccess:
+    lookupLocally: false
+    KaSimpleSymbolResolutionSuccess:
       symbols = [
         kotlin/collections/List
       ]
@@ -74,7 +82,8 @@
   KtNameReferenceExpression(429,440): 'MutableList'
     isImplicitReferenceToCompanion: false
     contextSensitiveResolutionStatus: NotAvailable
-    KaSymbolResolutionSuccess:
+    lookupLocally: false
+    KaSimpleSymbolResolutionSuccess:
       symbols = [
         kotlin/collections/MutableList
       ]
@@ -83,7 +92,8 @@
   KtNameReferenceExpression(486,493): 'MyClass'
     isImplicitReferenceToCompanion: false
     contextSensitiveResolutionStatus: NotAvailable
-    KaSymbolResolutionSuccess:
+    lookupLocally: false
+    KaSimpleSymbolResolutionSuccess:
       symbols = [
         test/MyClass
       ]

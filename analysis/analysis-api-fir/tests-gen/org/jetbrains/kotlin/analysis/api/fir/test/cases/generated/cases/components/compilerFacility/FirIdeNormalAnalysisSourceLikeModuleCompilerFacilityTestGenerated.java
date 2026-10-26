@@ -111,6 +111,18 @@ public class FirIdeNormalAnalysisSourceLikeModuleCompilerFacilityTestGenerated e
   }
 
   @Test
+  @TestMetadata("fullValueClassFromLibrary.kt")
+  public void testFullValueClassFromLibrary() {
+    run("fullValueClassFromLibrary.kt");
+  }
+
+  @Test
+  @TestMetadata("fullValueClasses.kt")
+  public void testFullValueClasses() {
+    run("fullValueClasses.kt");
+  }
+
+  @Test
   @TestMetadata("imports.kt")
   public void testImports() {
     run("imports.kt");
@@ -388,6 +400,18 @@ public class FirIdeNormalAnalysisSourceLikeModuleCompilerFacilityTestGenerated e
     }
 
     @Test
+    @TestMetadata("fullValueClassCapture.kt")
+    public void testFullValueClassCapture() {
+      run("fullValueClassCapture.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClassReceiver.kt")
+    public void testFullValueClassReceiver() {
+      run("fullValueClassReceiver.kt");
+    }
+
+    @Test
     @TestMetadata("implicitlyReturnedLocalObject.kt")
     public void testImplicitlyReturnedLocalObject() {
       run("implicitlyReturnedLocalObject.kt");
@@ -508,6 +532,18 @@ public class FirIdeNormalAnalysisSourceLikeModuleCompilerFacilityTestGenerated e
     }
 
     @Test
+    @TestMetadata("privateTopLevelNameClash.kt")
+    public void testPrivateTopLevelNameClash() {
+      run("privateTopLevelNameClash.kt");
+    }
+
+    @Test
+    @TestMetadata("privateTopLevelNameClashOtherFile.kt")
+    public void testPrivateTopLevelNameClashOtherFile() {
+      run("privateTopLevelNameClashOtherFile.kt");
+    }
+
+    @Test
     @TestMetadata("resultNothing.kt")
     public void testResultNothing() {
       run("resultNothing.kt");
@@ -535,6 +571,12 @@ public class FirIdeNormalAnalysisSourceLikeModuleCompilerFacilityTestGenerated e
     @TestMetadata("syntaxError.kt")
     public void testSyntaxError() {
       run("syntaxError.kt");
+    }
+
+    @Test
+    @TestMetadata("valueClassWithAnnotatedUnderlyingType.kt")
+    public void testValueClassWithAnnotatedUnderlyingType() {
+      run("valueClassWithAnnotatedUnderlyingType.kt");
     }
 
     @Nested
@@ -698,6 +740,12 @@ public class FirIdeNormalAnalysisSourceLikeModuleCompilerFacilityTestGenerated e
       @TestMetadata("localFunctionExtensionReceiverClosure.kt")
       public void testLocalFunctionExtensionReceiverClosure() {
         run("localFunctionExtensionReceiverClosure.kt");
+      }
+
+      @Test
+      @TestMetadata("localFunctionInExplicitBackingField.kt")
+      public void testLocalFunctionInExplicitBackingField() {
+        run("localFunctionInExplicitBackingField.kt");
       }
 
       @Test
@@ -880,6 +928,12 @@ public class FirIdeNormalAnalysisSourceLikeModuleCompilerFacilityTestGenerated e
       @TestMetadata("lambdaContent.kt")
       public void testLambdaContent() {
         run("lambdaContent.kt");
+      }
+
+      @Test
+      @TestMetadata("localFunctionInExplicitBackingField.kt")
+      public void testLocalFunctionInExplicitBackingField() {
+        run("localFunctionInExplicitBackingField.kt");
       }
 
       @Test

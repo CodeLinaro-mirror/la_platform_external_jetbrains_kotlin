@@ -2,10 +2,11 @@ import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import java.util.zip.ZipFile
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     java
     kotlin("jvm")
     id("java-test-fixtures")
-    id("project-tests-convention")
     id("test-inputs-check")
 }
 
@@ -13,7 +14,7 @@ description = "Runner for Swift Export (for embedding purpose)"
 
 publish()
 
-val validateSwiftExportEmbeddable by tasks.registering
+val validateSwiftExportEmbeddable = tasks.register("validateSwiftExportEmbeddable")
 
 dependencies {
     embedded(project(":native:swift:sir")) { isTransitive = false }
@@ -32,16 +33,13 @@ dependencies {
     embedded(project(":analysis:analysis-api-impl-base")) { isTransitive = false }
     embedded(project(":analysis:analysis-api-platform-interface")) { isTransitive = false }
     embedded(project(":analysis:analysis-api-standalone")) { isTransitive = false }
-    embedded(project(":analysis:analysis-api-standalone:analysis-api-fir-standalone-base")) { isTransitive = false }
-    embedded(project(":analysis:analysis-api-standalone:analysis-api-standalone-base")) { isTransitive = false }
+    embedded(project(":analysis:analysis-api-standalone:analysis-api-standalone-fir")) { isTransitive = false }
     embedded(project(lowLevelApiFir)) { isTransitive = false }
+    embedded(project(":analysis:light-classes-base")) { isTransitive = false }
     embedded(project(":analysis:symbol-light-classes")) { isTransitive = false }
     embedded(project(":analysis:analysis-internal-utils")) { isTransitive = false }
-    embedded(project(":analysis:decompiled:decompiler-native")) { isTransitive = false }
-    embedded(project(":analysis:decompiled:decompiler-to-psi")) { isTransitive = false }
+    embedded(project(":analysis:decompiled:decompiler")) { isTransitive = false }
     embedded(project(":analysis:decompiled:light-classes-for-decompiled")) { isTransitive = false }
-    embedded(project(":analysis:decompiled:decompiler-to-stubs")) { isTransitive = false }
-    embedded(project(":analysis:decompiled:decompiler-to-file-stubs")) { isTransitive = false }
 
     val projectsToInheritDependenciesFrom = configurations.runtimeClasspath.get().copy()
     projectsToInheritDependenciesFrom.dependencies.clear()
@@ -63,7 +61,7 @@ dependencies {
     )
     val validateAllDependenciesWereInheritedCorrectly = inheritAndValidateExternalDependencies(
         sourceConfiguration = projectsToInheritDependenciesFrom,
-        targetConfiguration = configurations.getByName("runtimeOnly"),
+        targetConfiguration = configurations.runtimeOnly.get(),
         dependenciesToInherit = dependenciesToInherit,
     )
     validateSwiftExportEmbeddable.configure { dependsOn(validateAllDependenciesWereInheritedCorrectly) }
@@ -81,8 +79,8 @@ fun registerSwiftExportEmbeddableValidationTasks(swiftExportEmbeddableJarTask: T
              * These are needed for .kts files analysis; we don't actually want them in Swift Export, but currently ProGuard sees these in
              * shared Analysis API code and complaints
              */
-            dependencies.create(project(":kotlin-scripting-compiler-embeddable")),
-            dependencies.create(project(":kotlin-assignment-compiler-plugin.embeddable")),
+            dependencies.create(dependencies.project(":kotlin-scripting-compiler-embeddable")),
+            dependencies.create(dependencies.project(":kotlin-assignment-compiler-plugin.embeddable")),
         )
     )
 
@@ -159,15 +157,16 @@ val intransitiveTestDependenciesJars = configurations.detachedConfiguration().ap
     dependencies.add(project.dependencies.project(":kotlin-test"))
     dependencies.add(project.dependencies.project(":native:external-projects-test-utils"))
 
-    dependencies.add(project.dependencies.testFixtures(project(":native:native.tests")))
-    dependencies.add(project.dependencies.testFixtures(project(":compiler:tests-compiler-utils")))
-    dependencies.add(project.dependencies.testFixtures(project(":compiler:tests-common")))
-    dependencies.add(project.dependencies.testFixtures(project(":compiler:tests-common-new")))
-    dependencies.add(project.dependencies.testFixtures(project(":compiler:test-infrastructure")))
-    dependencies.add(project.dependencies.testFixtures(project(":compiler:test-infrastructure-utils")))
-    dependencies.add(project.dependencies.testFixtures(project(":compiler:test-infrastructure-utils.common")))
+    dependencies.add(project.dependencies.testFixtures(project.dependencies.project(":native:native.tests")))
+    dependencies.add(project.dependencies.testFixtures(project.dependencies.project(":compiler:tests-compiler-utils")))
+    dependencies.add(project.dependencies.testFixtures(project.dependencies.project(":compiler:tests-common")))
+    dependencies.add(project.dependencies.testFixtures(project.dependencies.project(":compiler:tests-common-new")))
+    dependencies.add(project.dependencies.testFixtures(project.dependencies.project(":compiler:test-infrastructure")))
+    dependencies.add(project.dependencies.testFixtures(project.dependencies.project(":compiler:test-infrastructure-utils")))
+    dependencies.add(project.dependencies.testFixtures(project.dependencies.project(":compiler:test-infrastructure-utils.common")))
 
-    dependencies.add(project.dependencies.testFixtures(project(":native:swift:swift-export-standalone-integration-tests")))
+    dependencies.add(project.dependencies.testFixtures(project.dependencies.project(":native:swift:swift-export-standalone-integration-tests")))
+    dependencies.add(project.dependencies.testFixtures(project.dependencies.project(":native:swift:swift-export-standalone-integration-tests:external")))
 }
 
 val shadedIntransitiveTestDependenciesJar = tasks.register<ShadowJar>("shadedTestDependencies") {
@@ -225,11 +224,8 @@ projectTests {
             // These dependencies are used by the test classes
             shadedIntransitiveTestDependenciesJar,
             transitiveTestRuntimeClasspath,
-            configurations.testRuntimeClasspath, // Includes KotlinSecurityManager from test-inputs-check
         )
         testClassesDirs = testSourceSet.output.classesDirs
-        extensions.configure<TestInputsCheckExtension>("testInputsCheck") {
-            allowFlightRecorder.set(true)
-        }
+        systemProperty("ide.can.use.coroutines.fork", "false")
     }
 }

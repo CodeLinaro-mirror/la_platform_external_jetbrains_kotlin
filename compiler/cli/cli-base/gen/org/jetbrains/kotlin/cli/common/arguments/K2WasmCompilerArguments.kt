@@ -32,12 +32,23 @@ sealed class K2WasmCompilerArguments : CommonJsAndWasmCompilerArguments() {
             field = if (value.isNullOrEmpty()) null else value
         }
 
-    @Deprecated("This flag is deprecated. Use kotlinc-wasm or the KotlinWasmCompiler class instead to compile to WebAssembly.")
+    @all:Deprecated("Use kotlinc-wasm or the KotlinWasmCompiler class instead to compile to WebAssembly.")
     @Argument(
         value = "-Xwasm",
         description = "Use the WebAssembly compiler backend.",
+        deprecatedVersion = "2.4.0",
     )
     var wasm: Boolean = false
+        set(value) {
+            checkFrozen()
+            field = value
+        }
+
+    @Argument(
+        value = "-Xwasm-IC-generate-unchanged-modules",
+        description = "Regenerate unchanged modules in multimodule IC.",
+    )
+    var regenerateUnchangedModules: Boolean = false
         set(value) {
             checkFrozen()
             field = value
@@ -87,7 +98,7 @@ sealed class K2WasmCompilerArguments : CommonJsAndWasmCompilerArguments() {
         value = "-Xwasm-enable-array-range-checks",
         description = "Turn on range checks for array access functions.",
     )
-    var wasmEnableArrayRangeChecks: Boolean = false
+    var wasmEnableArrayRangeChecks: Boolean = true
         set(value) {
             checkFrozen()
             field = value
@@ -98,6 +109,16 @@ sealed class K2WasmCompilerArguments : CommonJsAndWasmCompilerArguments() {
         description = "Turn on asserts.",
     )
     var wasmEnableAsserts: Boolean = false
+        set(value) {
+            checkFrozen()
+            field = value
+        }
+
+    @Argument(
+        value = "-Xwasm-enable-tail-calls",
+        description = "Emit WebAssembly tail call instructions (return_call / return_call_indirect).",
+    )
+    var wasmEnableTailCalls: Boolean = false
         set(value) {
             checkFrozen()
             field = value

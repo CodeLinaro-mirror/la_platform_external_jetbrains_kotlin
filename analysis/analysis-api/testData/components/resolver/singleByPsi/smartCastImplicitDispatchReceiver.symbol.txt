@@ -1,7 +1,8 @@
 KtNameReferenceExpression(51,57): 'length'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val length: kotlin.Int
     ]

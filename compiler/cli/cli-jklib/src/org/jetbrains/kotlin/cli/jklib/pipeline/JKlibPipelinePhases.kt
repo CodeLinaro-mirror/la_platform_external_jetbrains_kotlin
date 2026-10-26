@@ -19,7 +19,9 @@ import org.jetbrains.kotlin.cli.common.*
 import org.jetbrains.kotlin.cli.common.arguments.K2JKlibCompilerArguments
 import org.jetbrains.kotlin.cli.common.config.addKotlinSourceRoot
 import org.jetbrains.kotlin.cli.diagnosticFactoriesStorage
+import org.jetbrains.kotlin.cli.jklib.config.jklibCompileIr
 import org.jetbrains.kotlin.cli.jklib.config.jklibOutputDestination
+import org.jetbrains.kotlin.cli.jklib.config.klibPaths
 import org.jetbrains.kotlin.cli.jklib.prepareJKlibSessions
 import org.jetbrains.kotlin.cli.jvm.compiler.EnvironmentConfigFiles
 import org.jetbrains.kotlin.cli.jvm.config.*
@@ -41,26 +43,31 @@ import org.jetbrains.kotlin.fir.extensions.FirExtensionRegistrar
 import org.jetbrains.kotlin.fir.pipeline.*
 import org.jetbrains.kotlin.ir.IrDiagnosticReporter
 import org.jetbrains.kotlin.ir.KtDiagnosticReporterWithImplicitIrBasedContext
+import org.jetbrains.kotlin.ir.backend.jklib.JKlibIrMangler
 import org.jetbrains.kotlin.ir.backend.jklib.JKlibModuleSerializer
-import org.jetbrains.kotlin.ir.backend.jvm.serialization.JvmIrMangler
 import org.jetbrains.kotlin.library.KlibFormat
 import org.jetbrains.kotlin.library.KotlinAbiVersion
 import org.jetbrains.kotlin.library.KotlinLibraryVersioning
 import org.jetbrains.kotlin.library.impl.BuiltInsPlatform
 import org.jetbrains.kotlin.library.loader.KlibLoader
 import org.jetbrains.kotlin.library.loader.reportLoadingProblemsIfAny
+import org.jetbrains.kotlin.library.metadata.metadataFlags
 import org.jetbrains.kotlin.library.writer.KlibWriter
 import org.jetbrains.kotlin.library.writer.includeIr
 import org.jetbrains.kotlin.library.writer.includeMetadata
 import org.jetbrains.kotlin.metadata.deserialization.BinaryVersion
 import org.jetbrains.kotlin.metadata.deserialization.MetadataVersion
 import org.jetbrains.kotlin.metadata.jvm.deserialization.JvmProtoBufUtil
+import org.jetbrains.kotlin.jvm.environment.JvmClasspath
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.util.metadataVersion
 import org.jetbrains.kotlin.utils.KotlinPaths
 import org.jetbrains.kotlin.utils.PathUtil
 import java.io.File
-
+import kotlin.io.path.Path
+import kotlin.io.path.absolute
+import kotlin.io.path.absolutePathString
+import kotlin.io.path.pathString
 
 object JKlibConfigurationPhase : AbstractConfigurationPhase<K2JKlibCompilerArguments>(
     name = "JKlibConfigurationPhase",
@@ -102,10 +109,9 @@ object JKlibConfigurationUpdater : ConfigurationUpdater<K2JKlibCompilerArguments
                 configureJdkHomeFromSystemProperty()
             }
             configureJdkClasspathRoots()
-            val paths = PathUtil.kotlinPathsForCompiler
             if (!arguments.noStdlib) {
                 getLibraryFromHome(
-                    paths,
+                    kotlinPaths,
                     KotlinPaths::stdlibPath,
                     PathUtil.KOTLIN_JAVA_STDLIB_JAR,
                     configuration,
@@ -115,7 +121,7 @@ object JKlibConfigurationUpdater : ConfigurationUpdater<K2JKlibCompilerArguments
                     add(JVMConfigurationKeys.ADDITIONAL_JAVA_MODULES, "kotlin.stdlib")
                 }
                 getLibraryFromHome(
-                    paths,
+                    kotlinPaths,
                     KotlinPaths::scriptRuntimePath,
                     PathUtil.KOTLIN_JAVA_SCRIPT_RUNTIME_JAR,
                     configuration,
@@ -127,7 +133,7 @@ object JKlibConfigurationUpdater : ConfigurationUpdater<K2JKlibCompilerArguments
             }
             if (!arguments.noReflect && !arguments.noStdlib) {
                 getLibraryFromHome(
-                    paths,
+                    kotlinPaths,
                     KotlinPaths::reflectPath,
                     PathUtil.KOTLIN_JAVA_REFLECT_JAR,
                     configuration,
@@ -138,10 +144,7 @@ object JKlibConfigurationUpdater : ConfigurationUpdater<K2JKlibCompilerArguments
                 }
             }
             arguments.klibLibraries?.let { libraries ->
-                put(
-                    JVMConfigurationKeys.KLIB_PATHS,
-                    libraries.split(File.pathSeparator.toRegex()).filterNot(String::isEmpty),
-                )
+                klibPaths = libraries.split(File.pathSeparator.toRegex()).filterNot(String::isEmpty)
             }
             for (path in arguments.classpath?.split(File.pathSeparatorChar).orEmpty()) {
                 add(CLIConfigurationKeys.CONTENT_ROOTS, JvmClasspathRoot(File(path)))
@@ -159,6 +162,19 @@ object JKlibConfigurationUpdater : ConfigurationUpdater<K2JKlibCompilerArguments
                     )
                 }
             }
+
+            arguments.jvmTarget?.let { jvmTargetValue ->
+                val jvmTarget = JvmTarget.fromString(jvmTargetValue)
+                if (jvmTarget != null) {
+                    put(JVMConfigurationKeys.JVM_TARGET, jvmTarget)
+                } else {
+                    configuration.report(
+                        COMPILER_ARGUMENTS_ERROR,
+                        "Unknown JVM target version: $jvmTargetValue\n" +
+                                "Supported versions: ${JvmTarget.supportedValues().joinToString { it.description }}"
+                    )
+                }
+            }
         }
 
         val moduleName = arguments.moduleName ?: JvmProtoBufUtil.DEFAULT_MODULE_NAME
@@ -168,7 +184,15 @@ object JKlibConfigurationUpdater : ConfigurationUpdater<K2JKlibCompilerArguments
         configuration.renderDiagnosticInternalName = arguments.renderInternalDiagnosticNames
 
         arguments.destination?.let { configuration.jklibOutputDestination = it }
+        configuration.jklibCompileIr = arguments.compileIr
         arguments.friendModules?.let { configuration.friendPaths = it.split(File.pathSeparator).filterNot(String::isEmpty) }
+
+        // TODO(KT-87172): call configuration.setupCommonKlibArguments() instead of manual setup.
+        configuration.zipFileSystemAccessor = arguments.getZipFileSystemAccessor(
+            zipFileAccessorCacheLimitArgument = K2JKlibCompilerArguments::klibZipFileAccessorCacheLimit,
+            configuration = configuration,
+            rootDisposable = input.rootDisposable,
+        )
     }
 }
 
@@ -195,7 +219,11 @@ object JKlibFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact,
 
         val klibFiles = configuration.klibPaths
 
-        val klibLoadingResult = KlibLoader { libraryPaths(klibFiles) }.load()
+        val klibLoadingResult =
+            KlibLoader {
+                libraryPaths(klibFiles)
+                configuration.zipFileSystemAccessor?.let { zipFileSystemAccessor(it) }
+            }.load()
         klibLoadingResult.reportLoadingProblemsIfAny { _, message ->
             configuration.report(CLASSPATH_RESOLUTION_ERROR, message)
         }
@@ -209,11 +237,11 @@ object JKlibFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact,
         val libraryList = DependencyListForCliModule.build(Name.identifier(moduleName)) {
             dependencies(configuration.jvmClasspathRoots.map { it.absolutePath })
             dependencies(configuration.jvmModularRoots.map { it.absolutePath })
-            dependencies(resolvedLibraries.map { it.libraryFile.absolutePath })
+            dependencies(resolvedLibraries.map { it.path.absolutePathString() })
             friendDependencies(configuration.friendPaths)
         }
 
-        val librariesScope = projectEnvironment.getSearchScopeForProjectLibraries()
+        val librariesClasspath = JvmClasspath.ProjectLibraries()
 
         val rootModuleName = Name.special("<$moduleName>")
 
@@ -228,22 +256,20 @@ object JKlibFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact,
             metadataCompilationMode = false,
             isCommonSource = groupedSources.isCommonSourceForLt,
             fileBelongsToModule = groupedSources.fileBelongsToModuleForLt,
-            librariesScope = librariesScope,
+            librariesClasspath = librariesClasspath,
         )
 
         val outputs = sessionsWithSources.map { (session, files) ->
             val firFiles = session.buildFirViaLightTree(
                 files,
                 diagnosticsReporter,
+                useMultiplatformParsing = false,
                 reportFilesAndLines = null
             )
             resolveAndCheckFir(session, firFiles, diagnosticsReporter)
         }
 
         outputs.runPlatformCheckers(diagnosticsReporter)
-
-        val firFiles = outputs.flatMap { it.fir }
-        checkKotlinPackageUsageForLightTree(configuration, firFiles)
 
         return JKlibFrontendPipelineArtifact(
             AllModulesFrontendOutput(outputs), configuration, projectEnvironment,
@@ -260,7 +286,7 @@ object JKlibFir2IrPipelinePhase : PipelinePhase<JKlibFrontendPipelineArtifact, J
         val configuration = input.configuration
         val firResult = input.frontendOutput
         val diagnosticsReporter = configuration.diagnosticsCollector
-        val fir2IrExtensions = JvmFir2IrExtensions(configuration)
+        val fir2IrExtensions = JvmFir2IrExtensions()
         val irGenerationExtensions = configuration.getCompilerExtensions(IrGenerationExtension)
 
         val fir2IrResult = firResult.convertToIrAndActualize(
@@ -292,12 +318,11 @@ private fun AllModulesFrontendOutput.convertToIrAndActualize(
         fir2IrExtensions,
         fir2IrConfiguration,
         irGeneratorExtensions,
-        // TODO(KT-86203): Check if JKlibIrMangler should not be used here.
-        JvmIrMangler,
+        JKlibIrMangler(),
         FirJvmVisibilityConverter,
         DefaultBuiltIns.Instance,
         ::JvmIrTypeSystemContext,
-        JvmIrSpecialAnnotationSymbolProvider,
+        ::JvmIrSpecialAnnotationSymbolProvider,
         if (configuration.languageVersionSettings.getFlag(AnalysisFlags.stdlibCompilation)) {
             { emptyList() }
         } else {
@@ -314,7 +339,7 @@ object JKlibKlibSerializationPhase : PipelinePhase<JKlibFir2IrPipelineArtifact, 
         val fir2IrResult = input.result
         val configuration = input.configuration
         val diagnosticsReporter = configuration.diagnosticsCollector
-        val destination = File(configuration.jklibOutputDestination ?: "result.klib")
+        val destination = Path(configuration.jklibOutputDestination ?: "result.klib").absolute()
 
         val serializerOutput = serializeModuleIntoKlib(
             moduleName = fir2IrResult.irModuleFragment.name.asString(),
@@ -345,19 +370,82 @@ object JKlibKlibSerializationPhase : PipelinePhase<JKlibFir2IrPipelineArtifact, 
         )
 
         KlibWriter {
-            format(KlibFormat.ZipArchive)
+            // Skip ZIP archive creation and write directly to a directory for better performance when the generated Klib is immediately
+            // deserialized.
+            format(if (configuration.jklibCompileIr) KlibFormat.Directory else KlibFormat.ZipArchive)
             manifest {
                 moduleName(configuration.moduleName ?: JvmProtoBufUtil.DEFAULT_MODULE_NAME)
                 versions(versions)
                 platformAndTargets(BuiltInsPlatform.JKLIB, emptyList())
+                metadataFlags(configuration.languageVersionSettings)
             }
             includeMetadata(serializerOutput.serializedMetadata ?: error("expected serialized metadata"))
             includeIr(serializerOutput.serializedIr)
-        }.writeTo(destination.absolutePath)
+        }.writeTo(destination)
 
 
         return JKlibSerializationArtifact(
-            destination.absolutePath,
+            destination.pathString,
+            configuration,
+            input.projectEnvironment,
+            input.rootDisposable,
+        )
+    }
+}
+
+object JKlibMetadataSerializationPhase : PipelinePhase<JKlibFrontendPipelineArtifact, JKlibSerializationArtifact>(
+    name = "JKlibMetadataSerializationPhase",
+    postActions = setOf(CheckCompilationErrors.CheckDiagnosticCollector)
+) {
+    override fun executePhase(input: JKlibFrontendPipelineArtifact): JKlibSerializationArtifact {
+        val configuration = input.configuration
+        val diagnosticsReporter = configuration.diagnosticsCollector
+        val destination = Path(configuration.jklibOutputDestination ?: "result.klib").absolute()
+
+        val rawModuleName = configuration.moduleName ?: JvmProtoBufUtil.DEFAULT_MODULE_NAME
+        val moduleName = Name.special("<$rawModuleName>").asString()
+
+        val serializerOutput = serializeModuleIntoKlib(
+            moduleName = moduleName,
+            irModuleFragment = null,
+            configuration = configuration,
+            diagnosticReporter = KtDiagnosticReporterWithImplicitIrBasedContext(
+                diagnosticsReporter.deduplicating(),
+                configuration.languageVersionSettings
+            ),
+            cleanFiles = emptyList(),
+            dependencies = emptyList(),
+            createModuleSerializer = { error("createModuleSerializer should not be called for metadata-only serialization") },
+            metadataSerializer = Fir2KlibMetadataSerializer(
+                configuration,
+                input.frontendOutput.outputs,
+                fir2IrActualizedResult = null,
+                exportKDoc = false,
+                produceHeaderKlib = true,
+            ),
+        )
+
+        val versions = KotlinLibraryVersioning(
+            abiVersion = KotlinAbiVersion.CURRENT,
+            compilerVersion = KotlinCompilerVersion.getVersion(),
+            metadataVersion = configuration.metadataVersion(),
+        )
+
+        KlibWriter {
+            format(KlibFormat.ZipArchive)
+            manifest {
+                moduleName(rawModuleName)
+                versions(versions)
+                platformAndTargets(BuiltInsPlatform.JKLIB, emptyList())
+                metadataFlags(configuration.languageVersionSettings)
+            }
+            includeMetadata(serializerOutput.serializedMetadata ?: error("expected serialized metadata"))
+            // serializedIr is null for metadata-only serialization; includeIr(null) is a no-op.
+            includeIr(serializerOutput.serializedIr)
+        }.writeTo(destination)
+
+        return JKlibSerializationArtifact(
+            destination.pathString,
             configuration,
             input.projectEnvironment,
             input.rootDisposable,

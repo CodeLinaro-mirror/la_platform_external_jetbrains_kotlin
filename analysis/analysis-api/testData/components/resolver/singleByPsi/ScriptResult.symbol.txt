@@ -1,7 +1,8 @@
 KtNameReferenceExpression(16,26): '`$$result`'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val $$result: kotlin.Int
     ]

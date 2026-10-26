@@ -113,39 +113,6 @@ fun main(args: Array<String>) {
                 model("contentAndResolutionScopesProviders", recursive = false, pattern = TestGeneratorUtil.KT_OR_KTS)
             }
 
-            // Modifiable PSI tests must not be generated until KT-63650 is fixed.
-//        testClass<AbstractDeclarationModificationServiceCallExpressionCalleeResilienceTest> {
-//            model(
-//                "declarationModificationService/psiResilience/callExpression",
-//                recursive = false,
-//                pattern = TestGeneratorUtil.KT_WITHOUT_DOTS_IN_NAME,
-//            )
-//        }
-//
-//        testClass<AbstractDeclarationModificationServiceDotQualifiedExpressionReceiverResilienceTest> {
-//            model(
-//                "declarationModificationService/psiResilience/dotQualifiedExpression",
-//                recursive = false,
-//                pattern = TestGeneratorUtil.KT_WITHOUT_DOTS_IN_NAME,
-//            )
-//        }
-//
-//        testClass<AbstractDeclarationModificationServiceDotQualifiedExpressionSelectorResilienceTest> {
-//            model(
-//                "declarationModificationService/psiResilience/dotQualifiedExpression",
-//                recursive = false,
-//                pattern = TestGeneratorUtil.KT_WITHOUT_DOTS_IN_NAME,
-//            )
-//        }
-//
-//        testClass<AbstractDeclarationModificationServicePropertyDeclarationInitializerResilienceTest> {
-//            model(
-//                "declarationModificationService/psiResilience/propertyDeclaration",
-//                recursive = false,
-//                pattern = TestGeneratorUtil.KT_WITHOUT_DOTS_IN_NAME,
-//            )
-//        }
-
             testClass<AbstractSourceLikeFileStructureTest> {
                 model("fileStructure", pattern = TestGeneratorUtil.KT_OR_KTS)
             }
@@ -175,11 +142,11 @@ fun main(args: Array<String>) {
             }
 
             testClass<AbstractSourcePartialRawFirBuilderTestCase> {
-                model("partialRawBuilder", testMethod = "doRawFirTest")
+                model("partialRawBuilder")
             }
 
             testClass<AbstractOutOfContentRootPartialRawFirBuilderTestCase> {
-                model("partialRawBuilder", testMethod = "doRawFirTest")
+                model("partialRawBuilder")
             }
 
             testClass<AbstractSourceLikeGetOrBuildFirTest> {
@@ -226,6 +193,10 @@ fun main(args: Array<String>) {
                 model("contextCollector", pattern = TestGeneratorUtil.KTS)
             }
 
+            testClass<AbstractCustomScriptDefinitionConfigurationRefinementTest> {
+                model("scriptConfigurationRefinement", pattern = TestGeneratorUtil.KTS)
+            }
+
             testClass<AbstractResolveExtensionDisposalAfterModificationEventTest> {
                 model("resolveExtensionDisposal")
             }
@@ -255,13 +226,13 @@ fun main(args: Array<String>) {
                     model("compilerLikeAnalysis", pattern = TestGeneratorUtil.KT_WITHOUT_DOTS_IN_NAME)
                 }
 
-                testClass<AbstractLLDiagnosticsTest> {
+                testClass<AbstractLLDiagnosticsTest>("LLDiagnosticsCompilerLikeTestGenerated") {
                     modelInit()
                 }
-                testClass<AbstractLLReversedDiagnosticsTest> {
+                testClass<AbstractLLReversedDiagnosticsTest>("LLReversedDiagnosticsCompilerLikeTestGenerated") {
                     modelInit()
                 }
-                testClass<AbstractLLPartialDiagnosticsTest> {
+                testClass<AbstractLLPartialDiagnosticsTest>("LLPartialDiagnosticsCompilerLikeTestGenerated") {
                     modelInit()
                 }
             }

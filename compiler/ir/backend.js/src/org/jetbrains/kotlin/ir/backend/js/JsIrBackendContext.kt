@@ -15,10 +15,8 @@ import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.languageVersionSettings
 import org.jetbrains.kotlin.config.phaseConfig
 import org.jetbrains.kotlin.config.phaser.PhaseConfig
-import org.jetbrains.kotlin.descriptors.ModuleDescriptor
 import org.jetbrains.kotlin.ir.IrBuiltIns
 import org.jetbrains.kotlin.ir.KtDiagnosticReporterWithImplicitIrBasedContext
-import org.jetbrains.kotlin.ir.ObsoleteDescriptorBasedAPI
 import org.jetbrains.kotlin.ir.backend.js.lower.JsInnerClassesSupport
 import org.jetbrains.kotlin.ir.backend.js.transformers.irToJs.JsPolyfills
 import org.jetbrains.kotlin.ir.backend.js.utils.*
@@ -39,12 +37,11 @@ import org.jetbrains.kotlin.types.Variance
 import org.jetbrains.kotlin.utils.filterIsInstanceMapNotNull
 import java.util.*
 
-@OptIn(ObsoleteDescriptorBasedAPI::class)
 class JsIrBackendContext(
-    val module: ModuleDescriptor,
+    val irModule: IrModuleFragment,
     override val irBuiltIns: IrBuiltIns,
     override val symbolTable: SymbolTable,
-    override val configuration: CompilerConfiguration, // TODO: remove configuration from backend context
+    override val configuration: CompilerConfiguration,
     val dceRuntimeDiagnostic: RuntimeDiagnostic? = null,
     val safeExternalBoolean: Boolean = false,
     val safeExternalBooleanDiagnostic: RuntimeDiagnostic? = null,
@@ -52,7 +49,7 @@ class JsIrBackendContext(
 ) : JsCommonBackendContext {
     val phaseConfig = configuration.phaseConfig ?: PhaseConfig()
 
-    val polyfills = JsPolyfills()
+    val polyfills = JsPolyfills(configuration)
     val globalIrInterner = IrInterningService()
 
     val minimizedNameGenerator: MinimizedNameGenerator =
@@ -69,7 +66,6 @@ class JsIrBackendContext(
 
     override var inVerbosePhase: Boolean = false
 
-    val devMode = configuration[JSConfigurationKeys.DEVELOPER_MODE] ?: false
     override val es6mode = configuration[JSConfigurationKeys.USE_ES6_CLASSES] ?: false
 
     val callMain = configuration.callMain
@@ -79,10 +75,13 @@ class JsIrBackendContext(
 
     override val additionalExportedDeclarations = hashSetOf<IrDeclaration>()
 
-    override val bodilessBuiltInsPackageFragment: IrPackageFragment = IrExternalPackageFragmentImpl(
-        DescriptorlessExternalPackageFragmentSymbol(),
-        FqName("kotlin")
-    )
+    override val bodilessBuiltInsPackageFragment: IrPackageFragment by lazy {
+        IrExternalPackageFragmentImpl(
+            DescriptorlessExternalPackageFragmentSymbol(),
+            FqName("kotlin"),
+            module = irBuiltIns.moduleFragment,
+        )
+    }
 
     val packageLevelJsModules = hashSetOf<IrFile>()
 
@@ -166,4 +165,6 @@ class JsIrBackendContext(
     )
 
     internal var nextAssociatedObjectKey = 0
+
+    override var effectAnalysisFinished = false
 }

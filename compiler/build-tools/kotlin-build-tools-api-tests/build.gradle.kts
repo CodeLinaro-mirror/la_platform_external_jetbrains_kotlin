@@ -1,81 +1,101 @@
-import org.jetbrains.kotlin.testFederation.SmokeTestConfig
-import org.jetbrains.kotlin.testFederation.TemporaryTestFederationApi
-import org.jetbrains.kotlin.testFederation.smokeTestConfig
 import org.jetbrains.kotlin.tooling.core.KotlinToolingVersion
 
 plugins {
+    id("common-configuration")
     kotlin("jvm")
     `jvm-test-suite`
     id("test-symlink-transformation")
-    id("project-tests-convention")
     id("test-inputs-check")
 }
 
-val noArgCompilerPlugin = configurations.dependencyScope("noArgCompilerPlugin")
-val assignmentCompilerPlugin = configurations.dependencyScope("assignmentCompilerPlugin")
-val serializationCompilerPlugin = configurations.dependencyScope("serializationCompilerPlugin")
-val serializationCore = configurations.dependencyScope("serializationCore")
-
-val noArgCompilerPluginResolvable = configurations.resolvable("noArgCompilerPluginResolvable") {
-    extendsFrom(noArgCompilerPlugin.get())
-}
-val assignmentCompilerPluginResolvable = configurations.resolvable("assignmentCompilerPluginResolvable") {
-    extendsFrom(assignmentCompilerPlugin.get())
-}
-val serializationCompilerPluginResolvable = configurations.resolvable("serializationCompilerPluginResolvable") {
-    extendsFrom(serializationCompilerPlugin.get())
-}
-val serializationCoreResolvable = configurations.resolvable("serializationCoreResolvable") {
-    extendsFrom(serializationCore.get())
-}
-
-val buildToolsApiImpl = configurations.dependencyScope("buildToolsApiImpl")
-val buildToolsApiImplResolvable = configurations.resolvable("buildToolsApiImplResolvable") {
-    extendsFrom(buildToolsApiImpl.get())
-}
-
-val jsStdlibImpl = configurations.dependencyScope("jsStdlibImpl")
-val jsStdlibImplResolvable = configurations.resolvable("jsStdlibImplResolvable") {
-    extendsFrom(jsStdlibImpl.get())
-    attributes {
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "kotlin-runtime"))
-        attribute(Attribute.of("org.jetbrains.kotlin.platform.type", String::class.java), "js")
+val noArgCompilerPlugin = configurations.detachedConfiguration(
+    dependencies.project(":kotlin-noarg-compiler-plugin.embeddable")
+)
+val assignmentCompilerPlugin = configurations.detachedConfiguration(
+    dependencies.project(":kotlin-assignment-compiler-plugin.embeddable")
+)
+val serializationCompilerPlugin = configurations.detachedConfiguration(
+    dependencies.project(":kotlinx-serialization-compiler-plugin.embeddable")
+)
+val serializationCore = configurations.detachedConfiguration(
+    libs.kotlinx.serialization.core.asProvider().get()
+)
+val pluginSandbox = configurations.detachedConfiguration(
+    dependencies.project(":plugins:plugin-sandbox")
+)
+val scriptingCompilerPlugin = configurations.detachedConfiguration(
+    dependencies.project(":kotlin-scripting-compiler-embeddable")
+)
+val unpackedResources = configurations.detachedConfiguration(
+    dependencies.project(":compiler:build-tools:kotlin-build-tools-api-tests").apply {
+        isTransitive = false
     }
-}
-
-val wasmStdlibImpl = configurations.dependencyScope("wasmStdlibImpl")
-val wasmStdlibImplResolvable = configurations.resolvable("wasmStdlibImplResolvable") {
-    extendsFrom(wasmStdlibImpl.get())
-    attributes {
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "kotlin-runtime"))
-        attribute(Attribute.of("org.jetbrains.kotlin.platform.type", String::class.java), "wasm")
-        attribute(Attribute.of("org.jetbrains.kotlin.wasm.target", String::class.java), "js")
-    }
-}
-
-val metadataStdlibImpl = configurations.dependencyScope("metadataStdlibImpl")
-val metadataStdlibImplResolvable = configurations.resolvable("metadataStdlibImplResolvable") {
-    extendsFrom(metadataStdlibImpl.get())
-    attributes {
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "kotlin-runtime"))
-        attribute(Attribute.of("org.jetbrains.kotlin.platform.type", String::class.java), "common")
-    }
-}
-
-val scriptingCompilerPlugin = configurations.dependencyScope("scriptingCompilerPlugin")
-val scriptingCompilerPluginResolvable = configurations.resolvable("scriptingCompilerPluginResolvable") {
-    extendsFrom(scriptingCompilerPlugin.get())
-}
-
-val unpackedResources by configurations.dependencyScope("unpackedResources")
-val unpackedResourcesResolvable by configurations.resolvable("unpackedResourcesResolvable") {
-    // Wire the dependency declarations
-    extendsFrom(unpackedResources)
-    // These attributes must be compatible with the producer
+).apply {
     attributes {
         attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.RESOURCES))
     }
 }
+
+class PlatformDefinition(
+    val name: String,
+    val attributesAction: AttributeContainer.() -> Unit,
+    val classpathProperty: String,
+) {
+    val configurationsCache = mutableMapOf<String, Configuration>()
+
+    fun getOrCreateConfiguration(version: String = ""): Configuration = configurationsCache.computeIfAbsent(version) {
+        configurations.detachedConfiguration(
+            if (version.isEmpty()) {
+                dependencies.project(":kotlin-stdlib")
+            } else {
+                dependencies.create("org.jetbrains.kotlin:kotlin-stdlib:$version")
+            }
+        ).apply {
+            attributes(attributesAction)
+        }
+    }
+
+    fun addClasspathProperty(test: Test, configuration: Configuration) {
+        test.addClasspathProperty(configuration, classpathProperty)
+    }
+}
+
+val platforms = listOf(
+    PlatformDefinition(
+        "js",
+        {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "kotlin-runtime"))
+            attribute(Attribute.of("org.jetbrains.kotlin.platform.type", String::class.java), "js")
+        },
+        "kotlin.build-tools-api.test.jsStdlibClasspath",
+    ),
+    PlatformDefinition(
+        "wasm",
+        {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "kotlin-runtime"))
+            attribute(Attribute.of("org.jetbrains.kotlin.platform.type", String::class.java), "wasm")
+            attribute(Attribute.of("org.jetbrains.kotlin.wasm.target", String::class.java), "js")
+        },
+        "kotlin.build-tools-api.test.wasmStdlibClasspath",
+    ),
+    PlatformDefinition(
+        "wasmWasi",
+        {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "kotlin-runtime"))
+            attribute(Attribute.of("org.jetbrains.kotlin.platform.type", String::class.java), "wasm")
+            attribute(Attribute.of("org.jetbrains.kotlin.wasm.target", String::class.java), "wasi")
+        },
+        "kotlin.build-tools-api.test.wasmWasiStdlibClasspath",
+    ),
+    PlatformDefinition(
+        "metadata",
+        {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class, "kotlin-runtime"))
+            attribute(Attribute.of("org.jetbrains.kotlin.platform.type", String::class.java), "common")
+        },
+        "kotlin.build-tools-api.test.metadataStdlibClasspath"
+    )
+)
 
 dependencies {
     api(kotlinStdlib())
@@ -83,30 +103,18 @@ dependencies {
     compileOnly(project(":compiler:build-tools:kotlin-build-tools-api"))
     compileOnly(project(":compiler:build-tools:kotlin-build-tools-compat"))
     api(testFixtures(project(":compiler:test-infrastructure-utils"))) // for `@TestDataPath`/`@TestMetadata`
+    api(project(":repo:test-runtime"))
 
     api(platform(libs.junit.bom))
     compileOnly(libs.junit.jupiter.engine)
     compileOnly(libs.junit.jupiter.params)
     testRuntimeOnly(libs.junit.platform.launcher)
-    noArgCompilerPlugin(project(":kotlin-noarg-compiler-plugin.embeddable"))
-    assignmentCompilerPlugin(project(":kotlin-assignment-compiler-plugin.embeddable"))
-    scriptingCompilerPlugin(project(":kotlin-scripting-compiler-embeddable"))
-    serializationCompilerPlugin(project(":kotlinx-serialization-compiler-plugin.embeddable"))
-    serializationCore(libs.kotlinx.serialization.core)
-    buildToolsApiImpl(project(":compiler:build-tools:kotlin-build-tools-compat"))
-    buildToolsApiImpl(project(":compiler:build-tools:kotlin-build-tools-impl"))
-    buildToolsApiImpl(project(":compiler:build-tools:kotlin-build-tools-cri-impl"))
-    unpackedResources(project(":compiler:build-tools:kotlin-build-tools-api-tests")) {
-        isTransitive = false
-    }
-    jsStdlibImpl(project(":kotlin-stdlib"))
-    wasmStdlibImpl(project(":kotlin-stdlib"))
-    metadataStdlibImpl(project(":kotlin-stdlib"))
 }
 
 kotlin {
     compilerOptions {
         optIn.add("org.jetbrains.kotlin.buildtools.api.ExperimentalBuildToolsApi")
+        optIn.add("org.jetbrains.kotlin.buildtools.api.DelicateBuildToolsApi")
         optIn.add("kotlin.ExperimentalStdlibApi")
         optIn.add("kotlin.io.path.ExperimentalPathApi")
         freeCompilerArgs.add("-Xcontext-parameters")
@@ -115,22 +123,19 @@ kotlin {
 
 val compatibilityTestsVersions = listOf(
     BuildToolsVersion(KotlinToolingVersion(project.version.toString()), isCurrent = true),
-    BuildToolsVersion(KotlinToolingVersion(2, 1, 20, null)),
     BuildToolsVersion(KotlinToolingVersion(2, 2, 21, null)),
     BuildToolsVersion(KotlinToolingVersion(2, 3, 0, null)),
     BuildToolsVersion(KotlinToolingVersion(2, 3, 10, null)),
-    BuildToolsVersion(KotlinToolingVersion(2, 3, 20, null)),
+    BuildToolsVersion(KotlinToolingVersion(2, 3, 21, null)),
     BuildToolsVersion(KotlinToolingVersion(2, 4, 0, null)),
+    BuildToolsVersion(KotlinToolingVersion(2, 4, 10, null)),
+    BuildToolsVersion(KotlinToolingVersion(2, 4, 20, null)),
 )
 
 val compatibilityTestsExcludedVersions = listOf(
-    BuildToolsVersion(KotlinToolingVersion(2, 3, 21, null)),
     BuildToolsVersion(KotlinToolingVersion(2, 2, 20, null)),
     BuildToolsVersion(KotlinToolingVersion(2, 2, 10, null)),
     BuildToolsVersion(KotlinToolingVersion(2, 2, 0, null)),
-    BuildToolsVersion(KotlinToolingVersion(2, 1, 21, null)),
-    BuildToolsVersion(KotlinToolingVersion(2, 1, 10, null)),
-    BuildToolsVersion(KotlinToolingVersion(2, 1, 0, null)),
 )
 
 class BuildToolsVersion(val version: KotlinToolingVersion, val isCurrent: Boolean = false) {
@@ -138,9 +143,6 @@ class BuildToolsVersion(val version: KotlinToolingVersion, val isCurrent: Boolea
 }
 
 val COMPILER_CLASSPATH_PROPERTY = "kotlin.build-tools-api.test.compilerClasspath"
-val JS_STDLIB_CLASSSPATH_PROPERTY = "kotlin.build-tools-api.test.jsStdlibClasspath"
-val WASM_STDLIB_CLASSSPATH_PROPERTY = "kotlin.build-tools-api.test.wasmStdlibClasspath"
-val METADATA_STDLIB_CLASSSPATH_PROPERTY = "kotlin.build-tools-api.test.metadataStdlibClasspath"
 
 fun Test.ensureExecutedAgainstExpectedBuildToolsImplVersion(version: BuildToolsVersion) {
     if (version.isCurrent) return
@@ -195,45 +197,34 @@ val businessLogicTestSuits = setOf(
     "testKotlinLogger",
     "testDefaultOptions",
     "testDaemonOptions",
-    "testInternalInputsTracker",
+    "testJps",
     "testAbiValidation",
     "testRestrictedArguments",
+    "testArgumentParsingWarnings",
+    "testClasspathMetadata",
+    "testBuildSession",
 )
 
-fun JvmTestSuite.addSnapshotBuildToolsImpl() {
-    targets.all {
-        testTask.configure {
-            addClasspathProperty(buildToolsApiImplResolvable.get(), COMPILER_CLASSPATH_PROPERTY)
-            addClasspathProperty(jsStdlibImplResolvable.get(), JS_STDLIB_CLASSSPATH_PROPERTY)
-            addClasspathProperty(wasmStdlibImplResolvable.get(), WASM_STDLIB_CLASSSPATH_PROPERTY)
-            addClasspathProperty(metadataStdlibImplResolvable.get(), METADATA_STDLIB_CLASSSPATH_PROPERTY)
-        }
-    }
-}
-
-fun JvmTestSuite.addSpecificBuildToolsImpl(version: String) {
-    val baseName = "buildToolsApiImpl$version"
-    val resolvableSuffix = "Resolvable"
-    val configurationsExist = baseName in configurations.names
-    val resolvableConfiguration = if (configurationsExist) {
-        configurations.named("$baseName$resolvableSuffix")
-    } else {
-        val buildToolsApiImpl = configurations.dependencyScope(baseName)
-        val buildToolsApiImplResolvable = configurations.resolvable("$baseName$resolvableSuffix") {
-            extendsFrom(buildToolsApiImpl.get())
-        }
-        project.dependencies {
-            buildToolsApiImpl(project(":compiler:build-tools:kotlin-build-tools-api"))
-            buildToolsApiImpl(project(":compiler:build-tools:kotlin-build-tools-compat"))
-            buildToolsApiImpl("org.jetbrains.kotlin:kotlin-build-tools-impl:${version}")
-        }
-        buildToolsApiImplResolvable
+val buildToolsImplConfigurationsCache = mutableMapOf<String, Configuration>()
+fun JvmTestSuite.addSpecificBuildToolsImpl(version: String = "") {
+    val compilerClasspath = buildToolsImplConfigurationsCache.computeIfAbsent(version) {
+        configurations.detachedConfiguration(
+            project.dependencies.project(":compiler:build-tools:kotlin-build-tools-compat"),
+            if (version.isEmpty()) {
+                dependencies.project(":compiler:build-tools:kotlin-build-tools-impl")
+            } else {
+                project.dependencies.create("org.jetbrains.kotlin:kotlin-build-tools-impl:${version}")
+            }
+        )
     }
 
     targets.all {
+        val platformConfigurations = platforms.associateWith { platform -> platform.getOrCreateConfiguration(version) }
         testTask.configure {
-            addClasspathProperty(resolvableConfiguration.get(), COMPILER_CLASSPATH_PROPERTY)
-            addClasspathProperty(jsStdlibImplResolvable.get(), JS_STDLIB_CLASSSPATH_PROPERTY)
+            addClasspathProperty(compilerClasspath, COMPILER_CLASSPATH_PROPERTY)
+            platformConfigurations.forEach { (platform, configuration) ->
+                platform.addClasspathProperty(this, configuration)
+            }
         }
     }
 }
@@ -244,14 +235,11 @@ testing {
             register<JvmTestSuite>(suit)
         }
 
-        var configuredIdeaSourceSets = false
         for (implVersion in compatibilityTestsVersions) {
             register<JvmTestSuite>("testCompatibility${implVersion}") {
-                if (!kotlinBuildProperties.isInIdeaSync.get() || !configuredIdeaSourceSets) {
-                    sources.configureCompatibilitySourceDirectories("testCompatibility")
-                }
+                sources.configureCompatibilitySourceDirectories("testCompatibility")
                 if (implVersion.isCurrent) {
-                    addSnapshotBuildToolsImpl()
+                    addSpecificBuildToolsImpl()
                 } else {
                     addSpecificBuildToolsImpl(implVersion.toString())
                 }
@@ -259,25 +247,16 @@ testing {
                     projectTests {
                         testTask(
                             taskName = testTask.name,
-                            jUnitMode = JUnitMode.JUnit5,
                             javaLauncher = JdkMajorVersion.JDK_1_8,
-                            skipInLocalBuild = false
+                            skipInLocalBuild = false,
+                            garbageCollector = GarbageCollector.Parallel
                         ) {
-                            @OptIn(TemporaryTestFederationApi::class)
-                            smokeTestConfig = SmokeTestConfig.RunAllTests
-
                             ensureExecutedAgainstExpectedBuildToolsImplVersion(implVersion)
                             systemProperty("kotlin.build-tools-api.log.level", "DEBUG")
-                            testInputsCheck {
-                                if (implVersion.version < KotlinToolingVersion(2, 2, 0, "snapshot")) {
-                                    extraPermissions.add("permission java.util.PropertyPermission \"*\", \"read,write\";")
-                                }
-                            }
                         }
                     }
                 }
             }
-            configuredIdeaSourceSets = true
         }
 
         withType<JvmTestSuite>().configureEach configureSuit@{
@@ -287,11 +266,10 @@ testing {
 
                 implementation(project())
                 implementation(project(":kotlin-tooling-core"))
-                implementation(project(":compiler:test-security-manager"))
                 implementation(project(":compiler:build-tools:kotlin-build-tools-api"))
                 implementation(project(":compiler:arguments"))
                 if (isRegular) {
-                    addSnapshotBuildToolsImpl()
+                    addSpecificBuildToolsImpl()
                 }
             }
 
@@ -300,9 +278,8 @@ testing {
                     projectTests {
                         testTask(
                             taskName = testTask.name,
-                            jUnitMode = JUnitMode.JUnit5,
-                            javaLauncher = JdkMajorVersion.JDK_1_8,
-                            skipInLocalBuild = false
+                            skipInLocalBuild = false,
+                            garbageCollector = GarbageCollector.Parallel
                         ) {
                             systemProperty("kotlin.build-tools-api.log.level", "DEBUG")
 
@@ -314,21 +291,7 @@ testing {
                         "kotlin.daemon.custom.run.files.path.for.tests",
                         "build/daemon"
                     )
-                    addClasspathProperty(unpackedResourcesResolvable, "kotlin.test.templates.classpath")
-                    testInputsCheck {
-                        with(extraPermissions) {
-                            add("permission java.net.SocketPermission \"localhost\", \"connect,resolve,accept\";")
-                            add("permission java.util.PropertyPermission \"java.rmi.server.hostname\", \"write\";")
-
-                            // paths below are not expected to exist,
-                            // these are here to pass some implicit `exists()` checks in the Kotlin compiler
-                            add("permission java.io.FilePermission \"<no_path>/lib\", \"read\";")
-                            add("permission java.io.FilePermission \"./kotlin-scripting-compiler.jar\", \"read\";")
-                            add("permission java.io.FilePermission \"./kotlin-scripting-compiler-impl.jar\", \"read\";")
-                            add("permission java.io.FilePermission \"./kotlin-scripting-common.jar\", \"read\";")
-                            add("permission java.io.FilePermission \"./kotlin-scripting-jvm.jar\", \"read\";")
-                        }
-                    }
+                    addClasspathProperty(unpackedResources, "kotlin.test.templates.classpath")
                 }
             }
         }
@@ -359,9 +322,9 @@ testing {
             }
         }
 
-        named<JvmTestSuite>("testInternalInputsTracker") {
+        named<JvmTestSuite>("testJps") {
             dependencies {
-                implementation(project(":compiler:build-tools:kotlin-build-tools-impl"))
+                implementation(project(":compiler:build-tools:kotlin-build-tools-api-jps"))
             }
         }
 
@@ -378,11 +341,12 @@ testing {
             }
             targets.all {
                 testTask.configure {
-                    addClasspathProperty(noArgCompilerPluginResolvable.get(), "NOARG_COMPILER_PLUGIN")
-                    addClasspathProperty(assignmentCompilerPluginResolvable.get(), "ASSIGNMENT_COMPILER_PLUGIN")
-                    addClasspathProperty(scriptingCompilerPluginResolvable.get(), "SCRIPTING_COMPILER_PLUGIN")
-                    addClasspathProperty(serializationCompilerPluginResolvable.get(), "SERIALIZATION_COMPILER_PLUGIN")
-                    addClasspathProperty(serializationCoreResolvable.get(), "SERIALIZATION_CORE")
+                    addClasspathProperty(noArgCompilerPlugin, "NOARG_COMPILER_PLUGIN")
+                    addClasspathProperty(assignmentCompilerPlugin, "ASSIGNMENT_COMPILER_PLUGIN")
+                    addClasspathProperty(scriptingCompilerPlugin, "SCRIPTING_COMPILER_PLUGIN")
+                    addClasspathProperty(serializationCompilerPlugin, "SERIALIZATION_COMPILER_PLUGIN")
+                    addClasspathProperty(serializationCore, "SERIALIZATION_CORE")
+                    addClasspathProperty(pluginSandbox, "PLUGIN_SANDBOX")
 
                     // those classes use compileOnly dependency on scripting and should not be considered as containing test classes to avoid runtime failures
                     exclude(
@@ -432,5 +396,14 @@ fun Project.checkCompatibilityCoverage(
             compatibilityTestsVersions.joinToString(",") { it.toString() },
             compatibilityTestsExcludedVersions.joinToString(",") { it.toString() },
         )
+    }
+}
+
+tasks.register("resolveDependencies") {
+    description = "Resolves dependencies (for dependency verification or populating caches) in detached configurations."
+    doNotTrackState("The task must always re-run to ensure that all dependencies are downloaded.")
+    doLast {
+        platforms.flatMap { platform -> platform.configurationsCache.values }.forEach { it.resolve() }
+        buildToolsImplConfigurationsCache.values.forEach { it.resolve() }
     }
 }

@@ -3,8 +3,6 @@
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
-@file:OptIn(ExperimentalCompilerArgument::class)
-
 package org.jetbrains.kotlin.buildtools.internal.jvm.operations
 
 import org.jetbrains.kotlin.build.DEFAULT_KOTLIN_SOURCE_FILES_EXTENSIONS
@@ -14,9 +12,8 @@ import org.jetbrains.kotlin.build.report.metrics.BuildTimeMetric
 import org.jetbrains.kotlin.build.report.metrics.endMeasureGc
 import org.jetbrains.kotlin.build.report.metrics.startMeasureGc
 import org.jetbrains.kotlin.buildtools.api.CompilationResult
-import org.jetbrains.kotlin.buildtools.api.ProjectId
+import org.jetbrains.kotlin.buildtools.api.KotlinLogger
 import org.jetbrains.kotlin.buildtools.api.SourcesChanges
-import org.jetbrains.kotlin.buildtools.api.arguments.ExperimentalCompilerArgument
 import org.jetbrains.kotlin.buildtools.api.jvm.JvmIncrementalCompilationConfiguration
 import org.jetbrains.kotlin.buildtools.api.jvm.JvmSnapshotBasedIncrementalCompilationConfiguration
 import org.jetbrains.kotlin.buildtools.api.jvm.operations.JvmCompilationOperation
@@ -29,9 +26,12 @@ import org.jetbrains.kotlin.buildtools.internal.BaseIncrementalCompilationConfig
 import org.jetbrains.kotlin.buildtools.internal.BaseIncrementalCompilationConfigurationImpl.Companion.UNSAFE_INCREMENTAL_COMPILATION_FOR_MULTIPLATFORM
 import org.jetbrains.kotlin.buildtools.internal.arguments.CommonCompilerArgumentsImpl.Companion.LANGUAGE_VERSION
 import org.jetbrains.kotlin.buildtools.internal.arguments.CommonCompilerArgumentsImpl.Companion.X_USE_FIR_IC
-import org.jetbrains.kotlin.buildtools.internal.arguments.JvmCompilerArgumentValueAdapter
 import org.jetbrains.kotlin.buildtools.internal.arguments.JvmCompilerArgumentsImpl
 import org.jetbrains.kotlin.buildtools.internal.arguments.absolutePathStringOrThrow
+import org.jetbrains.kotlin.buildtools.internal.jps.JvmClientManagedIncrementalCompilationConfiguration
+import org.jetbrains.kotlin.buildtools.internal.jps.createCompilerServicesFacadeBase
+import org.jetbrains.kotlin.buildtools.internal.jps.getClientManagedIncrementalCompilationOptions
+import org.jetbrains.kotlin.buildtools.internal.jps.registerPlatformServices
 import org.jetbrains.kotlin.buildtools.internal.jvm.HasSnapshotBasedIcOptionsAccessor
 import org.jetbrains.kotlin.buildtools.internal.jvm.JvmSnapshotBasedIncrementalCompilationConfigurationImpl
 import org.jetbrains.kotlin.buildtools.internal.jvm.JvmSnapshotBasedIncrementalCompilationOptionsImpl
@@ -44,22 +44,19 @@ import org.jetbrains.kotlin.cli.common.arguments.K2JVMCompilerArguments
 import org.jetbrains.kotlin.cli.jvm.K2JVMCompiler
 import org.jetbrains.kotlin.cli.jvm.compiler.setupIdeaStandaloneExecution
 import org.jetbrains.kotlin.config.LanguageVersion
-import org.jetbrains.kotlin.daemon.common.CompileService
-import org.jetbrains.kotlin.daemon.common.CompilerMode
-import org.jetbrains.kotlin.daemon.common.IncrementalCompilationOptions
+import org.jetbrains.kotlin.config.Services
+import org.jetbrains.kotlin.daemon.common.*
 import org.jetbrains.kotlin.incremental.*
 import org.jetbrains.kotlin.incremental.storage.FileLocations
-import java.io.File
 import java.nio.file.Path
 
 internal class JvmCompilationOperationImpl private constructor(
     override val options: Options = Options(JvmCompilationOperation::class),
     override val sources: List<Path>,
     override val destinationDirectory: Path,
-    compilerArguments: JvmCompilerArgumentsImpl = JvmCompilerArgumentsImpl(JvmCompilerArgumentValueAdapter.getOrNull()),
-    buildIdToSessionFlagFile: MutableMap<ProjectId, File>,
+    compilerArguments: JvmCompilerArgumentsImpl = JvmCompilerArgumentsImpl(),
     private val compilerVersion: String,
-) : BaseCompilationOperationImpl<JvmCompilerArgumentsImpl, K2JVMCompilerArguments>(compilerArguments, buildIdToSessionFlagFile),
+) : BaseCompilationOperationImpl<JvmCompilerArgumentsImpl, K2JVMCompilerArguments>(compilerArguments),
     JvmCompilationOperation,
     JvmCompilationOperation.Builder,
     DeepCopyable<JvmCompilationOperationImpl> {
@@ -67,15 +64,13 @@ internal class JvmCompilationOperationImpl private constructor(
     constructor(
         sources: List<Path>,
         destinationDirectory: Path,
-        compilerArguments: JvmCompilerArgumentsImpl = JvmCompilerArgumentsImpl(JvmCompilerArgumentValueAdapter.getOrNull()),
-        buildIdToSessionFlagFile: MutableMap<ProjectId, File>,
+        compilerArguments: JvmCompilerArgumentsImpl = JvmCompilerArgumentsImpl(),
         compilerVersion: String,
     ) : this(
         options = Options(JvmCompilationOperation::class),
         sources = sources,
         destinationDirectory = destinationDirectory,
         compilerArguments = compilerArguments,
-        buildIdToSessionFlagFile = buildIdToSessionFlagFile,
         compilerVersion = compilerVersion,
     ) {
         initializeOptions(this::class, options)
@@ -91,7 +86,6 @@ internal class JvmCompilationOperationImpl private constructor(
             sources,
             destinationDirectory,
             compilerArguments.deepCopy(),
-            buildIdToSessionFlagFile,
             compilerVersion,
         )
     }
@@ -124,7 +118,7 @@ internal class JvmCompilationOperationImpl private constructor(
     @Deprecated(
         "The shrunkClasspathSnapshot parameter is no longer required.",
         replaceWith = ReplaceWith("snapshotBasedIcConfigurationBuilder(workingDirectory, sourcesChanges, dependenciesSnapshotFiles)"),
-        level = DeprecationLevel.WARNING
+        level = DeprecationLevel.ERROR
     )
     override fun snapshotBasedIcConfigurationBuilder(
         workingDirectory: Path,
@@ -152,7 +146,7 @@ internal class JvmCompilationOperationImpl private constructor(
             /**
              * The filename "shrunk-classpath-snapshot.bin" is a placeholder.
              * ClasspathSnapshotFiles uses only the parent directory (workingDirectory) to create the actual file.
-             * This logic will be cleaned up with KT-83937.
+             * This logic will be cleaned up with KT-88357.
              */
             workingDirectory.resolve("shrunk-classpath-snapshot.bin")
         )
@@ -168,9 +162,42 @@ internal class JvmCompilationOperationImpl private constructor(
     override fun createAndPrepareCompilerArguments(): K2JVMCompilerArguments =
         compilerArguments.toCompilerArguments().also { compilerArguments ->
             compilerArguments.destination = destinationDirectory.absolutePathStringOrThrow()
+            compilerArguments.incrementalCompilation = get(INCREMENTAL_COMPILATION) != null
         }
 
     override fun getIcOptionsOrNull(
+        reportCategories: Array<Int>,
+        reportSeverity: Int,
+        requestedCompilationResults: Array<Int>,
+        arguments: K2JVMCompilerArguments,
+    ): CompilationOptions? {
+        val icConfiguration = get(INCREMENTAL_COMPILATION) ?: return null
+
+        return when (icConfiguration) {
+            is JvmSnapshotBasedIncrementalCompilationConfiguration -> getSnapshotBasedIncrementalCompilationOptions(
+                reportCategories,
+                reportSeverity,
+                requestedCompilationResults,
+                arguments
+            )
+            is JvmClientManagedIncrementalCompilationConfiguration -> icConfiguration.getClientManagedIncrementalCompilationOptions(
+                reportCategories,
+                reportSeverity,
+            )
+            else -> error("Unexpected incremental compilation configuration: ${icConfiguration::class}")
+        }
+    }
+
+    override fun createCompilerServicesFacade(loggerAdapter: KotlinLoggerMessageCollectorAdapter): CompilerServicesFacadeBase {
+        val icConfiguration = get(INCREMENTAL_COMPILATION)
+        if (icConfiguration is JvmClientManagedIncrementalCompilationConfiguration) {
+            return icConfiguration.createCompilerServicesFacadeBase(loggerAdapter, cancellationHandle)
+        }
+
+        return super.createCompilerServicesFacade(loggerAdapter)
+    }
+
+    private fun getSnapshotBasedIncrementalCompilationOptions(
         reportCategories: Array<Int>,
         reportSeverity: Int,
         requestedCompilationResults: Array<Int>,
@@ -211,13 +238,21 @@ internal class JvmCompilationOperationImpl private constructor(
         )
     }
 
+
     override fun shouldCompileIncrementally(): Boolean {
-        return getIcOptionsAccessorOrNull()?.let { true } ?: false
+        return when (val icConfiguration = get(INCREMENTAL_COMPILATION)) {
+            is JvmSnapshotBasedIncrementalCompilationConfiguration -> true
+            null, is JvmClientManagedIncrementalCompilationConfiguration -> false
+            else -> error("Unexpected incremental compilation configuration: ${icConfiguration::class}")
+        }
     }
 
-    override fun compileInProcess(loggerAdapter: KotlinLoggerMessageCollectorAdapter): CompilationResult {
+    override fun compileInProcess(
+        loggerAdapter: KotlinLoggerMessageCollectorAdapter,
+        executionContext: ExecutionContext,
+    ): CompilationResult {
         setupIdeaStandaloneExecution()
-        return super.compileInProcess(loggerAdapter)
+        return super.compileInProcess(loggerAdapter, executionContext)
     }
 
     override fun createCompiler(): CLICompiler<K2JVMCompilerArguments> {
@@ -231,6 +266,7 @@ internal class JvmCompilationOperationImpl private constructor(
     override fun compileIncrementallyInProcess(
         arguments: K2JVMCompilerArguments,
         loggerAdapter: KotlinLoggerMessageCollectorAdapter,
+        executionContext: ExecutionContext,
     ): CompilationResult {
         val snapshotBasedIcOptionsAccessor = getIcOptionsAccessorOrNull() ?: error("Missing INCREMENTAL_COMPILATION option.")
         arguments.freeArgs += sources.filter { it.toFile().isJavaFile() }.map { it.absolutePathStringOrThrow() }
@@ -272,11 +308,11 @@ internal class JvmCompilationOperationImpl private constructor(
                 snapshotBasedIcOptionsAccessor,
                 classpathChanges,
                 getKotlinFilenameExtensions(),
-                icFeatures
+                icFeatures,
+                executionContext,
             )
         }
 
-        arguments.incrementalCompilation = true
         logCompilerArguments(loggerAdapter, arguments, get(COMPILER_ARGUMENTS_LOG_LEVEL))
 
         val fileLocations = if (projectDir != null && buildDir != null) {
@@ -299,11 +335,23 @@ internal class JvmCompilationOperationImpl private constructor(
         return compilationResult
     }
 
-    private fun getIcOptionsAccessorOrNull(): HasSnapshotBasedIcOptionsAccessor? = get(INCREMENTAL_COMPILATION)?.let { icConfiguration ->
-        check(icConfiguration is JvmSnapshotBasedIncrementalCompilationConfiguration) {
-            "Unexpected incremental compilation configuration: ${icConfiguration::class}. In this version, it must be an instance of JvmSnapshotBasedIncrementalCompilationConfiguration for incremental compilation, or null for non-incremental compilation."
+    override fun Services.Builder.registerPlatformServices(logger: KotlinLogger) {
+        val icConfiguration = get(INCREMENTAL_COMPILATION)
+        if (icConfiguration !is JvmClientManagedIncrementalCompilationConfiguration) return
+
+        icConfiguration.registerPlatformServices(logger)
+    }
+
+    private fun getIcOptionsAccessorOrNull(): HasSnapshotBasedIcOptionsAccessor? {
+        val icConfiguration = get(INCREMENTAL_COMPILATION) ?: return null
+
+        require(icConfiguration is JvmSnapshotBasedIncrementalCompilationConfiguration) {
+            "Unexpected incremental compilation configuration: ${icConfiguration::class}. In this version, it must be an instance of " +
+                    "JvmSnapshotBasedIncrementalCompilationConfiguration for incremental compilation, or null for non-incremental " +
+                    "compilation."
         }
-        icConfiguration.toOptions()
+
+        return icConfiguration.toOptions()
     }
 
     private fun getEffectivePreciseJavaTrackingState(
@@ -344,6 +392,7 @@ internal class JvmCompilationOperationImpl private constructor(
         classpathChanges: ClasspathChanges.ClasspathSnapshotEnabled,
         kotlinFilenameExtensions: Set<String>,
         icFeatures: IncrementalCompilationFeatures,
+        executionContext: ExecutionContext,
     ): IncrementalJvmCompilerRunner =
         IncrementalJvmCompilerRunner(
             workingDirectory.toFile(),
@@ -355,6 +404,7 @@ internal class JvmCompilationOperationImpl private constructor(
             compilationCanceledStatus = cancellationHandle,
             generateCompilerRefIndex = get(GENERATE_COMPILER_REF_INDEX),
             lookupTrackerDelegate = getLookupTrackerAdapter(),
+            pluginsLoader = executionContext.classloadersCache?.asPluginsLoader()
         )
 
     private fun JvmCompilationOperationImpl.getFirRunner(

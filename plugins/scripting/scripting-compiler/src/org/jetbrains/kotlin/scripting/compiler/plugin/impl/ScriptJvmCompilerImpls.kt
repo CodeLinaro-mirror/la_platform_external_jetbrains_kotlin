@@ -5,19 +5,18 @@
 package org.jetbrains.kotlin.scripting.compiler.plugin.impl
 
 import org.jetbrains.kotlin.KtPsiSourceFile
-import org.jetbrains.kotlin.analyzer.AnalysisResult
-import org.jetbrains.kotlin.backend.jvm.JvmIrCodegenFactory
 import org.jetbrains.kotlin.cli.common.*
-import org.jetbrains.kotlin.cli.common.fir.FirDiagnosticsCompilerResultsReporter
 import org.jetbrains.kotlin.cli.common.fir.reportToMessageCollector
 import org.jetbrains.kotlin.cli.common.messages.AnalyzerWithCompilerReport
-import org.jetbrains.kotlin.cli.jvm.compiler.*
+import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
+import org.jetbrains.kotlin.cli.jvm.compiler.VfsBasedProjectEnvironment
+import org.jetbrains.kotlin.cli.jvm.compiler.prepareIncrementalCompilationContextAndLibrariesClasspath
+import org.jetbrains.kotlin.cli.jvm.compiler.toVfsBasedProjectEnvironment
 import org.jetbrains.kotlin.cli.jvm.config.JvmClasspathRoot
 import org.jetbrains.kotlin.cli.jvm.config.JvmModulePathRoot
 import org.jetbrains.kotlin.cli.pipeline.CheckCompilationErrors
 import org.jetbrains.kotlin.cli.pipeline.jvm.JvmFrontendPipelinePhase
 import org.jetbrains.kotlin.cli.pipeline.jvm.JvmFrontendPipelinePhase.createLibraryListForJvm
-import org.jetbrains.kotlin.codegen.state.GenerationState
 import org.jetbrains.kotlin.compiler.plugin.getCompilerExtensions
 import org.jetbrains.kotlin.config.*
 import org.jetbrains.kotlin.diagnostics.impl.DiagnosticsCollectorImpl
@@ -25,7 +24,6 @@ import org.jetbrains.kotlin.fir.analysis.checkers.MppCheckerKind
 import org.jetbrains.kotlin.fir.declarations.FirFile
 import org.jetbrains.kotlin.fir.pipeline.*
 import org.jetbrains.kotlin.fir.session.IncrementalCompilationContext
-import org.jetbrains.kotlin.fir.session.environment.AbstractProjectFileSearchScope
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
@@ -51,6 +49,7 @@ import org.jetbrains.kotlin.scripting.resolve.KtFileScriptSource
 import org.jetbrains.kotlin.scripting.resolve.VirtualFileScriptSource
 import org.jetbrains.kotlin.scripting.resolve.getKtFile
 import org.jetbrains.kotlin.scripting.resolve.resolvedImportScripts
+import org.jetbrains.kotlin.jvm.environment.JvmClasspath
 import org.jetbrains.kotlin.utils.addToStdlib.firstIsInstanceOrNull
 import org.jetbrains.kotlin.utils.topologicalSort
 import kotlin.script.experimental.api.*
@@ -58,27 +57,6 @@ import kotlin.script.experimental.host.ScriptingHostConfiguration
 import kotlin.script.experimental.impl._languageVersion
 import kotlin.script.experimental.jvm.*
 import kotlin.script.experimental.jvm.impl.KJvmCompiledScript
-
-class ScriptJvmCompilerIsolated(val hostConfiguration: ScriptingHostConfiguration) : ScriptCompilerProxy {
-
-    override fun compile(
-        script: SourceCode,
-        scriptCompilationConfiguration: ScriptCompilationConfiguration
-    ): ResultWithDiagnostics<CompiledScript> =
-        withMessageCollectorAndDisposable(script = script) { messageCollector, disposable ->
-            withScriptCompilationCache(script, scriptCompilationConfiguration, messageCollector) {
-                val initialConfiguration = scriptCompilationConfiguration.refineBeforeParsing(script).valueOr {
-                    return@withScriptCompilationCache it
-                }
-
-                val context = createIsolatedCompilationContext(
-                    initialConfiguration, hostConfiguration, messageCollector, disposable
-                )
-
-                compileImpl(script, context, initialConfiguration, messageCollector)
-            }
-        }
-}
 
 class ScriptJvmCompilerFromEnvironment(val environment: KotlinCoreEnvironment) : ScriptCompilerProxy {
 
@@ -100,7 +78,7 @@ class ScriptJvmCompilerFromEnvironment(val environment: KotlinCoreEnvironment) :
                 try {
                     environment.configuration.messageCollector = messageCollector
 
-                    compileImpl(script, context, initialConfiguration, messageCollector)
+                    compileImpl(script, context, context.baseScriptCompilationConfiguration, messageCollector)
                 } finally {
                     if (previousMessageCollector != null)
                         environment.configuration.messageCollector = previousMessageCollector
@@ -209,8 +187,6 @@ private fun compileImpl(
         )
     val ktFiles = sourceFiles.map { it.getKtFile(definition, project) }
 
-    checkKotlinPackageUsageForPsi(compilerConfiguration, ktFiles)
-
     val syntaxErrors = ktFiles.fold(false) { errorsFound, ktFile ->
         AnalyzerWithCompilerReport.reportSyntaxErrors(ktFile, messageCollector).isHasErrors or errorsFound
     }
@@ -221,11 +197,7 @@ private fun compileImpl(
 
     registerPackageFragmentProvidersIfNeeded(getScriptConfiguration(sourceFiles.first()), context.environment)
 
-    return if (compilerConfiguration.getBoolean(CommonConfigurationKeys.USE_FIR)) {
-        doCompileWithK2(context, mainKtSource, ktFiles, sourceDependencies, definition, messageCollector, getScriptConfiguration)
-    } else {
-        doCompile(context, mainKtSource, ktFiles, sourceDependencies, definition, messageCollector, getScriptConfiguration)
-    }
+    return doCompileWithK2(context, mainKtSource, ktFiles, sourceDependencies, definition, messageCollector, getScriptConfiguration)
 }
 
 internal fun registerPackageFragmentProvidersIfNeeded(
@@ -253,79 +225,6 @@ internal fun registerPackageFragmentProvidersIfNeeded(
     }
 }
 
-private fun doCompile(
-    context: SharedScriptCompilationContext,
-    script: SourceCode,
-    ktFiles: List<KtFile>,
-    sourceDependencies: List<ScriptsCompilationDependencies.SourceDependencies>,
-    definition: ScriptDefinition?,
-    messageCollector: ScriptDiagnosticsMessageCollector,
-    getScriptConfiguration: (SourceCode) -> ScriptCompilationConfiguration
-): ResultWithDiagnostics<KJvmCompiledScript> {
-    val analysisResult = analyze(ktFiles, context.environment)
-
-    if (!analysisResult.shouldGenerateCode) return failure(
-        script,
-        messageCollector,
-        "no code to generate"
-    )
-    if (analysisResult.isError() || messageCollector.hasErrors()) return failure(
-        messageCollector
-    )
-
-    val diagnosticsReporter = DiagnosticsCollectorImpl()
-    val generationState = GenerationState(
-        ktFiles.first().project,
-        analysisResult.moduleDescriptor,
-        context.environment.configuration,
-        diagnosticReporter = diagnosticsReporter,
-    )
-
-    val codegenFactory = JvmIrCodegenFactory(context.environment.configuration)
-
-    val backendInput = codegenFactory.convertToIr(generationState, ktFiles, analysisResult.bindingContext)
-
-    codegenFactory.generateModule(generationState, backendInput)
-
-    FirDiagnosticsCompilerResultsReporter.reportToMessageCollector(
-        diagnosticsReporter,
-        messageCollector,
-        context.environment.configuration.renderDiagnosticInternalName,
-    )
-
-    if (messageCollector.hasErrors()) return failure(
-        messageCollector
-    )
-
-    return makeCompiledScript(
-        generationState,
-        script,
-        { it.getKtFile(definition, context.environment.project).declarations.firstIsInstanceOrNull<KtScript>()?.fqName },
-        sourceDependencies,
-        getScriptConfiguration,
-        extractResultFields(backendInput.irModuleFragment)
-    ).onSuccess { compiledScript ->
-        ResultWithDiagnostics.Success(compiledScript, messageCollector.diagnostics)
-    }
-}
-
-private fun analyze(sourceFiles: Collection<KtFile>, environment: KotlinCoreEnvironment): AnalysisResult {
-    val analyzerWithCompilerReport = AnalyzerWithCompilerReport(environment.configuration)
-
-    analyzerWithCompilerReport.analyzeAndReport(sourceFiles) {
-        val project = environment.project
-        @Suppress("DEPRECATION_ERROR")
-        TopDownAnalyzerFacadeForJVM.analyzeFilesWithJavaIntegration(
-            project,
-            sourceFiles,
-            NoScopeRecordCliBindingTrace(project),
-            environment.configuration,
-            environment::createPackagePartProvider
-        )
-    }
-    return analyzerWithCompilerReport.analysisResult
-}
-
 @OptIn(LegacyK2CliPipeline::class, K1SpecificScriptingServiceAccessor::class)
 private fun doCompileWithK2(
     context: SharedScriptCompilationContext,
@@ -350,12 +249,8 @@ private fun doCompileWithK2(
     val projectEnvironment = context.environment.toVfsBasedProjectEnvironment()
     val compilerEnvironment = ModuleCompilerEnvironment(projectEnvironment, diagnosticsReporter)
 
-    val [librariesScope, incrementalCompilationContext] = prepareIncrementalCompilationContextAndLibrariesScope(
-        configuration,
-        projectEnvironment,
-        previousStepsSymbolProviders = emptyList(),
-        incrementalExcludesScope = null
-    )
+    val [librariesClasspath, incrementalCompilationContext] =
+        prepareIncrementalCompilationContextAndLibrariesClasspath(configuration, projectEnvironment)
 
     val session = prepareJvmSessionsForScripting(
         projectEnvironment,
@@ -363,7 +258,7 @@ private fun doCompileWithK2(
         ktFiles,
         rootModuleNameAsString = targetId.name,
         friendPaths = emptyList(),
-        librariesScope,
+        librariesClasspath,
         isScript = { false },
         incrementalCompilationContext,
     ).single().session
@@ -473,7 +368,7 @@ private fun prepareJvmSessionsForScripting(
     files: List<KtFile>,
     rootModuleNameAsString: String,
     friendPaths: List<String>,
-    librariesScope: AbstractProjectFileSearchScope,
+    librariesClasspath: JvmClasspath,
     isScript: (KtFile) -> Boolean,
     incrementalCompilationContext: IncrementalCompilationContext?,
 ): List<SessionWithSources<KtFile>> {
@@ -484,7 +379,7 @@ private fun prepareJvmSessionsForScripting(
         rootModuleName,
         configuration,
         projectEnvironment,
-        librariesScope,
+        librariesClasspath,
         libraryList,
         isCommonSourceForPsi,
         isScript,

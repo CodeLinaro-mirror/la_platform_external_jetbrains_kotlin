@@ -104,6 +104,7 @@ fun FirSession.registerCommonComponents(languageVersionSettings: LanguageVersion
     register(FirMustUseReturnValueStatusComponent::class, FirMustUseReturnValueStatusComponent.create(languageVersionSettings))
     register(FirInlineCheckerPlatformSpecificComponent::class, FirInlineCheckerPlatformSpecificComponent.NonJvmDefault)
     register(FirExpectActualMappingStorage::class, FirExpectActualMappingStorage(this))
+    register(FirSealedSiblingsCalculator::class, FirSealedSiblingsCalculator(this))
     register(FirInlineConstTrackerComponent::class, FirInlineConstTrackerComponent.Default)
 }
 
@@ -203,7 +204,6 @@ fun FirSession.registerJavaComponents(
  */
 @OptIn(SessionConfiguration::class)
 fun FirSession.registerResolveComponents(
-    diagnosticFactoriesStorage: KtRegisteredDiagnosticFactoriesStorage,
     lookupTracker: LookupTracker? = null,
     enumWhenTracker: EnumWhenTracker? = null,
     importTracker: ImportTracker? = null,
@@ -235,15 +235,15 @@ fun FirSession.registerResolveComponents(
         )
     }
     register(FirExpectActualMatchingContextFactory::class, FirExpectActualMatchingContextImpl.Factory)
-    register(FirRegisteredDiagnosticFactoriesStorage::class, FirRegisteredDiagnosticFactoriesStorage(diagnosticFactoriesStorage))
 }
 
 @OptIn(SessionConfiguration::class)
-fun FirSession.registerCliCompilerOnlyResolveComponents() {
+fun FirSession.registerCliCompilerOnlyResolveComponents(diagnosticFactoriesStorage: KtRegisteredDiagnosticFactoriesStorage) {
     register(FirNameConflictsTracker::class, FirNameConflictsTrackerImpl())
 
     // The Analysis API uses `LLCheckersFactory`.
     register(CheckersComponent::class, CheckersComponent())
+    register(FirRegisteredDiagnosticFactoriesStorage::class, FirRegisteredDiagnosticFactoriesStorage(diagnosticFactoriesStorage))
 }
 
 @OptIn(SessionConfiguration::class)

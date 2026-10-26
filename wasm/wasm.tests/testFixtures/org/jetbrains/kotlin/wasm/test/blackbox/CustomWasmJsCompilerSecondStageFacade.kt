@@ -13,7 +13,6 @@ import org.jetbrains.kotlin.cli.common.arguments.cliArgument
 import org.jetbrains.kotlin.js.test.klib.CustomWebCompilerSettings
 import org.jetbrains.kotlin.js.test.klib.collectDependencies
 import org.jetbrains.kotlin.test.GroupingStageInputArtifact
-import org.jetbrains.kotlin.test.directives.LanguageSettingsDirectives
 import org.jetbrains.kotlin.test.directives.WasmEnvironmentConfigurationDirectives.USE_NEW_EXCEPTION_HANDLING_PROPOSAL
 import org.jetbrains.kotlin.test.klib.CustomKlibCompilerException
 import org.jetbrains.kotlin.test.klib.CustomKlibCompilerSecondStageFacade
@@ -75,7 +74,6 @@ class CustomWasmJsCompilerSecondStageFacade private constructor(
             val facade = CustomWasmJsCompilerSecondStageFacade(testServices, customWebCompilerSettings)
             val (exitCode, output, executableFolder) = facade.runCli(
                 module,
-                customLanguageFeatures = module.directives[LanguageSettingsDirectives.LANGUAGE],
                 mainLibrary,
                 regularDependencies,
                 friendDependencies,
@@ -95,7 +93,6 @@ class CustomWasmJsCompilerSecondStageFacade private constructor(
 
     fun runCli(
         module: TestModule,
-        customLanguageFeatures: List<String>,
         mainLibrary: String, // JS/Wasm backends accept only one main library. Repetitive `-Xinclude` override the previous value.
         regularDependencies: Set<String>,
         friendDependencies: Set<String>,
@@ -127,8 +124,6 @@ class CustomWasmJsCompilerSecondStageFacade private constructor(
                 runIf(USE_NEW_EXCEPTION_HANDLING_PROPOSAL in testServices.moduleStructure.allDirectives) {
                     listOf(KotlinWasmCompilerArguments::wasmUseNewExceptionProposal.cliArgument)
                 },
-                customLanguageFeatures
-                    .map { CommonCompilerArguments::manuallyConfiguredFeatures.cliArgument + ":$it" },
             )
         }
 

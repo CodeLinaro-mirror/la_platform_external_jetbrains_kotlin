@@ -45,17 +45,16 @@ class ProjectIsolationIT : KGPBaseTest() {
 
     @DisplayName("Multi-module Android project")
     @GradleAndroidTest
-    @AndroidTestVersions(minVersion = TestVersions.AGP.AGP_85)
     @AndroidGradlePluginTests
     fun testProjectIsolationAndroid(
-       gradleVersion: GradleVersion,
-       agpVersion: String,
-       jdkVersion: JdkVersions.ProvidedJdk
+        gradleVersion: GradleVersion,
+        agpVersion: String,
+        jdkVersion: JdkVersions.ProvidedJdk
     ) {
         project(
             projectName = "AndroidIncrementalMultiModule",
             gradleVersion = gradleVersion,
-            buildOptions = defaultBuildOptions.copy(androidVersion = agpVersion),
+            buildOptions = defaultBuildOptions.copy(androidVersion = agpVersion).suppressAgpWarningIsProperty(gradleVersion),
             buildJdk = jdkVersion.location
         ) {
             build("assembleDebug")
@@ -64,20 +63,20 @@ class ProjectIsolationIT : KGPBaseTest() {
 
     @DisplayName("Kapt multi-module project")
     @OtherGradlePluginTests
-    @TestMetadata("kapt2/javacIsLoadedOnce")
+    @TestMetadata("kapt/javacIsLoadedOnce")
     @GradleTest
     fun testProjectIsolationKapt(
         gradleVersion: GradleVersion
     ) {
-        project("kapt2/javacIsLoadedOnce", gradleVersion) {
+        project("kapt/javacIsLoadedOnce", gradleVersion) {
             build("assemble")
         }
     }
 
     @DisplayName("Kapt with Android multi-module project")
     @AndroidGradlePluginTests
-    @AndroidTestVersions(minVersion = TestVersions.AGP.AGP_85, maxVersion = TestVersions.AGP.AGP_813)
-    @TestMetadata("kapt2/android-databinding")
+    @AndroidTestVersions(maxVersion = TestVersions.AGP.AGP_813)
+    @TestMetadata("kapt/android-databinding")
     @GradleAndroidTest
     fun testProjectIsolationAndroidWithKapt(
         gradleVersion: GradleVersion,
@@ -85,9 +84,9 @@ class ProjectIsolationIT : KGPBaseTest() {
         jdkVersion: JdkVersions.ProvidedJdk
     ) {
         project(
-            projectName = "kapt2/android-databinding",
+            projectName = "kapt/android-databinding",
             gradleVersion = gradleVersion,
-            buildOptions = defaultBuildOptions.copy(androidVersion = agpVersion),
+            buildOptions = defaultBuildOptions.copy(androidVersion = agpVersion).suppressAgpWarningIsProperty(gradleVersion),
             buildJdk = jdkVersion.location
         ) {
             gradleProperties.appendText(

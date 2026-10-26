@@ -1,7 +1,8 @@
 KtNameReferenceExpression(108,115): 'makeFoo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       testing/makeFoo(): testing.Foo
     ]

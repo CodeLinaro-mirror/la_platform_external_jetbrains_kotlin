@@ -1,7 +1,8 @@
 KtNameReferenceExpression(132,137): 'Local'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       Local
     ]

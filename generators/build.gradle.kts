@@ -1,8 +1,11 @@
 import GeneratorInputKind.RuntimeClasspath
+import org.gradle.kotlin.dsl.embedded
+import org.gradle.kotlin.dsl.testRuntimeOnly
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
-    id("project-tests-convention")
 }
 
 sourceSets {
@@ -26,7 +29,6 @@ fun extraSourceSet(name: String, extendMain: Boolean = true): Triple<SourceSet, 
 
 val (builtinsSourceSet, builtinsApi) = extraSourceSet("builtins", extendMain = false)
 val (evaluateSourceSet, evaluateApi, evaluateImplementation) = extraSourceSet("evaluate")
-val (interpreterSourceSet, interpreterApi, interpreterImplementation) = extraSourceSet("interpreter")
 val (protobufSourceSet, protobufApi) = extraSourceSet("protobuf")
 val (protobufCompareSourceSet, protobufCompareApi) = extraSourceSet("protobufCompare")
 val (wasmSourceSet, wasmApi) = extraSourceSet("wasm")
@@ -35,19 +37,23 @@ val (nativeInteropRuntimeSourceSet, nativeInteropRuntimeApi) = extraSourceSet("n
 dependencies {
     api(kotlinStdlib("jdk8"))
     api(project(":core:util.runtime"))
-    api(intellijPlatformUtil()) {
-        exclude(module = "annotations")
-    }
+
+    api(intellijCore())
+    api(libs.intellij.patched.kotlinx.coroutines.core.jvm)
+    implementation(intellijJDom())
+
+    // Dependencies of 'intellijCore()' available on Maven Central
+    implementation(libs.apache.commons.lang)
+    implementation(libs.apache.commons.compress)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.opentelemetry.api) { isTransitive = false }
 
     builtinsApi("org.jetbrains.kotlin:kotlin-stdlib:$bootstrapKotlinVersion") { isTransitive = false }
-    evaluateApi(project(":core:deserialization"))
-    evaluateImplementation(project(":core:descriptors"))
     evaluateApi(commonDependency("org.jetbrains.kotlin:kotlin-reflect"))
+    evaluateApi(project(":compiler:ir.tree"))
+    evaluateImplementation(project(":core:compiler.common.jvm"))
     wasmApi(project(":wasm:wasm.ir"))
     wasmApi(kotlinStdlib())
-    interpreterApi(project(":compiler:ir.tree"))
-    interpreterImplementation(project(":core:descriptors"))
-    interpreterApi(commonDependency("org.jetbrains.kotlin:kotlin-reflect"))
     protobufApi(kotlinStdlib())
     protobufCompareApi(testFixtures(project(":kotlin-build-common")))
     protobufCompareApi(testFixtures(project(":compiler:tests-common")))
@@ -55,7 +61,6 @@ dependencies {
 
     testImplementation(builtinsSourceSet.output)
     testImplementation(evaluateSourceSet.output)
-    testImplementation(interpreterSourceSet.output)
     testImplementation(protobufSourceSet.output)
     testImplementation(protobufCompareSourceSet.output)
 
@@ -94,7 +99,7 @@ dependencies {
 }
 
 projectTests {
-    testTask(parallel = true, jUnitMode = JUnitMode.JUnit4) {
+    testTask {
         workingDir = rootDir
     }
 }
@@ -163,12 +168,6 @@ val generateBuiltins by generator(
 val generateOperationsMap by generator(
     "org.jetbrains.kotlin.generators.evaluate.GenerateOperationsMapKt",
     evaluateSourceSet,
-    inputKind = RuntimeClasspath
-)
-
-val generateInterpreterMap by generator(
-    "org.jetbrains.kotlin.generators.interpreter.GenerateInterpreterMapKt",
-    interpreterSourceSet,
     inputKind = RuntimeClasspath
 )
 

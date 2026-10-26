@@ -12,7 +12,6 @@ import org.jetbrains.kotlin.fir.containingClassLookupTag
 import org.jetbrains.kotlin.fir.declarations.utils.isCompanion
 import org.jetbrains.kotlin.fir.declarations.utils.isCompanionBlockMember
 import org.jetbrains.kotlin.fir.declarations.utils.isExtension
-import org.jetbrains.kotlin.fir.declarations.utils.isInlineOrValue
 import org.jetbrains.kotlin.fir.declarations.utils.isSuspend
 import org.jetbrains.kotlin.fir.languageVersionSettings
 import org.jetbrains.kotlin.fir.resolve.ScopeSession
@@ -25,7 +24,7 @@ import org.jetbrains.kotlin.fir.scopes.overriddenFunctions
 import org.jetbrains.kotlin.fir.symbols.impl.FirRegularClassSymbol
 import org.jetbrains.kotlin.fir.symbols.lazyResolveToPhase
 import org.jetbrains.kotlin.fir.types.*
-import org.jetbrains.kotlin.fir.types.impl.ConeClassLikeTypeImpl
+import org.jetbrains.kotlin.fir.types.ConeClassLikeTypeImpl
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.util.OperatorNameConventions
@@ -195,7 +194,7 @@ private object Checks {
         message: String,
         requiredResolvePhase: ((FirNamedFunction) -> FirResolvePhase?)? = null,
         predicate: (FirNamedFunction, FirSession) -> Boolean,
-    ) = full(requiredResolvePhase) { function, session ->
+    ): Check = full(requiredResolvePhase) { function, session ->
         if (predicate(function, session)) null
         else OperatorDiagnostic.IllegalOperatorDiagnostic(message)
     }
@@ -226,15 +225,15 @@ private object Checks {
     }
 
     object ValueParametersCount {
-        fun atLeast(n: Int) = simple("must have at least $n value parameter" + (if (n > 1) "s" else "")) { function, _ ->
+        fun atLeast(n: Int): Check = simple("must have at least $n value parameter" + (if (n > 1) "s" else "")) { function, _ ->
             function.valueParameters.size >= n
         }
 
-        fun exactly(n: Int) = simple("must have exactly $n value parameters") { function, _ ->
+        fun exactly(n: Int): Check = simple("must have exactly $n value parameters") { function, _ ->
             function.valueParameters.size == n
         }
 
-        fun atMost(n: Int, feature: LanguageFeature?) =
+        fun atMost(n: Int, feature: LanguageFeature?): Check =
             full { function, _ ->
                 if (function.valueParameters.size <= n) return@full null
 
@@ -370,7 +369,7 @@ private object Checks {
             }
             val message = buildString {
                 append("must override 'equals()' in Any")
-                if (customEqualsSupported && containingClassSymbol.isInlineOrValue) {
+                if (customEqualsSupported && (containingClassSymbol as? FirRegularClassSymbol)?.isInlineClass == true) {
                     val expectedParameterTypeRendered =
                         containingClassSymbol.defaultType().replaceArgumentsWithStarProjections().renderReadable()
                     append(" or define 'equals(other: ${expectedParameterTypeRendered}): Boolean'")

@@ -1,6 +1,5 @@
 // RUN_PIPELINE_TILL: FRONTEND
-// SKIP_JAVAC
-// LANGUAGE: -DontMakeExplicitNullableJavaTypeArgumentsFlexible -PreciseSimplificationToFlexibleLowerConstraint
+// LANGUAGE: -DontMakeExplicitNullableJavaTypeArgumentsFlexible
 // FILE: SLRUMap.java
 
 import org.jetbrains.annotations.NotNull;

@@ -5,12 +5,17 @@ import KotlinRuntimeSupport
 
 public protocol INTERFACE: KotlinRuntime.KotlinBase, main._INTERFACE {
 }
-@objc(_INTERFACE)
+@objc(_main_INTERFACE)
 public protocol _INTERFACE {
 }
+public protocol __INTERFACE: KotlinRuntimeSupport._KotlinBridgeable {
+}
 open class ABSTRACT_CLASS: KotlinRuntime.KotlinBase {
-    package init() {
-        fatalError()
+    public init() {
+        precondition(Self.self != main.ABSTRACT_CLASS.self, "main.ABSTRACT_CLASS is an abstract class and cannot be instantiated directly")
+        let __kt = _kotlinAllocInstanceForSwiftSubclass(Self.self)
+        super.init(__externalRCRefUnsafe: __kt, options: .asBoundBridge);
+        { __root___ABSTRACT_CLASS_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__(__kt); return () }()
     }
     package override init(
         __externalRCRefUnsafe: Swift.UnsafeMutableRawPointer?,
@@ -80,27 +85,10 @@ public final class DATA_CLASS: KotlinRuntime.KotlinBase {
     ) {
         super.init(__externalRCRefUnsafe: __externalRCRefUnsafe, options: options);
     }
-    public static func ==(
-        this: main.DATA_CLASS,
-        other: (any KotlinRuntimeSupport._KotlinBridgeable)?
-    ) -> Swift.Bool {
-        this.equals(other: other)
-    }
     public func copy(
         a: Swift.Int32
     ) -> main.DATA_CLASS {
         return main.DATA_CLASS.__createClassWrapper(externalRCRef: DATA_CLASS_copy__TypesOfArguments__Swift_Int32__(self.__externalRCRef(), a))
-    }
-    public func equals(
-        other: (any KotlinRuntimeSupport._KotlinBridgeable)?
-    ) -> Swift.Bool {
-        return DATA_CLASS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self.__externalRCRef(), other.map { it in it.__externalRCRef() } ?? nil)
-    }
-    public func hashCode() -> Swift.Int32 {
-        return DATA_CLASS_hashCode(self.__externalRCRef())
-    }
-    public func toString() -> Swift.String {
-        return DATA_CLASS_toString(self.__externalRCRef())
     }
 }
 public final class Demo: KotlinRuntime.KotlinBase {
@@ -228,7 +216,12 @@ public final class Demo: KotlinRuntime.KotlinBase {
 }
 open class OPEN_CLASS: KotlinRuntime.KotlinBase {
     public init() {
-        let __kt = __root___OPEN_CLASS_init_allocate()
+         let __kt: Swift.UnsafeMutableRawPointer!
+         if Self.self == main.OPEN_CLASS.self {
+             __kt = __root___OPEN_CLASS_init_allocate()
+         } else {
+             __kt = _kotlinAllocInstanceForSwiftSubclass(Self.self)
+         }
         super.init(__externalRCRefUnsafe: __kt, options: .asBoundBridge);
         { __root___OPEN_CLASS_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__(__kt); return () }()
     }
@@ -294,7 +287,7 @@ public var nullablePrim: Swift.Int32? {
 }
 public var nullableRef: main.Class_without_package? {
     get {
-        return { switch __root___nullableRef_get() { case nil: .none; case let res: main.Class_without_package.__createClassWrapper(externalRCRef: res); } }()
+        return { switch __root___nullableRef_get() { case nil: .none; case let res?: main.Class_without_package.__createClassWrapper(externalRCRef: res); } }()
     }
     set {
         return { __root___nullableRef_set__TypesOfArguments__Swift_Optional_main_Class_without_package___(newValue.map { it in it.__externalRCRef() } ?? nil); return () }()
@@ -394,7 +387,7 @@ public func nullable_output_prim() -> Swift.Int32? {
     return __root___nullable_output_prim().map { it in it.int32Value }
 }
 public func nullable_output_ref() -> main.Class_without_package? {
-    return { switch __root___nullable_output_ref() { case nil: .none; case let res: main.Class_without_package.__createClassWrapper(externalRCRef: res); } }()
+    return { switch __root___nullable_output_ref() { case nil: .none; case let res?: main.Class_without_package.__createClassWrapper(externalRCRef: res); } }()
 }
 public func produce_ABSTRACT_CLASS() -> main.ABSTRACT_CLASS {
     return main.ABSTRACT_CLASS.__createClassWrapper(externalRCRef: __root___produce_ABSTRACT_CLASS())
@@ -406,7 +399,7 @@ public func produce_DATA_OBJECT() -> ExportedKotlinPackages.namespace.deeper.DAT
     return ExportedKotlinPackages.namespace.deeper.DATA_OBJECT.__createClassWrapper(externalRCRef: __root___produce_DATA_OBJECT())
 }
 public func produce_INTERFACE() -> any main.INTERFACE {
-    return KotlinRuntime.KotlinBase.__createProtocolWrapper(externalRCRef: __root___produce_INTERFACE()) as! any main.INTERFACE
+    return KotlinRuntime.KotlinBase.__createProtocolWrapper(externalRCRef: __root___produce_INTERFACE(), conformsTo: main.INTERFACE.Type.self) as! any main.INTERFACE
 }
 public func produce_OPEN_CLASS() -> main.OPEN_CLASS {
     return main.OPEN_CLASS.__createClassWrapper(externalRCRef: __root___produce_OPEN_CLASS())
@@ -480,12 +473,51 @@ public func setExtensionVarOnNullableRef(
 ) -> Swift.Void {
     return { __root___extensionVarOnNullableRef_set__TypesOfArgumentsE__Swift_Optional_main_Class_without_package__Swift_String__(receiver.map { it in it.__externalRCRef() } ?? nil, v); return () }()
 }
-extension main.INTERFACE where Self : KotlinRuntimeSupport._KotlinBridgeable {
+@_documentation(visibility: internal)
+extension main.INTERFACE where Self : main.__INTERFACE {
 }
 extension main.INTERFACE {
 }
-extension KotlinRuntimeSupport._KotlinExistential: main.INTERFACE where Wrapped : main._INTERFACE {
+extension Swift.Int32? {
+    public var extensionVarOnNullablePrimitive: Swift.String {
+        get {
+            let receiver = self
+            return main.getExtensionVarOnNullablePrimitive(receiver)
+        }
+        set(v) {
+            let receiver = self
+            return main.setExtensionVarOnNullablePrimitive(receiver, v: v)
+        }
+    }
 }
+extension main.Class_without_package? {
+    public var extensionVarOnNullableRef: Swift.String {
+        get {
+            let receiver = self
+            return main.getExtensionVarOnNullableRef(receiver)
+        }
+        set(v) {
+            let receiver = self
+            return main.setExtensionVarOnNullableRef(receiver, v: v)
+        }
+    }
+}
+extension Swift.Int32? {
+    public func extensionOnNullablePrimitive() -> Swift.Void {
+        let receiver = self
+        return main.extensionOnNullablePrimitive(receiver)
+    }
+}
+extension main.Class_without_package? {
+    public func extensionOnNullabeRef() -> Swift.Void {
+        let receiver = self
+        return main.extensionOnNullabeRef(receiver)
+    }
+}
+@_documentation(visibility: internal)
+extension KotlinRuntimeSupport._KotlinExistential: main.INTERFACE, main.__INTERFACE where Wrapped : main._INTERFACE {
+}
+@_documentation(visibility: internal)
 extension KotlinRuntimeSupport._KotlinExistentialPenBox: main._INTERFACE {
 }
 extension ExportedKotlinPackages.namespace.deeper {
@@ -550,23 +582,6 @@ extension ExportedKotlinPackages.namespace.deeper {
             options: KotlinRuntime.KotlinBaseConstructionOptions
         ) {
             super.init(__externalRCRefUnsafe: __externalRCRefUnsafe, options: options);
-        }
-        public static func ==(
-            this: ExportedKotlinPackages.namespace.deeper.DATA_OBJECT,
-            other: (any KotlinRuntimeSupport._KotlinBridgeable)?
-        ) -> Swift.Bool {
-            this.equals(other: other)
-        }
-        public func equals(
-            other: (any KotlinRuntimeSupport._KotlinBridgeable)?
-        ) -> Swift.Bool {
-            return namespace_deeper_DATA_OBJECT_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self.__externalRCRef(), other.map { it in it.__externalRCRef() } ?? nil)
-        }
-        public func hashCode() -> Swift.Int32 {
-            return namespace_deeper_DATA_OBJECT_hashCode(self.__externalRCRef())
-        }
-        public func toString() -> Swift.String {
-            return namespace_deeper_DATA_OBJECT_toString(self.__externalRCRef())
         }
     }
     public final class Object_with_package: KotlinRuntime.KotlinBase {
@@ -682,23 +697,6 @@ extension ExportedKotlinPackages.ignored {
             options: KotlinRuntime.KotlinBaseConstructionOptions
         ) {
             super.init(__externalRCRefUnsafe: __externalRCRefUnsafe, options: options);
-        }
-        public static func ==(
-            this: ExportedKotlinPackages.ignored.VALUE_CLASS,
-            other: (any KotlinRuntimeSupport._KotlinBridgeable)?
-        ) -> Swift.Bool {
-            this.equals(other: other)
-        }
-        public func equals(
-            other: (any KotlinRuntimeSupport._KotlinBridgeable)?
-        ) -> Swift.Bool {
-            return ignored_VALUE_CLASS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self.__externalRCRef(), other.map { it in it.__externalRCRef() } ?? nil)
-        }
-        public func hashCode() -> Swift.Int32 {
-            return ignored_VALUE_CLASS_hashCode(self.__externalRCRef())
-        }
-        public func toString() -> Swift.String {
-            return ignored_VALUE_CLASS_toString(self.__externalRCRef())
         }
     }
     public static func produce_ENUM() -> ExportedKotlinPackages.ignored.ENUM {

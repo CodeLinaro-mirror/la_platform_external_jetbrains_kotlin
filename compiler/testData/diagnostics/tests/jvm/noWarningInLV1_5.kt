@@ -1,5 +1,6 @@
-// RUN_PIPELINE_TILL: BACKEND
+// RUN_PIPELINE_TILL: CODEGEN
 // LANGUAGE: +JvmInlineValueClasses
+// ALLOW_KOTLIN_PACKAGE
 // WITH_STDLIB
 
 package kotlin.jvm

@@ -5,6 +5,7 @@
 
 package org.jetbrains.kotlin.js.test.klib
 
+import org.jetbrains.kotlin.js.test.JsAdditionalSourceProvider
 import org.jetbrains.kotlin.js.test.runners.AbstractJsBlackBoxCodegenTestBase.JsBackendFacades
 import org.jetbrains.kotlin.js.test.runners.commonConfigurationForJsBackendSecondStageTest
 import org.jetbrains.kotlin.js.test.runners.configureJsBoxHandlers
@@ -19,7 +20,7 @@ import org.jetbrains.kotlin.test.klib.CustomKlibCompilerTestSuppressor
 import org.jetbrains.kotlin.test.klib.setupCustomLanguageVersionForKlibCompatibilityTest
 import org.jetbrains.kotlin.test.model.DependencyKind
 import org.jetbrains.kotlin.test.model.FrontendKinds
-import org.jetbrains.kotlin.test.runners.AbstractKotlinCompilerWithTargetBackendTest
+import org.jetbrains.kotlin.test.runners.AbstractKotlinCompilerJsTest
 import org.jetbrains.kotlin.test.services.configuration.CommonEnvironmentConfigurator
 import org.jetbrains.kotlin.test.services.configuration.JsFirstStageEnvironmentConfigurator
 import org.jetbrains.kotlin.test.services.configuration.UnsupportedFeaturesTestConfigurator
@@ -30,7 +31,7 @@ import org.junit.jupiter.api.Tag
 
 @Tag("custom-first-stage")
 open class AbstractCustomJsCompilerFirstStageTest(val testDataRoot: String = "compiler/testData/codegen/") :
-    AbstractKotlinCompilerWithTargetBackendTest(TargetBackend.JS_IR) {
+    AbstractKotlinCompilerJsTest(TargetBackend.JS_IR) {
 
     override fun configure(builder: TestConfigurationBuilder) = with(builder) {
         globalDefaults {
@@ -62,6 +63,7 @@ open class AbstractCustomJsCompilerFirstStageTest(val testDataRoot: String = "co
 
         useAdditionalSourceProviders(
             ::CoroutineHelpersSourceFilesProvider,
+            ::JsAdditionalSourceProvider,
             ::AdditionalDiagnosticsSourceFilesProvider,
         )
 

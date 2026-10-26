@@ -1,11 +1,12 @@
 /*
- * Copyright 2010-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license
+ * Copyright 2010-2026 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license
  * that can be found in the LICENSE file.
  */
 
 package org.jetbrains.kotlin.backend.konan.llvm.objcexport
 
 import llvm.*
+import org.jetbrains.kotlin.K1Deprecation
 import org.jetbrains.kotlin.backend.common.lower.coroutines.getOrCreateFunctionWithContinuationStub
 import org.jetbrains.kotlin.backend.common.serialization.kotlinLibrary
 import org.jetbrains.kotlin.backend.konan.*
@@ -41,6 +42,8 @@ import org.jetbrains.kotlin.konan.target.LinkerOutputKind
 import org.jetbrains.kotlin.library.isNativeStdlib
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.utils.DFS
+import org.jetbrains.kotlin.utils.addToStdlib.skipNext
+import kotlin.jvm.Throws
 
 internal fun TypeBridge.makeNothing(llvm: CodegenLlvmHelpers) = when (this) {
     is ReferenceBridge, is BlockPointerBridge -> llvm.kNull
@@ -118,6 +121,7 @@ internal class ObjCExportFunctionGenerationContextBuilder(
     init {
         forceCleanupLandingpad = true
     }
+
     override fun build(): ObjCExportFunctionGenerationContext {
         return ObjCExportFunctionGenerationContext(this)
     }
@@ -169,7 +173,7 @@ internal fun ObjCExportFunctionGenerationContext.callAndMaybeRetainAutoreleased(
             functionAttributes = listOf(LlvmFunctionAttribute.NoInline)
     )
 
-    val outlined = objCExportCodegen.functionGenerator(outlinedType.toProto( this.function.name.orEmpty() + "_outlined", null, LLVMLinkage.LLVMPrivateLinkage)) {
+    val outlined = objCExportCodegen.functionGenerator(outlinedType.toProto(this.function.name.orEmpty() + "_outlined", null, LLVMLinkage.LLVMPrivateLinkage)) {
         setupBridgeDebugInfo()
         // Don't generate redundant cleanup landingpad (the generation would fail due to forbidRuntime below):
         forceCleanupLandingpad = false
@@ -177,7 +181,10 @@ internal fun ObjCExportFunctionGenerationContext.callAndMaybeRetainAutoreleased(
         forbidRuntime = true // Don't emit safe points, frame management etc.
 
         val actualArgs = signature.parameterTypes.indices.map { param(it) }
-        val actualCallable = if (functionIsPassedAsLastParameter) LlvmCallable(param(signature.parameterTypes.size), signature) else function
+        val actualCallable = if (functionIsPassedAsLastParameter)
+            LlvmFunctionPointer(param(signature.parameterTypes.size), signature)
+        else
+            function
 
         // Use LLVMBuildCall instead of call, because the latter enforces using exception handler, which is exactly what we have to avoid.
         val result = actualCallable.buildCall(builder, actualArgs).let { callResult ->
@@ -339,9 +346,9 @@ internal class ObjCExportCodeGenerator(
     }
 
     private fun ObjCExportFunctionGenerationContext.objCBlockPointerToKotlin(
-        value: LLVMValueRef,
-        typeBridge: BlockPointerBridge,
-        resultLifetime: Lifetime
+            value: LLVMValueRef,
+            typeBridge: BlockPointerBridge,
+            resultLifetime: Lifetime
     ) = callFromBridge(
             blockToKotlinFunctionConverter(typeBridge),
             listOf(value),
@@ -428,7 +435,7 @@ internal class ObjCExportCodeGenerator(
     internal fun generate(spec: ObjCExportCodeSpec?) {
         generateTypeAdapters(spec)
 
-        NSNumberKind.values().mapNotNull { it.mappedKotlinClassId }.forEach {
+        NSNumberKind.entries.mapNotNull { it.mappedKotlinClassId }.forEach {
             dataGenerator.exportClass(namer.numberBoxName(it).binaryName)
         }
         dataGenerator.exportClass(namer.mutableSetName.binaryName)
@@ -531,6 +538,7 @@ internal class ObjCExportCodeGenerator(
     }
 
     // TODO: consider including this into ObjCExportCodeSpec.
+    @OptIn(K1Deprecation::class)
     private val objCClassForAny = ObjCClassForKotlinClass(
             namer.kotlinAnyName.binaryName,
             irBuiltIns.anyClass,
@@ -671,7 +679,7 @@ private fun ObjCExportCodeGenerator.generateUnitContinuationToRetainedCompletion
 
 private val ObjCExportBlockCodeGenerator.mappedFunctionNClasses: List<IrClass>
     get() {
-        val stdlibModule = context.irLinker.modules.values.firstOrNull { it.kotlinLibrary?.isNativeStdlib == true }
+        val stdlibModule = context.irLinker.allModuleFragments.firstOrNull { it.kotlinLibrary?.isNativeStdlib == true }
                 ?: error("stdlib module not found")
         val functionFiles = stdlibModule.files.filter { it.isFunctionInterfaceFile }
         val functionN = functionFiles.flatMap { it.declarations.filterIsInstance<IrClass>() }
@@ -811,7 +819,7 @@ private fun ObjCExportCodeGenerator.generateObjCImp(
                 debugInfo = false,
                 suffix = baseMethod.computeSymbolName(),
         ) {
-            callFromBridge(codegen.llvmFunction(symbols.throwIllegalStateException.owner), emptyList())
+            callFromBridge(codegen.getLlvmFunctionFrom(symbols.throwIllegalStateException.owner), emptyList())
         }
     } else generateObjCImp(
             methodBridge,
@@ -827,7 +835,7 @@ private fun ObjCExportCodeGenerator.generateObjCImp(
         val llvmCallable = if (isVirtual) {
             codegen.getVirtualFunctionTrampoline(target as IrSimpleFunction)
         } else {
-            codegen.llvmFunction(target as? IrSimpleFunction ?: context.getLoweredConstructorFunction(target as IrConstructor))
+            codegen.getLlvmFunctionFrom(target as? IrSimpleFunction ?: context.getLoweredConstructorFunction(target as IrConstructor))
         }
         call(llvmCallable, args, resultLifetime, exceptionHandler)
     }
@@ -960,7 +968,7 @@ private fun ObjCExportCodeGenerator.generateObjCImp(
             MethodBridge.ReturnValue.Instance.FactoryResult -> return autoreleaseAndRet(kotlinReferenceToRetainedObjC(targetResult!!)) // provided by [callKotlin]
             MethodBridge.ReturnValue.Suspend -> {
                 val coroutineSuspended = callFromBridge(
-                        codegen.llvmFunction(context.symbols.objCExportGetCoroutineSuspended.owner),
+                        codegen.getLlvmFunctionFrom(context.symbols.objCExportGetCoroutineSuspended.owner),
                         emptyList(),
                         Lifetime.STACK
                 )
@@ -1011,7 +1019,7 @@ private fun ObjCExportCodeGenerator.effectiveThrowsClasses(method: IrFunction, s
                 emptyList()
             }
 
-    val throwsVararg = throwsAnnotation.arguments[0]
+    val throwsVararg = throwsAnnotation.argumentMapping[Name.identifier(Throws::exceptionClasses.name)]
             ?: return emptyList()
 
     if (throwsVararg !is IrVararg) error(method.fileOrNull, throwsVararg, "unexpected vararg")
@@ -1644,10 +1652,10 @@ private fun ObjCExportCodeGenerator.nonOverridableAdapter(
         selector: String,
         hasSelectorAmbiguity: Boolean
 ): KotlinToObjCMethodAdapter = codegen.KotlinToObjCMethodAdapter(
-    selector,
-    vtableIndex = if (hasSelectorAmbiguity) -2 else -1, // Describes the reason.
-    kotlinImpl = llvm.nullPointer,
-    itablePlace = ClassLayoutBuilder.InterfaceTablePlace.INVALID
+        selector,
+        vtableIndex = if (hasSelectorAmbiguity) -2 else -1, // Describes the reason.
+        kotlinImpl = llvm.nullPointer,
+        itablePlace = ClassLayoutBuilder.InterfaceTablePlace.INVALID
 )
 
 private val ObjCTypeForKotlinType.kotlinMethods: List<ObjCMethodForKotlinMethod>
@@ -1673,7 +1681,7 @@ private fun ObjCExportCodeGenerator.createDirectAdapters(
     return requiredAdapters.distinctBy { it.base.selector }.map { createMethodAdapter(it) }
 }
 
-private fun ObjCExportCodeGenerator.findImplementation(irClass: IrClass, method: IrSimpleFunction, context: Context): IrSimpleFunction? {
+private fun ObjCExportCodeGenerator.findImplementation(irClass: IrClass, method: IrSimpleFunction, context: NativeBackendContext): IrSimpleFunction? {
     val override = irClass.simpleFunctions().singleOrNull {
         method in it.getLowered().allOverriddenFunctions
     } ?: error("no implementation for ${method.render()}\nin ${irClass.fqNameWhenAvailable}")
@@ -1920,7 +1928,7 @@ private fun MethodBridge.parametersAssociated(
                 it to null
 
             MethodBridgeReceiver.Factory -> {
-                kotlinParameters.next()
+                kotlinParameters.skipNext()
                 it to null
             }
         }

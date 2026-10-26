@@ -13,6 +13,7 @@ package org.jetbrains.kotlin.config
  */
 
 import org.jetbrains.kotlin.cli.common.messages.MessageCollector
+import org.jetbrains.kotlin.components.ClassLoadersCache
 import org.jetbrains.kotlin.config.phaser.PhaseConfig
 import org.jetbrains.kotlin.incremental.components.EnumWhenTracker
 import org.jetbrains.kotlin.incremental.components.ExpectActualTracker
@@ -62,7 +63,7 @@ object CommonConfigurationKeys {
     val USE_FIR = CompilerConfigurationKey.create<Boolean>("USE_FIR")
 
     @JvmField
-    val USE_LIGHT_TREE = CompilerConfigurationKey.create<Boolean>("USE_LIGHT_TREE")
+    val PARSER_MODE = CompilerConfigurationKey.create<ParserMode>("PARSER_MODE")
 
     @JvmField
     val HMPP_MODULE_STRUCTURE = CompilerConfigurationKey.create<HmppCliModuleStructure>("HMPP_MODULE_STRUCTURE")
@@ -92,9 +93,6 @@ object CommonConfigurationKeys {
 
     @JvmField
     val ALLOW_ANY_SCRIPTS_IN_SOURCE_ROOTS = CompilerConfigurationKey.create<Boolean>("ALLOW_ANY_SCRIPTS_IN_SOURCE_ROOTS")
-
-    @JvmField
-    val IGNORE_CONST_OPTIMIZATION_ERRORS = CompilerConfigurationKey.create<Boolean>("IGNORE_CONST_OPTIMIZATION_ERRORS")
 
     @JvmField
     @MessageCollectorAccess
@@ -135,6 +133,10 @@ object CommonConfigurationKeys {
 
     @JvmField
     val TARGET_PLATFORM = CompilerConfigurationKey.create<TargetPlatform>("TARGET_PLATFORM")
+
+    // Cache for classloaders to be used by compiler plugins (e.g. Kapt)
+    @JvmField
+    val CLASSLOADERS_CACHE = CompilerConfigurationKey.create<ClassLoadersCache>("CLASSLOADERS_CACHE")
 
 }
 
@@ -186,9 +188,9 @@ var CompilerConfiguration.useFir: Boolean
     get() = getBoolean(CommonConfigurationKeys.USE_FIR)
     set(value) { put(CommonConfigurationKeys.USE_FIR, value) }
 
-var CompilerConfiguration.useLightTree: Boolean
-    get() = getBoolean(CommonConfigurationKeys.USE_LIGHT_TREE)
-    set(value) { put(CommonConfigurationKeys.USE_LIGHT_TREE, value) }
+var CompilerConfiguration.parserMode: ParserMode
+    get() = get(CommonConfigurationKeys.PARSER_MODE, ParserMode.Default)
+    set(value) { put(CommonConfigurationKeys.PARSER_MODE, value) }
 
 var CompilerConfiguration.hmppModuleStructure: HmppCliModuleStructure?
     get() = get(CommonConfigurationKeys.HMPP_MODULE_STRUCTURE)
@@ -225,10 +227,6 @@ var CompilerConfiguration.incrementalCompilation: Boolean
 var CompilerConfiguration.allowAnyScriptsInSourceRoots: Boolean
     get() = getBoolean(CommonConfigurationKeys.ALLOW_ANY_SCRIPTS_IN_SOURCE_ROOTS)
     set(value) { put(CommonConfigurationKeys.ALLOW_ANY_SCRIPTS_IN_SOURCE_ROOTS, value) }
-
-var CompilerConfiguration.ignoreConstOptimizationErrors: Boolean
-    get() = getBoolean(CommonConfigurationKeys.IGNORE_CONST_OPTIMIZATION_ERRORS)
-    set(value) { put(CommonConfigurationKeys.IGNORE_CONST_OPTIMIZATION_ERRORS, value) }
 
 @MessageCollectorAccess
 var CompilerConfiguration.messageCollector: MessageCollector
@@ -274,4 +272,8 @@ var CompilerConfiguration.detailedPerf: Boolean
 var CompilerConfiguration.targetPlatform: TargetPlatform?
     get() = get(CommonConfigurationKeys.TARGET_PLATFORM)
     set(value) { put(CommonConfigurationKeys.TARGET_PLATFORM, requireNotNull(value) { "nullable values are not allowed" }) }
+
+var CompilerConfiguration.classloadersCache: ClassLoadersCache?
+    get() = get(CommonConfigurationKeys.CLASSLOADERS_CACHE)
+    set(value) { putIfNotNull(CommonConfigurationKeys.CLASSLOADERS_CACHE, value) }
 

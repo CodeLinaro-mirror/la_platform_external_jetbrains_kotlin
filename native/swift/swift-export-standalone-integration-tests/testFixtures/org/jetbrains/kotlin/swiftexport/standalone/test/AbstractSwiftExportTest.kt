@@ -7,6 +7,7 @@ package org.jetbrains.kotlin.swiftexport.standalone.test
 
 import com.intellij.testFramework.TestDataFile
 import org.jetbrains.kotlin.konan.target.Distribution
+import org.jetbrains.kotlin.konan.target.KonanTarget
 import org.jetbrains.kotlin.konan.test.blackbox.support.*
 import org.jetbrains.kotlin.konan.test.blackbox.support.compilation.SwiftCompilation
 import org.jetbrains.kotlin.konan.test.blackbox.support.compilation.TestCompilationArtifact
@@ -18,22 +19,21 @@ import org.jetbrains.kotlin.konan.test.blackbox.support.runner.TestRunCheck
 import org.jetbrains.kotlin.konan.test.blackbox.support.runner.TestRunChecks
 import org.jetbrains.kotlin.konan.test.blackbox.support.runner.TestRunProvider
 import org.jetbrains.kotlin.konan.test.blackbox.support.settings.*
-import org.jetbrains.kotlin.konan.test.blackbox.support.util.ExternalSourceTransformers
-import org.jetbrains.kotlin.konan.test.blackbox.support.util.ThreadSafeCache
-import org.jetbrains.kotlin.konan.test.blackbox.support.util.flatMapToSet
-import org.jetbrains.kotlin.konan.test.blackbox.support.util.getAbsoluteFile
-import org.jetbrains.kotlin.konan.test.blackbox.support.util.mapToSet
+import org.jetbrains.kotlin.konan.test.blackbox.support.util.*
 import org.jetbrains.kotlin.swiftexport.standalone.*
+import org.jetbrains.kotlin.swiftexport.standalone.config.SwiftExportConfig
+import org.jetbrains.kotlin.swiftexport.standalone.config.SwiftModuleConfig
+import org.jetbrains.kotlin.swiftexport.standalone.config.SwiftModuleExportMode
 import org.jetbrains.kotlin.test.services.JUnit5Assertions.assertTrue
 import org.jetbrains.kotlin.utils.KotlinNativePaths
+import org.junit.jupiter.api.Assumptions
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.TestInfo
+import org.junit.jupiter.api.extension.ExtendWith
 import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.io.path.div
-import org.jetbrains.kotlin.swiftexport.standalone.UnsupportedDeclarationReporterKind
-import org.jetbrains.kotlin.swiftexport.standalone.config.SwiftExportConfig
-import org.jetbrains.kotlin.swiftexport.standalone.config.SwiftModuleConfig
-import org.junit.jupiter.api.extension.ExtendWith
 
 @ExtendWith(SwiftExportTestSupport::class)
 abstract class AbstractSwiftExportTest : ExternalSourceTransformersProvider {
@@ -51,11 +51,24 @@ abstract class AbstractSwiftExportTest : ExternalSourceTransformersProvider {
     var minOSVersion: String? = null
 
     /**
-     * Maps a [TestModule.Given]'s klib-file name to the name of an externally-defined ObjC module that Swift
-     * Export should treat it as — populating [SwiftModuleConfig.reexportAsObjCModule]. This is how a cinterop
-     * klib is opted into the platform-like path at test time.
+     * Single target gate for all Swift Export suites: skips (does not fail) the test when its `testTarget`
+     * is not allowed by the [EnabledOnNativeTargets] annotation on the test class. Suites with no annotation
+     * are unconstrained.
      */
-    var cinteropReexportsByKlibFileName: Map<String, String> = emptyMap()
+    @BeforeEach
+    fun assumeTestTargetEnabled(testInfo: TestInfo) {
+        val annotation = testInfo.testClass.get().getAnnotation(EnabledOnNativeTargets::class.java) ?: return
+        val unknownTargets = annotation.targets.filterNot(KonanTarget.predefinedTargets::containsKey)
+        check(unknownTargets.isEmpty()) {
+            "Unknown native targets in ${annotation.annotationClass.simpleName}: $unknownTargets"
+        }
+
+        val testTarget = targets.testTarget
+        val enabled = testTarget.family in annotation.families || testTarget.name in annotation.targets
+        Assumptions.assumeTrue(enabled) {
+            "Ignored: test target '${testTarget.name}' is not enabled by ${annotation.annotationClass.simpleName}"
+        }
+    }
 
     /**
      * Additional options appended verbatim to every `swiftc` invocation made by the test harness. Tests that
@@ -65,7 +78,8 @@ abstract class AbstractSwiftExportTest : ExternalSourceTransformersProvider {
     var extraSwiftCompilerOptions: List<String> = emptyList()
 
     private val binariesDir get() = testRunSettings.get<Binaries>().testBinariesDir
-    protected fun buildDir(testName: String) = binariesDir.resolve(testName)
+    private val testDataBaseDir get() = testRunSettings.get<TestRoots>().baseDir
+    protected fun buildDir(testPathFull: File) = binariesDir.resolve(testPathFull.relativeTo(testDataBaseDir))
     protected val targets: KotlinNativeTargets get() = testRunSettings.get()
     protected val testCompilationFactory = TestCompilationFactory()
     private val compiledSwiftCache = ThreadSafeCache<SwiftExportModule, TestCompilationArtifact.Swift.Module>()
@@ -86,32 +100,44 @@ abstract class AbstractSwiftExportTest : ExternalSourceTransformersProvider {
             ?.getByName(testCaseId)!!
             .copyAndAddModules(givenModules)
 
-        // Inline cinterop modules marked with the reexportAsObjCModule directive may supply a module.modulemap
-        // that swiftc needs to resolve the generated `import <ObjCModule>` references. Discover those files
-        // automatically.
+        // Inline cinterop re-export modules may supply a module.modulemap that swiftc needs to resolve the
+        // generated `import <ObjCModule>` references. Discover those files automatically.
         val discoveredModuleMaps = originalTestCase.modules
-            .filter { it.swiftExportConfigMap()[REEXPORT_AS_OBJC_MODULE_DIRECTIVE] != null }
+            .filter { it.isCinteropReexport() }
             .flatMap { it.files }
             .map { it.location }
             .filter { it.name == "module.modulemap" }
         extraSwiftCompilerOptions = extraSwiftCompilerOptions +
             discoveredModuleMaps.flatMap { listOf("-Xcc", "-fmodule-map-file=${it.absolutePath}") }
 
-        val modulesToExport = (originalTestCase.rootModules + originalTestCase.modules + givenModules).mapToSet {
+        val hiddenModules = (originalTestCase.rootModules + originalTestCase.modules).filter { it.hiddenFromSwiftExport() }
+        assertTrue(hiddenModules.none { it in originalTestCase.rootModules }) {
+            "A root module cannot be hidden from Swift Export: " +
+                    hiddenModules.filter { it in originalTestCase.rootModules }.map { it.name }
+        }
+        assertTrue(hiddenModules.none { it.shouldBeExportedToSwift() }) {
+            "Module is marked both EXPORT_TO_SWIFT and HIDE_FROM_SWIFT_EXPORT: " +
+                    hiddenModules.filter { it.shouldBeExportedToSwift() }.map { it.name }
+        }
+
+        val inputModuleByTestModule = (originalTestCase.rootModules + originalTestCase.modules + givenModules).associateWith {
             createInputModule(
                 testModule = it,
                 originalTestCase = originalTestCase,
-                shouldBeFullyExported = it.shouldBeExportedToSwift() || originalTestCase.rootModules.contains(it)
+                exportMode = when {
+                    it.hiddenFromSwiftExport() -> SwiftModuleExportMode.Excluded
+                    it.shouldBeExportedToSwift() || originalTestCase.rootModules.contains(it) -> SwiftModuleExportMode.Full
+                    else -> SwiftModuleExportMode.Transitive
+                }
             )
         }
+        val modulesToExport = inputModuleByTestModule.values.toSet()
 
         val config = SwiftExportConfig(
-            outputPath = buildDir(testPathFull.name).resolve(testDir).toPath(),
+            outputPath = buildDir(testPathFull).resolve("swift_export_results").toPath(),
             stableDeclarationsOrder = true,
             distribution = Distribution(KonanHome.konanHomePath),
             konanTarget = targets.testTarget,
-            errorTypeStrategy = ErrorTypeStrategy.Fail,
-            unsupportedTypeStrategy = ErrorTypeStrategy.SpecialType,
         )
 
         // run swift export
@@ -125,16 +151,17 @@ abstract class AbstractSwiftExportTest : ExternalSourceTransformersProvider {
             .apply { swiftExportOutputs.collectKotlinBridgeFilesRecursively(into = this) }
 
         val kotlinFiles = originalTestCase.rootModules.flatMapToSet { module -> module.files.map { file -> file.location } }
-        val kotlinBinaryLibraryName = testPathFull.name + "Kotlin"
+        val kotlinBinaryLibraryName = computePackageName(testDataBaseDir, testPathFull).toString() + "Kotlin"
 
         // Inline cinterop modules flagged for reexport cannot be passed with -Xinclude to
         // binary compilation (the compiler rejects interop klibs via that flag). Expose their
         // compiled klibs as Given dependencies (-library) instead, and keep their source modules
-        // (.def/.h/.modulemap) out of the Kotlin binary compilation. We identify such modules by the
-        // reexport directive rather than by InputModule.name, because the latter is overridden with the
-        // ObjC module name and would no longer match the test module name.
-        val reexportInputs = modulesToExport.filter { it.config.moduleProvidedThroughCinterop }
-        val reexportGivens = reexportInputs.map { TestModule.Given(it.path.toFile()) }.toSet()
+        // (.def/.h/.modulemap) out of the Kotlin binary compilation.
+        val reexportGivens = inputModuleByTestModule
+            .filterKeys { it.isCinteropReexport() }
+            .values
+            .map { TestModule.Given(it.path.toFile()) }
+            .toSet()
 
         val resultingTestCase = generateSwiftExportTestCase(
             testPathFull,
@@ -144,7 +171,7 @@ abstract class AbstractSwiftExportTest : ExternalSourceTransformersProvider {
                 .flatMapToSet {
                     it.allRegularDependencies.filterIsInstance<TestModule.Exclusive>().toSet()
                 } - originalTestCase.rootModules)
-                .filterNot { it.swiftExportConfigMap()[REEXPORT_AS_OBJC_MODULE_DIRECTIVE] != null }
+                .filterNot { it.isCinteropReexport() }
                 .toSet(),
             dependencies = givenModules + reexportGivens
         )
@@ -154,30 +181,28 @@ abstract class AbstractSwiftExportTest : ExternalSourceTransformersProvider {
     private fun createInputModule(
         testModule: TestModule,
         originalTestCase: TestCase,
-        shouldBeFullyExported: Boolean
+        exportMode: SwiftModuleExportMode,
     ): InputModule {
         val config = (testModule as? TestModule.Exclusive)?.swiftExportConfigMap()
-        // For cinterop re-exports the test directive (or the test-support map) supplies the desired
-        // Swift-level ObjC module name. We translate that into the standalone API: a boolean flag on
-        // SwiftModuleConfig plus the InputModule.name set to that ObjC module name.
-        val objCModuleName = when (testModule) {
-            is TestModule.Exclusive -> config?.get(REEXPORT_AS_OBJC_MODULE_DIRECTIVE)
-            is TestModule.Given -> cinteropReexportsByKlibFileName[testModule.klibFile.name]
-            else -> null
-        }
-        val input = testModule.constructSwiftInput(
+        // Whether a module is a cinterop re-export container is detected by Swift Export from the klib
+        // manifest (interop=true), so nothing has to be flagged here.
+        return testModule.constructSwiftInput(
             originalTestCase.freeCompilerArgs,
             SwiftModuleConfig(
                 rootPackage = config?.get(SwiftModuleConfig.ROOT_PACKAGE),
                 unsupportedDeclarationReporterKind = getUnsupportedDeclarationsReporterKind(config),
-                // moduleProvidedThroughCinterop implies the klib is never fully exported — it is only a container
-                // for types that may be referenced by the actually-exported modules.
-                shouldBeFullyExported = shouldBeFullyExported && objCModuleName == null,
-                moduleProvidedThroughCinterop = objCModuleName != null,
+                exportMode = exportMode,
             )
         )
-        return if (objCModuleName != null) input.copy(name = objCModuleName) else input
     }
+
+    /**
+     * A cinterop re-export test module: an inline module compiled from a `.def`. Used only for
+     * binary-compilation plumbing (such a klib is passed as `-library` rather than `-Xinclude`d).
+     * Swift Export itself detects cinterop re-export klibs from their manifest (`interop=true`).
+     */
+    private fun TestModule.isCinteropReexport(): Boolean =
+        this is TestModule.Exclusive && files.any { it.location.extension == "def" }
 
     private fun TestModule.constructSwiftInput(
         freeCompilerArgs: TestCompilerArgs,
@@ -221,7 +246,7 @@ abstract class AbstractSwiftExportTest : ExternalSourceTransformersProvider {
         testPathFull: File,
     ): Set<TestCompilationArtifact.Swift.Module> {
         val compiledSwiftModule = compiledSwiftCache.computeIfAbsent(this) {
-            val swiftModuleDir = buildDir(testPathFull.name).resolve("SwiftModules").also { it.mkdirs() }
+            val swiftModuleDir = buildDir(testPathFull).resolve("SwiftModules").also { it.mkdirs() }
             return@computeIfAbsent compileSwiftModule(
                 swiftModuleDir = swiftModuleDir,
                 swiftModuleName = name,
@@ -240,7 +265,7 @@ abstract class AbstractSwiftExportTest : ExternalSourceTransformersProvider {
         val deps = resolvedDependencies(allModules).flatMapToSet { it.compile(testPathFull, allModules) }
         val compiledSwiftModule = compiledSwiftCache.computeIfAbsent(this) {
             it as SwiftExportModule.BridgesToKotlin
-            val swiftModuleDir = buildDir(testPathFull.name).resolve("SwiftModules").also { it.mkdirs() }
+            val swiftModuleDir = buildDir(testPathFull).resolve("SwiftModules").also { it.mkdirs() }
             val umbrellaHeader = files.cHeaderBridges.toFile()
             val bridgeModuleFile = createModuleMap(
                 moduleName = it.bridgeName,
@@ -322,7 +347,9 @@ abstract class AbstractSwiftExportTest : ExternalSourceTransformersProvider {
                     "-opt-in",
                     "kotlin.native.internal.InternalForKotlinNative", // for uninitialized object instance manipulation, and ExternalRCRef.
                     "-Xbinary=swiftExport=true",
-                    "-Xdisable-ir-checkers=IrFieldVisibilityChecker", // triggered by kotlinx.coroutines 1.9.0
+                    "-Xdisable-ir-checkers=IrFieldVisibilityChecker,IrTypeParameterScopeChecker", // triggered by kotlinx.coroutines 1.9.0
+                    "-XXLanguage:+CompanionBlocks", // needed by companionBlocksAndExtensions test
+                    "-XXLanguage:+CompanionExtensions", // needed by companionBlocksAndExtensions test
                 )
             ),
             nominalPackageName = PackageName(testName),
@@ -366,14 +393,6 @@ private fun modulemapFileToSwiftCompilerOptionsIfNeeded(modulemap: File?) = modu
 private fun SwiftExportModule.resolvedDependencies(allModules: Set<SwiftExportModule>): List<SwiftExportModule> = dependencies.map { dep ->
     allModules.firstOrNull { it.name == dep.name } ?: error("Module ${this.name} requested non-existing dependency ${dep.name}")
 }
-
-/**
- * Test-fixture-only directive. Inside a `// SWIFT_EXPORT_CONFIG:` block, `reexportAsObjCModule=<Name>`
- * marks the module as a cinterop re-export and supplies the ObjC module name. The infrastructure
- * translates this into [SwiftModuleConfig.moduleProvidedThroughCinterop] plus an [InputModule.name]
- * override (the standalone API itself no longer carries the ObjC name string).
- */
-private const val REEXPORT_AS_OBJC_MODULE_DIRECTIVE: String = "reexportAsObjCModule"
 
 private fun getUnsupportedDeclarationsReporterKind(configMap: Map<String, String>?): UnsupportedDeclarationReporterKind {
     return configMap?.get(SwiftModuleConfig.UNSUPPORTED_DECLARATIONS_REPORTER_KIND)

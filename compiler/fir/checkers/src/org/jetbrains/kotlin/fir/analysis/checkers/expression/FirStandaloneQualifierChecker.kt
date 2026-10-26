@@ -17,9 +17,11 @@ import org.jetbrains.kotlin.fir.analysis.diagnostics.FirErrors
 import org.jetbrains.kotlin.fir.declarations.fullyExpandedClass
 import org.jetbrains.kotlin.fir.expressions.FirResolvedQualifier
 import org.jetbrains.kotlin.fir.isEnabled
+import org.jetbrains.kotlin.fir.types.ResolvedQualifierTypeAccess
 import org.jetbrains.kotlin.fir.types.isUnit
 import org.jetbrains.kotlin.fir.types.resolvedType
 
+@OptIn(ResolvedQualifierTypeAccess::class)
 object FirStandaloneQualifierChecker : FirResolvedQualifierChecker(MppCheckerKind.Common) {
     context(context: CheckerContext, reporter: DiagnosticReporter)
     override fun check(expression: FirResolvedQualifier) {
@@ -33,7 +35,7 @@ object FirStandaloneQualifierChecker : FirResolvedQualifierChecker(MppCheckerKin
 
     context(context: CheckerContext, reporter: DiagnosticReporter)
     private fun FirResolvedQualifier.reportPackageOrNoCompanion(): Boolean {
-        val symbol = symbol
+        val symbol = qualifierSymbol
         if (symbol == null) {
             reporter.reportOn(source, FirErrors.EXPRESSION_EXPECTED_PACKAGE_FOUND)
             return true
@@ -49,23 +51,22 @@ object FirStandaloneQualifierChecker : FirResolvedQualifierChecker(MppCheckerKin
 
     context(context: CheckerContext)
     private val FirResolvedQualifier.isNotResolvedToObject: Boolean
-        // TODO: it'd be nice to use `resolvedToCompanionObject` here, but see KT-84299
-        get() = resolvedType.isUnit && symbol?.fullyExpandedClass()?.classKind != ClassKind.OBJECT
+        get() = resolvedType.isUnit && qualifierSymbol?.fullyExpandedClass()?.classKind != ClassKind.OBJECT
 
     context(context: CheckerContext)
     private val FirResolvedQualifier.isTypeAliasToClassWithCompanion: Boolean
-        get() = symbol?.fullyExpandedClass()?.resolvedCompanionObjectSymbol != null
+        get() = qualifierSymbol?.fullyExpandedClass()?.resolvedCompanionObjectSymbol != null
 
     context(context: CheckerContext, reporter: DiagnosticReporter)
     private fun FirResolvedQualifier.reportTypeArguments() {
         /**
-         * Implementation before [LanguageFeature.ForbidUselessTypeArgumentsIn25] which missed some cases
+         * Implementation before [LanguageFeature.ForbidUselessTypeArgumentsIn26] which missed some cases
          * (see KT-84280, KT-84281) of [FirErrors.EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS].
-         * TODO: KT-84254. Once [LanguageFeature.ForbidUselessTypeArgumentsIn25] becomes obsolete, remove this implementation fully.
+         * TODO: KT-84254. Once [LanguageFeature.ForbidUselessTypeArgumentsIn26] becomes obsolete, remove this implementation fully.
          *
          * @return true if [FirErrors.EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS] was reported.
          */
-        fun preForbidUselessTypeArgumentsIn25Implementation(): Boolean {
+        fun preForbidUselessTypeArgumentsIn26Implementation(): Boolean {
             if (!resolvedType.isUnit || isTypeAliasToClassWithCompanion) {
                 reporter.reportOn(source, FirErrors.EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS, "Object")
                 return true
@@ -73,10 +74,10 @@ object FirStandaloneQualifierChecker : FirResolvedQualifierChecker(MppCheckerKin
             return false
         }
 
-        if (preForbidUselessTypeArgumentsIn25Implementation()) return
+        if (preForbidUselessTypeArgumentsIn26Implementation()) return
 
         val diagnostic = when {
-            LanguageFeature.ForbidUselessTypeArgumentsIn25.isEnabled() -> FirErrors.EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS
+            LanguageFeature.ForbidUselessTypeArgumentsIn26.isEnabled() -> FirErrors.EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS
             else -> FirErrors.EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING
         }
         reporter.reportOn(source, diagnostic, "Object")

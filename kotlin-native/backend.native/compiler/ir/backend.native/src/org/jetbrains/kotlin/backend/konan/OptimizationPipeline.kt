@@ -53,6 +53,7 @@ data class LlvmPipelineConfig(
         val saveIrAfterPasses: List<String> = emptyList(),
         val saveIrDirectory: java.io.File? = null,
         val runLLVMPassesInCompiler: Boolean,
+        val shouldInlineSafepoints: Boolean = false,
 ) {
     /**
      * Create a copy of [LlvmPipelineConfig] setting up options to dump IR
@@ -215,6 +216,7 @@ internal fun createLTOFinalPipelineConfig(
             ltoPasses = config.llvmLTOPasses,
             sspMode = config.stackProtectorMode,
             runLLVMPassesInCompiler = config.runLLVMPassesInCompiler,
+            shouldInlineSafepoints = context.shouldInlineSafepoints(),
     )
 }
 
@@ -251,7 +253,7 @@ abstract class LlvmOptimizationPipeline(
     private val targetMachine: LLVMTargetMachineRef by targetMachineDelegate
 
     fun execute(llvmModule: LLVMModuleRef) {
-        initLLVMOnce()
+        LLVMKotlinInitializeTargets() // makes sure that the targets are initialized once
         executeCustomPreprocessing(config, llvmModule)
         val passDescription = passes.joinToString(",")
         logger?.log {
@@ -297,24 +299,6 @@ abstract class LlvmOptimizationPipeline(
             LLVMDisposeTargetMachine(targetMachine)
         }
         arena.clear()
-    }
-
-    companion object {
-        private var isInitialized: Boolean = false
-
-        private fun initLLVMTargets() {
-            memScoped {
-                LLVMKotlinInitializeTargets()
-            }
-        }
-
-        @Synchronized
-        fun initLLVMOnce() {
-            if (!isInitialized) {
-                initLLVMTargets()
-                isInitialized = true
-            }
-        }
     }
 }
 
@@ -385,6 +369,43 @@ class ThreadSanitizerPipeline(config: LlvmPipelineConfig, performanceManager: Pe
                 .filter { LLVMIsDeclaration(it) == 0 }
                 .forEach { addLlvmFunctionEnumAttribute(it, LlvmFunctionAttribute.SanitizeThread) }
     }
+}
+
+class StackProtectorPipeline(config: LlvmPipelineConfig, performanceManager: PerformanceManager?, logger: LoggingContext? = null) :
+        LlvmOptimizationPipeline(config, performanceManager, logger) {
+    override val pipelineName = "llvm-ssp"
+    override val passes = buildList {
+        val arg = when (config.sspMode) {
+            StackProtectorMode.NO -> null
+            StackProtectorMode.YES -> ""
+            StackProtectorMode.STRONG -> "<strong>"
+            StackProtectorMode.ALL -> "<req>"
+        }
+        arg?.let {
+            add("function(kotlin-ssp$it)")
+        }
+    }
+}
+
+class RemoveRedundantSafepointsPipeline(config: LlvmPipelineConfig, performanceManager: PerformanceManager?, logger: LoggingContext? = null) :
+        LlvmOptimizationPipeline(config, performanceManager, logger) {
+    override val pipelineName = "llvm-remove-sp"
+    override val passes = buildList {
+        val arg = if (config.shouldInlineSafepoints) "<inline>" else ""
+        add("function(kotlin-remove-sp$arg)")
+    }
+}
+
+class ModuleCallsCheckerPipeline(config: LlvmPipelineConfig, performanceManager: PerformanceManager?, logger: LoggingContext? = null) :
+        LlvmOptimizationPipeline(config, performanceManager, logger) {
+    override val pipelineName = "llvm-calls-checker-module"
+    override val passes = listOf("kotlin-calls-checker-module")
+}
+
+class CallsCheckerPipeline(config: LlvmPipelineConfig, performanceManager: PerformanceManager?, logger: LoggingContext? = null) :
+        LlvmOptimizationPipeline(config, performanceManager, logger) {
+    override val pipelineName = "llvm-calls-checker"
+    override val passes = listOf("function(kotlin-calls-checker)")
 }
 
 internal fun RelocationModeFlags.currentRelocationMode(context: NativeBackendPhaseContext): RelocationModeFlags.Mode =

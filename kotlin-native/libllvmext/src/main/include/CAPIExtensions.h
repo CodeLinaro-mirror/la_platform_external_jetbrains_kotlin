@@ -14,11 +14,12 @@
 
 LLVM_C_EXTERN_C_BEGIN
 
+/// Initialize all needed targets.
+///
+/// Thread-safe. And makes sure that they are initialized at most once.
 void LLVMKotlinInitializeTargets(void);
 
 void LLVMKotlinSetNoTailCall(LLVMValueRef Call);
-
-int LLVMKotlinInlineCall(LLVMValueRef Call);
 
 /// Run `Passes` on module `M`.
 /// When `Profile` is not `NULL` also collect profiling data and store the

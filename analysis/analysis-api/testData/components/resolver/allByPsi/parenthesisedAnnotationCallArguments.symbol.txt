@@ -23,13 +23,13 @@ KtParameter(24,41): 'val value: String'
   null
 
 KtTypeReference(35,41): 'String'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
 
 KtUserType(35,41): 'String'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
@@ -37,7 +37,8 @@ KtUserType(35,41): 'String'
 KtNameReferenceExpression(35,41): 'String'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
@@ -61,13 +62,13 @@ KtDeclarationModifierList(73,79): 'vararg'
   null
 
 KtTypeReference(91,97): 'String'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
 
 KtUserType(91,97): 'String'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
@@ -75,7 +76,8 @@ KtUserType(91,97): 'String'
 KtNameReferenceExpression(91,97): 'String'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
@@ -96,25 +98,25 @@ KtParameter(129,164): 'val value: kotlin.reflect.KClass<*>'
   null
 
 KtTypeReference(140,164): 'kotlin.reflect.KClass<*>'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/reflect/KClass
     ]
 
 KtUserType(140,164): 'kotlin.reflect.KClass<*>'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/reflect/KClass
     ]
 
 KtUserType(140,154): 'kotlin.reflect'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin.reflect
     ]
 
 KtUserType(140,146): 'kotlin'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin
     ]
@@ -122,7 +124,8 @@ KtUserType(140,146): 'kotlin'
 KtNameReferenceExpression(140,146): 'kotlin'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin
     ]
@@ -130,7 +133,8 @@ KtNameReferenceExpression(140,146): 'kotlin'
 KtNameReferenceExpression(147,154): 'reflect'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin.reflect
     ]
@@ -138,7 +142,8 @@ KtNameReferenceExpression(147,154): 'reflect'
 KtNameReferenceExpression(155,161): 'KClass'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/reflect/KClass
     ]
@@ -156,25 +161,25 @@ KtDeclarationModifierList(167,183): '@MyAnno((("A")))'
   null
 
 KtAnnotationEntry(167,183): '@MyAnno((("A")))'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(value: kotlin.String): MyAnno
     ]
 
 KtConstructorCalleeExpression(168,174): 'MyAnno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(value: kotlin.String): MyAnno
     ]
 
 KtTypeReference(168,174): 'MyAnno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnno
     ]
 
 KtUserType(168,174): 'MyAnno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnno
     ]
@@ -182,7 +187,8 @@ KtUserType(168,174): 'MyAnno'
 KtNameReferenceExpression(168,174): 'MyAnno'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnno
     ]
@@ -218,25 +224,25 @@ KtDeclarationModifierList(199,223): '@MyAnno(value = (("A")))'
   null
 
 KtAnnotationEntry(199,223): '@MyAnno(value = (("A")))'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(value: kotlin.String): MyAnno
     ]
 
 KtConstructorCalleeExpression(200,206): 'MyAnno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(value: kotlin.String): MyAnno
     ]
 
 KtTypeReference(200,206): 'MyAnno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnno
     ]
 
 KtUserType(200,206): 'MyAnno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnno
     ]
@@ -244,7 +250,8 @@ KtUserType(200,206): 'MyAnno'
 KtNameReferenceExpression(200,206): 'MyAnno'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnno
     ]
@@ -261,7 +268,8 @@ KtValueArgumentName(207,212): 'value'
 KtNameReferenceExpression(207,212): 'value'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       value: kotlin.String
     ]
@@ -291,25 +299,25 @@ KtDeclarationModifierList(239,269): '@MyAnno((((("A")) as String)))'
   null
 
 KtAnnotationEntry(239,269): '@MyAnno((((("A")) as String)))'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(value: kotlin.String): MyAnno
     ]
 
 KtConstructorCalleeExpression(240,246): 'MyAnno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(value: kotlin.String): MyAnno
     ]
 
 KtTypeReference(240,246): 'MyAnno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnno
     ]
 
 KtUserType(240,246): 'MyAnno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnno
     ]
@@ -317,7 +325,8 @@ KtUserType(240,246): 'MyAnno'
 KtNameReferenceExpression(240,246): 'MyAnno'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnno
     ]
@@ -352,16 +361,17 @@ KtLiteralStringTemplateEntry(252,253): 'A'
 KtOperationReferenceExpression(257,259): 'as'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
+  lookupLocally: false
   null
 
 KtTypeReference(260,266): 'String'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
 
 KtUserType(260,266): 'String'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
@@ -369,7 +379,8 @@ KtUserType(260,266): 'String'
 KtNameReferenceExpression(260,266): 'String'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
@@ -387,25 +398,25 @@ KtDeclarationModifierList(285,341): '@MyAnnoVararg((("A")), "B", *((arrayOf("A",
   null
 
 KtAnnotationEntry(285,341): '@MyAnnoVararg((("A")), "B", *((arrayOf("A", "B", "C"))))'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(vararg value: kotlin.String): MyAnnoVararg
     ]
 
 KtConstructorCalleeExpression(286,298): 'MyAnnoVararg'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(vararg value: kotlin.String): MyAnnoVararg
     ]
 
 KtTypeReference(286,298): 'MyAnnoVararg'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnnoVararg
     ]
 
 KtUserType(286,298): 'MyAnnoVararg'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnnoVararg
     ]
@@ -413,7 +424,8 @@ KtUserType(286,298): 'MyAnnoVararg'
 KtNameReferenceExpression(286,298): 'MyAnnoVararg'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnnoVararg
     ]
@@ -455,7 +467,7 @@ KtParenthesizedExpression(315,339): '(arrayOf("A", "B", "C"))'
   null
 
 KtCallExpression(316,338): 'arrayOf("A", "B", "C")'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/arrayOf(vararg elements: T): kotlin.Array<T>
     ]
@@ -463,7 +475,8 @@ KtCallExpression(316,338): 'arrayOf("A", "B", "C")'
 KtNameReferenceExpression(316,323): 'arrayOf'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/arrayOf(vararg elements: T): kotlin.Array<T>
     ]
@@ -511,25 +524,25 @@ KtDeclarationModifierList(357,403): '@MyAnnoVararg(value = ((arrayOf(("A"), "B")
   null
 
 KtAnnotationEntry(357,403): '@MyAnnoVararg(value = ((arrayOf(("A"), "B"))))'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(vararg value: kotlin.String): MyAnnoVararg
     ]
 
 KtConstructorCalleeExpression(358,370): 'MyAnnoVararg'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(vararg value: kotlin.String): MyAnnoVararg
     ]
 
 KtTypeReference(358,370): 'MyAnnoVararg'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnnoVararg
     ]
 
 KtUserType(358,370): 'MyAnnoVararg'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnnoVararg
     ]
@@ -537,7 +550,8 @@ KtUserType(358,370): 'MyAnnoVararg'
 KtNameReferenceExpression(358,370): 'MyAnnoVararg'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnnoVararg
     ]
@@ -554,7 +568,8 @@ KtValueArgumentName(371,376): 'value'
 KtNameReferenceExpression(371,376): 'value'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       vararg value: kotlin.String
     ]
@@ -566,7 +581,7 @@ KtParenthesizedExpression(380,401): '(arrayOf(("A"), "B"))'
   null
 
 KtCallExpression(381,400): 'arrayOf(("A"), "B")'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/arrayOf(vararg elements: T): kotlin.Array<T>
     ]
@@ -574,7 +589,8 @@ KtCallExpression(381,400): 'arrayOf(("A"), "B")'
 KtNameReferenceExpression(381,388): 'arrayOf'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/arrayOf(vararg elements: T): kotlin.Array<T>
     ]
@@ -616,25 +632,25 @@ KtDeclarationModifierList(419,453): '@MyAnnoKClass((((String::class))))'
   null
 
 KtAnnotationEntry(419,453): '@MyAnnoKClass((((String::class))))'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(value: kotlin.reflect.KClass<*>): MyAnnoKClass
     ]
 
 KtConstructorCalleeExpression(420,432): 'MyAnnoKClass'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(value: kotlin.reflect.KClass<*>): MyAnnoKClass
     ]
 
 KtTypeReference(420,432): 'MyAnnoKClass'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnnoKClass
     ]
 
 KtUserType(420,432): 'MyAnnoKClass'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnnoKClass
     ]
@@ -642,7 +658,8 @@ KtUserType(420,432): 'MyAnnoKClass'
 KtNameReferenceExpression(420,432): 'MyAnnoKClass'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyAnnoKClass
     ]
@@ -663,7 +680,7 @@ KtParenthesizedExpression(435,450): '(String::class)'
   null
 
 KtClassLiteralExpression(436,449): 'String::class'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
@@ -671,7 +688,8 @@ KtClassLiteralExpression(436,449): 'String::class'
 KtNameReferenceExpression(436,442): 'String'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]

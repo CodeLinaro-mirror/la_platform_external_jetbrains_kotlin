@@ -1,7 +1,8 @@
 KtNameReferenceExpression(54,61): 'getName'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /JavaEnum.getName(<dispatch receiver>: JavaEnum): kotlin.String!
     ]

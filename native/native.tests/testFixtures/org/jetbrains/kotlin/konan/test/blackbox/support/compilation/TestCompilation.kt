@@ -9,12 +9,8 @@ import org.jetbrains.kotlin.cli.common.ExitCode
 import org.jetbrains.kotlin.config.nativeBinaryOptions.BinaryOptionWithValue
 import org.jetbrains.kotlin.config.nativeBinaryOptions.BinaryOptions
 import org.jetbrains.kotlin.config.nativeBinaryOptions.RuntimeAssertsMode
-import org.jetbrains.kotlin.konan.properties.resolvablePropertyList
-import org.jetbrains.kotlin.konan.target.AppleConfigurables
-import org.jetbrains.kotlin.konan.target.Family
-import org.jetbrains.kotlin.konan.target.KonanTarget
-import org.jetbrains.kotlin.konan.target.isMacabi
-import org.jetbrains.kotlin.konan.target.withOSVersion
+import org.jetbrains.kotlin.io.resolvablePropertyList
+import org.jetbrains.kotlin.konan.target.*
 import org.jetbrains.kotlin.konan.test.blackbox.support.*
 import org.jetbrains.kotlin.konan.test.blackbox.support.TestCase.*
 import org.jetbrains.kotlin.konan.test.blackbox.support.TestModule.Companion.allDependsOnDependencies
@@ -55,6 +51,7 @@ abstract class BasicCompilation<A : TestCompilationArtifact>(
     private val gcType: GCType,
     private val gcScheduler: GCScheduler,
     private val allocator: Allocator,
+    private val platformLibs: PlatformLibs,
     private val binaryOptions: ExplicitBinaryOptions,
     protected val freeCompilerArgs: TestCompilerArgs,
     protected val compilerPlugins: CompilerPlugins,
@@ -80,7 +77,7 @@ abstract class BasicCompilation<A : TestCompilationArtifact>(
      */
     protected open val irValidationCompilerOptions = listOf(
         // Enable basic IR validation before all lowerings (IrValidationBeforeLoweringPhase)
-        // and after all lowerings (IrValidationAfterLoweringPhase).
+        // and after all lowerings (IrValidationAfterLoweringsSecondStagePhase).
         "-Xverify-ir=error",
         // Additionally, validate IR after each compilation phase
         "-Xphases-to-validate-after=all"
@@ -94,16 +91,21 @@ abstract class BasicCompilation<A : TestCompilationArtifact>(
             add("-enable-assertions")
 
         add(irValidationCompilerOptions)
+        add("-Xallow-kotlin-package")
 
         threadStateChecker.compilerFlag?.let { compilerFlag -> add(compilerFlag) }
         sanitizer.compilerFlag?.let { compilerFlag -> add(compilerFlag) }
         gcType.compilerFlag?.let { compilerFlag -> add(compilerFlag) }
         gcScheduler.compilerFlag?.let { compilerFlag -> add(compilerFlag) }
         allocator.compilerFlag?.let { compilerFlag -> add(compilerFlag) }
+        platformLibs.compilerFlag?.let { compilerFlag -> add(compilerFlag) }
 
         // We use dev distribution for tests as it provides a full set of testing utilities,
         // which might not be available in user distribution.
         add("-Xllvm-variant=dev")
+
+        add(provisionedXcodeCompilerArgs)
+
         binaryOptions.options.let { options ->
             when {
                 // Explicitly mentioned runtimeAssertionsMode overrides default test infra behaviour.
@@ -153,6 +155,7 @@ abstract class BasicCompilation<A : TestCompilationArtifact>(
                     else -> add("-Xauto-cache-from=${this@BasicCompilation.home.librariesDir}")
                 }
                 add("-Xbackend-threads=1") // The tests are run in parallel already, don't add more here.
+                add("-Xbinary=enableReleaseBinaryCache=true")
             }
             add(dependencies.uniqueCacheDirs) { libraryCacheDir -> "-Xcache-directory=${libraryCacheDir.path}" }
         }
@@ -291,6 +294,7 @@ abstract class SourceBasedCompilation<A : TestCompilationArtifact>(
     gcScheduler: GCScheduler,
     allocator: Allocator,
     cacheMode: CacheMode,
+    platformLibs: PlatformLibs,
     binaryOptions: ExplicitBinaryOptions,
     freeCompilerArgs: TestCompilerArgs,
     compilerPlugins: CompilerPlugins,
@@ -303,6 +307,7 @@ abstract class SourceBasedCompilation<A : TestCompilationArtifact>(
     classLoader = classLoader,
     optimizationMode = optimizationMode,
     compilerOutputInterceptor = compilerOutputInterceptor,
+    platformLibs = platformLibs,
     binaryOptions = binaryOptions,
     freeCompilerArgs = freeCompilerArgs,
     compilerPlugins = compilerPlugins,
@@ -358,6 +363,7 @@ class LibraryCompilation(
     gcScheduler = settings.get(),
     allocator = settings.get(),
     cacheMode = settings.get(),
+    platformLibs = settings.get(),
     binaryOptions = settings.get(),
     freeCompilerArgs = freeCompilerArgs,
     compilerPlugins = settings.get(),
@@ -408,6 +414,7 @@ class ObjCFrameworkCompilation(
     gcScheduler = settings.get(),
     allocator = settings.get(),
     cacheMode = settings.get(),
+    platformLibs = settings.get(),
     binaryOptions = settings.get(),
     freeCompilerArgs = freeCompilerArgs,
     compilerPlugins = settings.get(),
@@ -453,6 +460,7 @@ class BinaryLibraryCompilation(
     gcScheduler = settings.get(),
     allocator = settings.get(),
     cacheMode = settings.get(),
+    platformLibs = settings.get(),
     binaryOptions = settings.get(),
     freeCompilerArgs = freeCompilerArgs,
     compilerPlugins = settings.get(),
@@ -535,6 +543,7 @@ class CInteropCompilation(
             if (noDefaultLibs) {
                 add("-no-default-libs")
             }
+            addAll(provisionedXcodeCInteropArgs)
             dependencies.forEach {
                 add("-l")
                 add(it.artifact.path)
@@ -563,7 +572,7 @@ class CInteropCompilation(
             ) =
                 invokeCInterop(
                     classLoader.classLoader,
-                    expectedArtifact.klibFile,
+                    expectedArtifact.klibFile.toPath(),
                     args.toTypedArray()
                 )
 
@@ -704,6 +713,7 @@ abstract class FinalBinaryCompilation<A : TestCompilationArtifact>(
     gcScheduler = settings.get(),
     allocator = settings.get(),
     cacheMode = cacheMode,
+    platformLibs = settings.get(),
     binaryOptions = settings.get(),
     freeCompilerArgs = freeCompilerArgs,
     compilerPlugins = settings.get(),
@@ -780,7 +790,6 @@ class ExecutableCompilation(
         internal fun ArgsBuilder.applyTestRunnerSpecificArgs(extras: WithTestRunnerExtras, testDumpFile: File?) {
             val testRunnerArg = when (extras.runnerType) {
                 TestRunnerType.DEFAULT -> "-generate-test-runner"
-                TestRunnerType.WORKER -> "-generate-worker-test-runner"
                 TestRunnerType.NO_EXIT -> "-generate-no-exit-test-runner"
             }
             add(testRunnerArg)
@@ -821,6 +830,7 @@ class StaticCacheCompilation(
     classLoader = settings.get(),
     optimizationMode = settings.get(),
     compilerOutputInterceptor = settings.get(),
+    platformLibs = settings.get(),
     binaryOptions = settings.get(),
     freeCompilerArgs = freeCompilerArgs,
     compilerPlugins = settings.get(),
@@ -858,7 +868,7 @@ class StaticCacheCompilation(
         }
 
         // The following line adds "-Xembed-bitcode-marker" for certain iOS device targets:
-        add(home.properties.resolvablePropertyList("additionalCacheFlags", targets.testTarget.visibleName))
+        add(home.properties.resolvablePropertyList("additionalCacheFlags", suffix = targets.testTarget.visibleName))
         add(
             "-Xadd-cache=${dependencies.libraryToCache.path}",
             "-Xcache-directory=${expectedArtifact.cacheDir.path}",
@@ -950,7 +960,7 @@ internal class TestBundleCompilation(
         internal fun ArgsBuilder.applyTestRunnerSpecificArgs(extras: WithTestRunnerExtras, testDumpFile: File?) {
             val testRunnerArg = when (extras.runnerType) {
                 TestRunnerType.DEFAULT -> "-generate-test-runner"
-                TestRunnerType.WORKER, TestRunnerType.NO_EXIT -> error("${extras.runnerType} runner is not supported in XCTest execution")
+                TestRunnerType.NO_EXIT -> error("${extras.runnerType} runner is not supported in XCTest execution")
             }
             add(testRunnerArg)
             testDumpFile?.let { add("-Xdump-tests-to=$it") }

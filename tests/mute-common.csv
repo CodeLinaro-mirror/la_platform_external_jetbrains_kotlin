@@ -3,15 +3,14 @@ org.jetbrains.kotlin.daemon.CompilerDaemonTest.testParallelDaemonStart,KT-82305,
 org.jetbrains.kotlinx.serialization.runners.SerializationJdk11IrBoxTestGenerated.testSerializableOnJavaClass,KT-79735,FLAKY
 org.jetbrains.kotlinx.serialization.runners.SerializationJdk11FirLightTreeBoxTestGenerated.testSerializableOnJavaClass,KT-79735,FLAKY
 org.jetbrains.kotlin.analysis.low.level.api.fir.ContextCollectorSourceTestGenerated.SmartCasts.testCollectionLiteralWithLambda,KTI-3169,FLAKY
-org.jetbrains.kotlin.gradle.mpp.smoke.ExpectActualIncrementalCompilationK2IT.testRecompilationOfActualFun[Gradle 9.5.1: File with actual declaration needs recompiling],KTI-3321,STABLE
-org.jetbrains.kotlin.gradle.mpp.KmpIncrementalCompilationSetExpansionIT.testInlineCycleWithMonotonousExpansionAvoidingInfiniteLoop[Gradle 9.5.1: Inline cycle with monotonous expansion - avoiding infinite loop],KTI-3321,STABLE
-org.jetbrains.kotlin.gradle.mpp.KmpIncrementalCompilationSetExpansionIT.testInlineCycleWithoutMonotonousExpansion[Gradle 9.5.1: Inline cycle without monotonous expansion],KTI-3321,STABLE
-org.jetbrains.kotlin.gradle.mpp.CommonCodeWithPlatformSymbolsJvmIT.testBaselineForCommonSourceSetIC[Gradle 9.5.1: Baseline - compilation failure without hotfix],KTI-3321,STABLE
-org.jetbrains.kotlin.gradle.mpp.smoke.ExpectActualIncrementalCompilationK2IT.testRecompilationOfActualFun[Gradle 7.6.3: File with actual declaration needs recompiling],KTI-3321,STABLE
-org.jetbrains.kotlin.gradle.mpp.KmpIncrementalCompilationSetExpansionIT.testInlineCycleWithMonotonousExpansionAvoidingInfiniteLoop[Gradle 7.6.3: Inline cycle with monotonous expansion - avoiding infinite loop],KTI-3321,STABLE
-org.jetbrains.kotlin.gradle.mpp.KmpIncrementalCompilationSetExpansionIT.testInlineCycleWithoutMonotonousExpansion[Gradle 7.6.3: Inline cycle without monotonous expansion],KTI-3321,STABLE
-org.jetbrains.kotlin.gradle.mpp.CommonCodeWithPlatformSymbolsJvmIT.testBaselineForCommonSourceSetIC[Gradle 7.6.3: Baseline - compilation failure without hotfix],KTI-3321,STABLE
-org.jetbrains.kotlin.swiftexport.standalone.test.SwiftExportCoroutinesExecutionTestGenerated.testCoroutines,KT-86780,FLAKY
-org.jetbrains.kotlin.swiftexport.standalone.test.EmbeddableSwiftExportCoroutinesExecutionTestGenerated.testCoroutines,KT-86780,FLAKY
-org.jetbrains.kotlin.swiftexport.standalone.test.SwiftExportCoroutinesExecutionTestGenerated.testClosures,KT-86780,FLAKY
-org.jetbrains.kotlin.swiftexport.standalone.test.EmbeddableSwiftExportCoroutinesExecutionTestGenerated.testClosures,KT-86780,FLAKY
+
+org.jetbrains.kotlin.native.interop.gen.ModularCinteropUnitTests.KT-81695 repeated NS_ENUM with -fmodules - reference the same underlying typedef,KT-89568,STABLE
+org.jetbrains.kotlin.native.interop.gen.ModularCinteropUnitTests.KT-85705 multimodular import - xcode26 style enum definition plus forward declaration in another module,KT-89568,STABLE
+org.jetbrains.kotlin.native.interop.gen.ModularCinteropUnitTests.multimodular import - forward declaration to platform library type - is dereferenced to definition,KT-89568,STABLE
+org.jetbrains.kotlin.native.interop.gen.ForwardDeclarationsTests.KT-71435 objcnames classes Protocol,KT-89568,STABLE
+org.jetbrains.kotlin.native.interop.gen.ObjCMethodSignaturesTest.ObjC Direct,KT-89568,STABLE
+org.jetbrains.kotlin.native.interop.gen.ExternalSourceSymbolTests.KT49455 category marked generated_declaration - is indexed - without visitChildren pass,KT-89568,STABLE
+org.jetbrains.kotlin.konan.test.blackbox.ObjCToKotlinSteppingInLLDBTest.stepInFromObjCToKotlin___WithoutTransparentStepping___StopsAtABridgingRoutine,KT-87872,STABLE
+org.jetbrains.kotlin.konan.test.blackbox.ObjCToKotlinSteppingInLLDBTest.stepInFromObjCToKotlin___WithTransparentStepping___StepsThroughToKotlinCode,KT-87872,STABLE
+org.jetbrains.kotlin.konan.test.blackbox.ObjCToKotlinSteppingInLLDBTest.stepInFromObjCToVirtualKotlin___WithTransparentStepping___StepsThroughToKotlinCode,KT-87872,STABLE
+org.jetbrains.kotlin.konan.test.blackbox.NativeLldbTestGenerated.testKt42208WithInlinedFunInKlib,KT-88349,FLAKY

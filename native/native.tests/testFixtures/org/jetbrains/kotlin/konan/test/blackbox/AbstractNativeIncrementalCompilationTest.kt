@@ -9,8 +9,10 @@ import com.intellij.testFramework.TestDataFile
 import org.jetbrains.kotlin.codegen.*
 import org.jetbrains.kotlin.konan.test.blackbox.support.TestCompilerArgs
 import org.jetbrains.kotlin.konan.test.blackbox.support.TestDirectives
+import org.jetbrains.kotlin.konan.test.blackbox.support.compilation.CInteropCompilation
 import org.jetbrains.kotlin.konan.test.blackbox.support.compilation.TestCompilationArtifact.KLIB
 import org.jetbrains.kotlin.konan.test.blackbox.support.compilation.TestCompilationDependency
+import org.jetbrains.kotlin.konan.test.blackbox.support.compilation.TestCompilationResult.Companion.assertSuccess
 import org.jetbrains.kotlin.konan.test.blackbox.support.group.UsePartialLinkage
 import org.jetbrains.kotlin.konan.test.blackbox.support.group.isDisabledNative
 import org.jetbrains.kotlin.konan.test.blackbox.support.group.isIgnoredTarget
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.fail
 import java.io.File
 import java.security.MessageDigest
+import kotlin.io.path.Path
 
 @Tag("caches")
 @UsePartialLinkage(UsePartialLinkage.Mode.ERROR)
@@ -100,10 +103,17 @@ abstract class AbstractNativeIncrementalCompilationTest : AbstractNativeSimpleTe
         private fun runStep(step: ProjectInfo.ProjectBuildStep) {
             applyModifications(step)
             compileLibraries(step)
-            val executable = compileMainExecutable(step.id)
+
+            val dumpBuiltCachesToPath = icCacheDir.resolve("__ic_build_output_${step.id}.txt")
+            val executable = compileMainExecutable(step.id, dumpBuiltCachesToPath)
+
+            val buildOutputEntries = if (dumpBuiltCachesToPath.exists())
+                dumpBuiltCachesToPath.useLines { lines -> lines.filter(String::isNotBlank).toSet() }
+            else
+                emptySet()
 
             val currentSnapshot = takeCacheSnapshot(step.id)
-            verifyCacheExpectations(step.id, previousSnapshot, currentSnapshot)
+            verifyCacheExpectations(step.id, previousSnapshot, currentSnapshot, buildOutputEntries)
             previousSnapshot = currentSnapshot
 
             runExecutableAndVerify(executable.testCase, executable.testExecutable)
@@ -127,21 +137,35 @@ abstract class AbstractNativeIncrementalCompilationTest : AbstractNativeSimpleTe
                 val module = testStructure.modules.getValue(moduleName)
                 val moduleStep = module.getStep(step.id)
                     ?: fail("Module '$moduleName' is in step ${step.id} order but has no module-info entry")
-                producedLibraries[moduleName] = compileToLibrary(
-                    module.sourceDir,
-                    outputDir(moduleName),
-                    freeCompilerArgs = TestCompilerArgs(
-                        // otherwise, it might shadow some problems with inline functions.
-                        listOf("-XXLanguage:-IrIntraModuleInlinerBeforeKlibSerialization") + moduleStep.cliArguments
-                    ),
-                    dependencies = moduleStep.dependencies.toCompilationDependencies(),
-                )
+                val defFile = module.sourceDir.listFiles()?.singleOrNull { it.extension == "def" }
+                producedLibraries[moduleName] = if (defFile != null) {
+                    compileCInteropLibrary(moduleName, defFile)
+                } else {
+                    compileToLibrary(
+                        module.sourceDir,
+                        outputDir(moduleName),
+                        freeCompilerArgs = TestCompilerArgs(
+                            // otherwise, it might shadow some problems with inline functions.
+                            listOf("-XXLanguage:-IrIntraModuleInlinerBeforeKlibSerialization") + moduleStep.cliArguments
+                        ),
+                        dependencies = moduleStep.dependencies.toCompilationDependencies(),
+                    )
+                }
             }
         }
 
+        private fun compileCInteropLibrary(moduleName: String, defFile: File): KLIB =
+            CInteropCompilation(
+                settings = testRunSettings,
+                freeCompilerArgs = TestCompilerArgs.EMPTY,
+                defFile = defFile,
+                dependencies = emptyList(),
+                expectedArtifact = KLIB(outputDir(moduleName).resolve("$moduleName.klib")),
+            ).result.assertSuccess().resultingArtifact
+
         // Compile test, NOT respecting possible `mode=TWO_STAGE_MULTI_MODULE`: don't add intermediate LibraryCompilation(kt->klib).
         // KT-66014: Extract this test from usual Native test run, and run it in scope of new test module
-        private fun compileMainExecutable(stepId: Int): CompiledExecutable {
+        private fun compileMainExecutable(stepId: Int, dumpBuiltCachesToPath: File): CompiledExecutable {
             val mainModule = testStructure.modules.getValue(MAIN_MODULE_NAME)
             val mainStep = mainModule.getStep(stepId) ?: fail("Main module has no module-info entry")
             listOf(externalLibsDir, autoCacheDir, icCacheDir).forEach { it.mkdirs() }
@@ -153,6 +177,7 @@ abstract class AbstractNativeIncrementalCompilationTest : AbstractNativeSimpleTe
                         "-Xauto-cache-from=${externalLibsDir.absolutePath}",
                         "-Xauto-cache-dir=${autoCacheDir.absolutePath}",
                         "-Xic-cache-dir=${icCacheDir.absolutePath}",
+                        "-Xdump-built-caches-to=${dumpBuiltCachesToPath.absolutePath}",
                         "-Xenable-incremental-compilation",
                         "-verbose",
                     ) + mainStep.cliArguments
@@ -175,6 +200,8 @@ abstract class AbstractNativeIncrementalCompilationTest : AbstractNativeSimpleTe
                     val key = CacheKey(moduleName, relativePath)
                     val sourceFile = module.sourceDir.resolve(relativePath)
                     val cacheDir = when {
+                        // C-interop libraries are cached monolithically, so a def file maps to the whole-library cache.
+                        relativePath.endsWith(".def") -> monolithicLibraryCache(moduleName)
                         sourceFile.exists() -> libraryFileCache(moduleName, relativePath, sourceFile.packageFqName())
                         else -> previousSnapshot[key]?.cacheDir
                             ?: fail("No previous cache entry data for removed source file $moduleName/$relativePath at step $stepId")
@@ -184,15 +211,34 @@ abstract class AbstractNativeIncrementalCompilationTest : AbstractNativeSimpleTe
             }
         }
 
-        private fun verifyCacheExpectations(stepId: Int, previous: Map<CacheKey, CacheEntry>, current: Map<CacheKey, CacheEntry>) {
+        private fun verifyCacheExpectations(
+            stepId: Int,
+            previous: Map<CacheKey, CacheEntry>,
+            current: Map<CacheKey, CacheEntry>,
+            buildOutputEntries: Set<String>
+        ) {
+            val expectedInBuildOutput = mutableSetOf<String>()
             for ([moduleName, module] in testStructure.modules) {
                 val expected = module.getStep(stepId)?.expectedFileStats ?: continue
                 for ([directive, files] in expected) {
                     val cacheExpectation = NativeCacheExpectation.byDirective.getValue(directive)
                     files.forEach { path ->
-                        verifyExpectation(stepId, moduleName, path, cacheExpectation, previous, current)
+                        verifyExpectation(stepId, moduleName, path, cacheExpectation, previous, current, buildOutputEntries)
+                        if (cacheExpectation == NativeCacheExpectation.ADDED_CACHE ||
+                            cacheExpectation == NativeCacheExpectation.MODIFIED_CACHE
+                        ) {
+                            current[CacheKey(moduleName, path)]?.cacheDir?.let { dir ->
+                                expectedInBuildOutput.add(archivePath(dir))
+                            }
+                        }
                     }
                 }
+            }
+
+            val missing = expectedInBuildOutput - buildOutputEntries
+            JUnit5Assertions.assertTrue(missing.isEmpty()) {
+                val unexpected = buildOutputEntries - expectedInBuildOutput
+                "IC build output missing expected entries at step $stepId:\n  missing: $missing, unexpected: $unexpected"
             }
         }
 
@@ -203,6 +249,7 @@ abstract class AbstractNativeIncrementalCompilationTest : AbstractNativeSimpleTe
             expectation: NativeCacheExpectation,
             previous: Map<CacheKey, CacheEntry>,
             current: Map<CacheKey, CacheEntry>,
+            buildOutputEntries: Set<String>
         ) {
             val location = "${moduleName}/${path} at step $stepId"
             val cacheKey = CacheKey(moduleName, path)
@@ -216,22 +263,34 @@ abstract class AbstractNativeIncrementalCompilationTest : AbstractNativeSimpleTe
                 NativeCacheExpectation.ADDED_CACHE -> {
                     val currentCache = currentCacheEntry.required()
                     assertTrue(currentCache.cacheDir.exists()) { "Expected added cache to exist: ${currentCache.cacheDir}" }
+                    assertTrue(archivePath(currentCache.cacheDir) in buildOutputEntries) {
+                        "Expected $location to appear in IC build output after build, but it did not."
+                    }
                 }
                 NativeCacheExpectation.MODIFIED_CACHE -> {
                     val previousCache = previousCacheEntry.required()
                     val currentCache = currentCacheEntry.required()
                     assertTrue(currentCache.cacheDir.exists()) { "Expected modified cache to exist: ${currentCache.cacheDir}" }
                     assertFalse(previousCache.hasSameContentAs(currentCache)) { "Expected cache to be modified for $location" }
+                    assertTrue(archivePath(currentCache.cacheDir) in buildOutputEntries) {
+                        "Expected modified $location to appear in IC build output, but it did not."
+                    }
                 }
                 NativeCacheExpectation.UNCHANGED_CACHE -> {
                     val previousCache = previousCacheEntry.required()
                     val currentCache = currentCacheEntry.required()
                     assertTrue(currentCache.cacheDir.exists()) { "Expected unchanged cache to exist: ${currentCache.cacheDir}" }
                     assertTrue(previousCache.hasSameContentAs(currentCache)) { "Expected cache to stay unchanged for $location" }
+                    assertFalse(archivePath(currentCache.cacheDir) in buildOutputEntries) {
+                        "Did not expect unchanged $location to appear in IC build output."
+                    }
                 }
                 NativeCacheExpectation.REMOVED_CACHE -> {
                     val previousCache = previousCacheEntry.required()
                     assertFalse(previousCache.cacheDir.exists()) { "Expected cache to be removed: ${previousCache.cacheDir}" }
+                    assertFalse(archivePath(previousCache.cacheDir) in buildOutputEntries) {
+                        "Did not expect removed $location to appear in IC build output."
+                    }
                 }
             }
         }
@@ -248,8 +307,15 @@ abstract class AbstractNativeIncrementalCompilationTest : AbstractNativeSimpleTe
             testRunSettings.get<KotlinNativeTargets>().testTarget,
             "STATIC",
             testRunSettings.get<OptimizationMode>() == OptimizationMode.DEBUG,
+            testRunSettings.get<OptimizationMode>() == OptimizationMode.OPT,
             checkStateAtExternalCalls = testRunSettings.get<ThreadStateChecker>() == ThreadStateChecker.ENABLED,
         )
+
+    private fun archivePath(cacheDir: File): String =
+        Path(cacheDir.absolutePath, "bin", "lib${cacheDir.name}.a").toString()
+
+    private fun monolithicLibraryCache(libName: String): File =
+        icCacheDir.resolve(cacheFlavor).resolve("$libName-cache")
 
     private fun libraryFileCache(libName: String, libFileRelativePath: String, fqName: String): File {
         val libCacheDir = icCacheDir.resolve(cacheFlavor).resolve("$libName-per-file-cache")

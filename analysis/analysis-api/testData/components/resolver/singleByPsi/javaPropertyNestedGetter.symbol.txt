@@ -1,7 +1,8 @@
 KtNameReferenceExpression(76,79): 'sub'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val sub: JavaSubClass!
     ]

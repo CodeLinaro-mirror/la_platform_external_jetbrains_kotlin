@@ -1,7 +1,8 @@
 KtNameReferenceExpression(29,30): 'a'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       a: () -> kotlin.Unit
     ]

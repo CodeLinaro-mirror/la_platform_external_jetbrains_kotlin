@@ -101,10 +101,6 @@ public interface KaCompilationOptionsBuilder : KaLifetimeOwner {
     @KaIdeApi
     public fun disableParameterAssertions(value: Boolean)
 
-    /** Ignores errors from constant expression optimization. */
-    @KaIdeApi
-    public fun ignoreConstOptimizationErrors(value: Boolean)
-
     /**
      * Sets the execution stack for debugger code fragment compilation.
      *
@@ -125,8 +121,4 @@ public interface KaCompilationOptionsBuilder : KaLifetimeOwner {
     /** Uses `invokedynamic` for lambdas instead of generating anonymous classes. */
     @KaIdeApi
     public fun jvmUseInvokeDynamicForLambdas(value: Boolean)
-
-    /** Links JVM IR symbols via signatures instead of by descriptors. */
-    @KaIdeApi
-    public fun jvmLinkViaSignatures(value: Boolean)
 }

@@ -22,6 +22,7 @@ import org.jetbrains.kotlin.gradle.uklibs.publish
 import org.jetbrains.kotlin.gradle.util.isTeamCityRun
 import org.jetbrains.kotlin.gradle.util.replaceText
 import org.jetbrains.kotlin.gradle.util.runProcess
+import org.jetbrains.kotlin.konan.target.Xcode
 import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.condition.OS
@@ -382,10 +383,12 @@ class SwiftPMImportXcodeIntegrationIT : KGPBaseTest() {
                     .readText()
                     .replace(Regex("\\s+"), " ")
 
-                assertContains(
-                    manifestContent, ".product( name: \"AWSS3\", package: \"aws-sdk-ios-spm\", condition: .when(platforms: [.iOS]) ),",
-                    message = "AWSS3 product should have iOS platform condition"
+
+                assertFalse(
+                    manifestContent.contains(".product( name: \"AWSS3\", package: \"aws-sdk-ios-spm\", condition: .when(platforms: [.iOS]) ),"),
+                    message = "AWSS3 product should not have an iOS platform condition because iOS is already defined in the top-level platforms",
                 )
+
                 assertContains(
                     manifestContent,
                     ".product( name: \"AWSEC2\", package: \"aws-sdk-ios-spm\", condition: .when(platforms: [.macOS, .tvOS]) ),",
@@ -406,7 +409,7 @@ class SwiftPMImportXcodeIntegrationIT : KGPBaseTest() {
 
     @GradleTest
     fun `integrateLinkagePackage task base idempotency check`(version: GradleVersion) {
-        project("emptyxcode", version, buildOptions = defaultBuildOptions.disableConfigurationCacheForGradle7(version)) {
+        project("emptyxcode", version) {
             initDefaultKmpWithLocalSPM()
 
             build(
@@ -430,7 +433,7 @@ class SwiftPMImportXcodeIntegrationIT : KGPBaseTest() {
 
     @GradleTest
     fun `KT-86155 - forEmbedAndSignLinkage prints changed files when linkage package is mutated`(version: GradleVersion) {
-        project("emptyxcode", version, buildOptions = defaultBuildOptions.disableConfigurationCacheForGradle7(version)) {
+        project("emptyxcode", version) {
             initDefaultKmpWithLocalSPM()
 
             // Step 1: generate the synthetic project via the standard flow so it exists on disk.
@@ -448,6 +451,7 @@ class SwiftPMImportXcodeIntegrationIT : KGPBaseTest() {
                 "Sources/$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME/$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME.m"
             )
             assertTrue(mutatedFile.exists(), "expected generated synthetic source file at $mutatedFile")
+            mutatedFile.toFile().setWritable(true)
             mutatedFile.writeText("// tampered content - KT-86155 reproducer")
 
             val taskName = ":generateSyntheticLinkageSwiftPMImportProjectForEmbedAndSignLinkage"
@@ -698,13 +702,13 @@ class SwiftPMImportXcodeIntegrationIT : KGPBaseTest() {
                     message = "Manifest should contain subprojectA and subprojectB dependencies"
                 )
 
-                assertTrue(
-                    projectPath.resolve("iosApp/$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME/subpackages/_subprojectA").exists(),
+                assertDirectoryExists(
+                    projectPath.resolve("iosApp/$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME/subpackages/_subprojectA"),
                     message = "Subpackage directory for subprojectA should exist"
                 )
 
-                assertTrue(
-                    projectPath.resolve("iosApp/$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME/subpackages/_subprojectB").exists(),
+                assertDirectoryExists(
+                    projectPath.resolve("iosApp/$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME/subpackages/_subprojectB"),
                     message = "Subpackage directory for subprojectB should exist"
                 )
             }
@@ -724,15 +728,14 @@ class SwiftPMImportXcodeIntegrationIT : KGPBaseTest() {
                     message = "Manifest should contain subprojectA dependency"
                 )
 
-                assertTrue(
-                    projectPath.resolve("iosApp/$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME/subpackages/_subprojectA").exists(),
+                assertDirectoryExists(
+                    projectPath.resolve("iosApp/$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME/subpackages/_subprojectA"),
                     message = "Subpackage directory for subprojectA should exist"
                 )
 
-                // https://youtrack.jetbrains.com/issue/KT-82823
-                assertTrue(
-                    projectPath.resolve("iosApp/$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME/subpackages/_subprojectB").exists(),
-                    message = "Subpackage directory for subprojectB exists, should be fixed in KT-82823"
+                assertDirectoryDoesNotExist(
+                    projectPath.resolve("iosApp/$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME/subpackages/_subprojectB"),
+                    message = "Subpackage directory for subprojectB should be removed together with the dependency"
                 )
             }
         }
@@ -1565,27 +1568,37 @@ private fun assertXcodeBuildDependencyChain(iosAppPath: Path) {
     val pifFileTargets = dumpXcodebuildPIF(iosAppPath).filter { it.type == "target" }
     val iosAppTarget = pifFileTargets.single { it.contents.name == "iosApp" }
 
+    val magicPackageProductGuid = if (Xcode.findCurrent().version.major < 27)
+        "PACKAGE-PRODUCT:$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME"
+    else
+        "PACKAGE-PRODUCT:${SYNTHETIC_IMPORT_TARGET_MAGIC_NAME.lowercase()}_${SYNTHETIC_IMPORT_TARGET_MAGIC_NAME}.${SYNTHETIC_IMPORT_TARGET_MAGIC_NAME}"
+
+    val localPackageDependencyProductGuid = if (Xcode.findCurrent().version.major < 27)
+        "PACKAGE-PRODUCT:LocalSwiftPackage"
+    else
+        "PACKAGE-PRODUCT:localswiftpackage_LocalSwiftPackage.LocalSwiftPackage"
+
     assertEquals(
-        listOf("PACKAGE-PRODUCT:$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME"),
+        listOf(magicPackageProductGuid),
         iosAppTarget.contents.dependencies.map { it.guid },
         message = "iosApp target should depend on synthetic package product"
     )
 
-    val syntheticPackageProduct = pifFileTargets.single { it.contents.guid == "PACKAGE-PRODUCT:$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME" }
+    val syntheticPackageProduct = pifFileTargets.single { it.contents.guid == magicPackageProductGuid }
     assertEquals(
-        listOf("PACKAGE-TARGET:$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME", "PACKAGE-PRODUCT:LocalSwiftPackage"),
+        listOf("PACKAGE-TARGET:$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME", localPackageDependencyProductGuid),
         syntheticPackageProduct.contents.dependencies.map { it.guid },
         message = "Synthetic package product should depend on synthetic package target and LocalSwiftPackage product"
     )
 
     val syntheticPackageTarget = pifFileTargets.single { it.contents.guid == "PACKAGE-TARGET:$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME" }
     assertEquals(
-        listOf("PACKAGE-PRODUCT:LocalSwiftPackage"),
+        listOf(localPackageDependencyProductGuid),
         syntheticPackageTarget.contents.dependencies.map { it.guid },
         message = "Synthetic package target should depend on LocalSwiftPackage product"
     )
 
-    val localSwiftPackageProduct = pifFileTargets.single { it.contents.guid == "PACKAGE-PRODUCT:LocalSwiftPackage" }
+    val localSwiftPackageProduct = pifFileTargets.single { it.contents.guid == localPackageDependencyProductGuid }
     assertEquals(
         listOf("PACKAGE-TARGET:LocalSwiftPackage"),
         localSwiftPackageProduct.contents.dependencies.map { it.guid },

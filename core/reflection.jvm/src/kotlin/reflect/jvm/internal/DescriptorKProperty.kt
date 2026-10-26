@@ -22,10 +22,10 @@ import java.lang.reflect.Member
 import java.lang.reflect.Modifier
 import java.lang.reflect.Type
 import kotlin.LazyThreadSafetyMode.PUBLICATION
-import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.KFunction
 import kotlin.reflect.KMutableProperty
 import kotlin.reflect.KProperty
+import kotlin.reflect.KType
 import kotlin.reflect.jvm.internal.JvmPropertySignature.*
 import kotlin.reflect.jvm.internal.calls.*
 import kotlin.reflect.jvm.internal.types.DescriptorKType
@@ -36,22 +36,26 @@ internal abstract class DescriptorKProperty<out V> private constructor(
     override val signature: String,
     descriptorInitialValue: PropertyDescriptor?,
     override val rawBoundReceiver: Any?,
+    override val rawBoundContextArguments: List<Any?>,
     overriddenStorage: KCallableOverriddenStorage,
 ) : DescriptorKCallable<V>(overriddenStorage), ReflectKProperty<V> {
-    constructor(container: KDeclarationContainerImpl, name: String, signature: String, boundReceiver: Any?) : this(
-        container, name, signature, null, boundReceiver, KCallableOverriddenStorage.EMPTY
+    constructor(container: KDeclarationContainerImpl, name: String, signature: String, boundReceiver: Any?, boundContextArguments: List<Any?>) : this(
+        container, name, signature, null, boundReceiver, boundContextArguments, KCallableOverriddenStorage.EMPTY
     )
 
     constructor(
         container: KDeclarationContainerImpl,
         descriptor: PropertyDescriptor,
+        boundReceiver: Any?,
         overriddenStorage: KCallableOverriddenStorage,
+        boundContextArguments: List<Any?> = emptyList(),
     ) : this(
         container,
         descriptor.name.asString(),
         RuntimeTypeMapper.mapPropertySignature(descriptor).asString(),
         descriptor,
-        CallableReference.NO_RECEIVER,
+        boundReceiver,
+        boundContextArguments,
         overriddenStorage,
     )
 
@@ -95,6 +99,9 @@ internal abstract class DescriptorKProperty<out V> private constructor(
         return javaField
     }
 
+    /** Read off the descriptor rather than [allParameters], which is computed lazily and calls [unbind] on the way. */
+    protected val hasContextParameters: Boolean get() = descriptor.contextReceiverParameters.isNotEmpty()
+
     abstract override val getter: Getter<V>
 
     override val descriptor: PropertyDescriptor by ReflectProperties.lazySoft(descriptorInitialValue) {
@@ -105,7 +112,7 @@ internal abstract class DescriptorKProperty<out V> private constructor(
 
     override val callerWithDefaults: Caller<*>? get() = getter.callerWithDefaults
 
-    override fun computeReturnType(): DescriptorKType =
+    override fun computeReturnType(): KType =
         DescriptorKType(descriptor.returnType!!, if (isLocalDelegated) null else fun(): Type {
             return caller.returnType
         })
@@ -118,7 +125,8 @@ internal abstract class DescriptorKProperty<out V> private constructor(
 
     override fun equals(other: Any?): Boolean {
         val that = other.asReflectProperty() ?: return false
-        return container == that.container && name == that.name && signature == that.signature && rawBoundReceiver == that.rawBoundReceiver
+        return container == that.container && name == that.name && signature == that.signature &&
+                rawBoundReceiver == that.rawBoundReceiver && rawBoundContextArguments == that.rawBoundContextArguments
     }
 
     override fun hashCode(): Int =
@@ -141,21 +149,27 @@ internal abstract class DescriptorKProperty<out V> private constructor(
 
         override val rawBoundReceiver: Any? get() = property.rawBoundReceiver
 
+        override val rawBoundContextArguments: List<Any?> get() = property.rawBoundContextArguments
+
         override val isInline: Boolean get() = descriptor.isInline
         override val isExternal: Boolean get() = descriptor.isExternal
         override val isOperator: Boolean get() = descriptor.isOperator
         override val isInfix: Boolean get() = descriptor.isInfix
         override val isSuspend: Boolean get() = descriptor.isSuspend
-    }
-
-    abstract class Getter<out V> : Accessor<V, V>(), KProperty.Getter<V> {
-        override val name: String get() = "<get-${property.name}>"
 
         final override fun shallowCopy(
             container: KDeclarationContainerImpl,
             overriddenStorage: KCallableOverriddenStorage,
-        ): DescriptorKCallable<V> =
+        ): DescriptorKCallable<ReturnType> =
             error("Property accessors can only be copied by copying the corresponding property")
+
+        override fun bindToLowerArity(boundReceiver: Any?, boundContextArguments: List<Any?>) =
+            error("Property accessors can only be bound by copying the corresponding property")
+
+    }
+
+    abstract class Getter<out V> : Accessor<V, V>(), KProperty.Getter<V> {
+        override val name: String get() = "<get-${property.name}>"
 
         override val descriptor: PropertyGetterDescriptor by ReflectProperties.lazySoft {
             property.descriptor.getter ?: DescriptorFactory.createDefaultGetter(property.descriptor, Annotations.EMPTY).apply {
@@ -167,13 +181,13 @@ internal abstract class DescriptorKProperty<out V> private constructor(
             computeCallerForAccessor(isGetter = true)
         }
 
-        override fun computeReturnType(): DescriptorKType =
-            property.returnType as DescriptorKType
+        override fun computeReturnType(): KType =
+            property.returnType
 
         override fun toString(): String = "getter of $property"
 
         override fun equals(other: Any?): Boolean =
-            other is Getter<*> && property == other.property
+            other is KProperty.Getter<*> && property == other.property
 
         override fun hashCode(): Int =
             property.hashCode()
@@ -181,12 +195,6 @@ internal abstract class DescriptorKProperty<out V> private constructor(
 
     abstract class Setter<V> : Accessor<V, Unit>(), KMutableProperty.Setter<V> {
         override val name: String get() = "<set-${property.name}>"
-
-        final override fun shallowCopy(
-            container: KDeclarationContainerImpl,
-            overriddenStorage: KCallableOverriddenStorage,
-        ): DescriptorKCallable<Unit> =
-            error("Property accessors can only be copied by copying the corresponding property")
 
         override val descriptor: PropertySetterDescriptor by ReflectProperties.lazySoft {
             property.descriptor.setter ?: DescriptorFactory.createDefaultSetter(property.descriptor, Annotations.EMPTY, Annotations.EMPTY)
@@ -196,13 +204,13 @@ internal abstract class DescriptorKProperty<out V> private constructor(
             computeCallerForAccessor(isGetter = false)
         }
 
-        override fun computeReturnType(): DescriptorKType =
+        override fun computeReturnType(): KType =
             DescriptorKType(descriptor.builtIns.unitType) { Void.TYPE }
 
         override fun toString(): String = "setter of $property"
 
         override fun equals(other: Any?): Boolean =
-            other is Setter<*> && property == other.property
+            other is KMutableProperty.Setter<*> && property == other.property
 
         override fun hashCode(): Int =
             property.hashCode()
@@ -230,17 +238,17 @@ private fun DescriptorKProperty.Accessor<*, *>.computeCallerForAccessor(isGetter
     fun computeFieldCaller(field: Field): CallerImpl<Field> = when {
         property.descriptor.isJvmFieldPropertyInCompanionObject() || !Modifier.isStatic(field.modifiers) ->
             if (isGetter)
-                if (isBound) CallerImpl.FieldGetter.BoundInstance(field, boundReceiver)
+                if (isReceiverBound) CallerImpl.FieldGetter.BoundInstance(field, boundReceiver)
                 else CallerImpl.FieldGetter.Instance(field)
             else
-                if (isBound) CallerImpl.FieldSetter.BoundInstance(field, isNotNullProperty(), boundReceiver)
+                if (isReceiverBound) CallerImpl.FieldSetter.BoundInstance(field, isNotNullProperty(), boundReceiver)
                 else CallerImpl.FieldSetter.Instance(field, isNotNullProperty())
         isJvmStaticProperty() ->
             if (isGetter)
-                if (isBound) CallerImpl.FieldGetter.BoundJvmStaticInObject(field)
+                if (isReceiverBound) CallerImpl.FieldGetter.BoundJvmStaticInObject(field)
                 else CallerImpl.FieldGetter.JvmStaticInObject(field)
             else
-                if (isBound) CallerImpl.FieldSetter.BoundJvmStaticInObject(field, isNotNullProperty())
+                if (isReceiverBound) CallerImpl.FieldSetter.BoundJvmStaticInObject(field, isNotNullProperty())
                 else CallerImpl.FieldSetter.JvmStaticInObject(field, isNotNullProperty())
         else ->
             if (isGetter) CallerImpl.FieldGetter.Static(field)
@@ -272,7 +280,7 @@ private fun DescriptorKProperty.Accessor<*, *>.computeCallerForAccessor(isGetter
                         val unboxMethod =
                             property.descriptor.containingDeclaration.toInlineClass()?.getInlineClassUnboxMethod(property)
                                 ?: throw KotlinReflectionInternalError("Underlying property of inline class $property should have a field")
-                        if (isBound) InternalUnderlyingValOfInlineClass.Bound(unboxMethod, boundReceiver)
+                        if (isReceiverBound) InternalUnderlyingValOfInlineClass.Bound(unboxMethod, boundReceiver)
                         else InternalUnderlyingValOfInlineClass.Unbound(unboxMethod)
                     } else {
                         val javaField = property.javaField
@@ -281,18 +289,17 @@ private fun DescriptorKProperty.Accessor<*, *>.computeCallerForAccessor(isGetter
                     }
                 }
                 !Modifier.isStatic(accessor.modifiers) ->
-                    if (isBound) CallerImpl.Method.BoundInstance(accessor, boundReceiver)
-                    else CallerImpl.Method.Instance(accessor)
+                    CallerImpl.Method.Instance(accessor, boundReceiver, boundContextArguments)
                 isJvmStaticProperty() ->
-                    if (isBound) CallerImpl.Method.BoundJvmStaticInObject(accessor)
-                    else CallerImpl.Method.JvmStaticInObject(accessor)
+                    CallerImpl.Method.JvmStaticInObject(accessor, boundReceiver, boundContextArguments)
                 else ->
-                    if (isBound) CallerImpl.Method.BoundStatic(accessor, isCallByToValueClassMangledMethod = false, boundReceiver)
-                    else CallerImpl.Method.Static(accessor)
+                    CallerImpl.Method.Static(
+                        accessor, isCallByToValueClassMangledMethod = false, boundReceiver, boundContextArguments, hasInstanceParameter
+                    )
             }
         }
         is JavaField -> {
-            computeFieldCaller(jvmSignature.field)
+            computeFieldCaller(property.javaField ?: jvmSignature.field)
         }
         is JavaMethodProperty -> {
             val method =
@@ -300,8 +307,7 @@ private fun DescriptorKProperty.Accessor<*, *>.computeCallerForAccessor(isGetter
                 else jvmSignature.setterMethod ?: throw KotlinReflectionInternalError(
                     "No source found for setter of Java method property: ${jvmSignature.getterMethod}"
                 )
-            if (isBound) CallerImpl.Method.BoundInstance(method, boundReceiver)
-            else CallerImpl.Method.Instance(method)
+            CallerImpl.Method.Instance(method, boundReceiver, boundContextArguments = emptyArray())
         }
         is MappedKotlinProperty -> {
             val signature =
@@ -312,8 +318,7 @@ private fun DescriptorKProperty.Accessor<*, *>.computeCallerForAccessor(isGetter
                     ?: throw KotlinReflectionInternalError("No accessor found for property $property")
             assert(!Modifier.isStatic(accessor.modifiers)) { "Mapped property cannot have a static accessor: $property" }
 
-            return if (isBound) CallerImpl.Method.BoundInstance(accessor, boundReceiver)
-            else CallerImpl.Method.Instance(accessor)
+            return CallerImpl.Method.Instance(accessor, boundReceiver, boundContextArguments = emptyArray())
         }
     }.createValueClassAwareCallerIfNeeded(this, isDefault = false, forbidUnboxingForIndices = emptyList())
 }

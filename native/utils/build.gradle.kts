@@ -1,6 +1,11 @@
+import org.gradle.internal.os.OperatingSystem
+
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("java-test-fixtures")
+    id("test-inputs-check")
 }
 
 description = "Kotlin/Native utils"
@@ -32,6 +37,7 @@ configureKotlinCompileTasksGradleCompatibility()
 
 tasks {
     withType<Test>().configureEach {
+        inputs.property("os.name", OperatingSystem.current().name)
         useJUnitPlatform()
     }
 }

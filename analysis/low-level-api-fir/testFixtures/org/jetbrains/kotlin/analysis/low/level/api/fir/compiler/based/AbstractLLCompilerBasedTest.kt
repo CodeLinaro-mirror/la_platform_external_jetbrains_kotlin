@@ -32,6 +32,7 @@ import org.jetbrains.kotlin.test.builders.testConfiguration
 import org.jetbrains.kotlin.test.directives.FirDiagnosticsDirectives
 import org.jetbrains.kotlin.test.directives.FirDiagnosticsDirectives.EXPLICITLY_GENERATE_PLUGIN_FILES
 import org.jetbrains.kotlin.test.directives.FirDiagnosticsDirectives.FIR_PARSER
+import org.jetbrains.kotlin.test.directives.TestDumpDirectives
 import org.jetbrains.kotlin.test.frontend.fir.FirFrontendFacade
 import org.jetbrains.kotlin.test.frontend.fir.FirOutputArtifact
 import org.jetbrains.kotlin.test.frontend.fir.FirOutputArtifactImpl
@@ -46,12 +47,12 @@ import org.jetbrains.kotlin.test.services.ServiceRegistrationData
 import org.jetbrains.kotlin.test.services.TestServices
 import org.jetbrains.kotlin.test.services.isKtFile
 import org.jetbrains.kotlin.test.services.service
-import org.jetbrains.kotlin.testFederation.AffectedByAnalysisApi
+import org.jetbrains.kotlin.testFederation.MustRunOnChangesInAnalysisApi
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.TestInfo
 
-@AffectedByAnalysisApi
+@MustRunOnChangesInAnalysisApi
 abstract class AbstractLLCompilerBasedTest : AbstractKotlinCompilerTest() {
     private var _disposable: Disposable? = null
     protected val disposable: Disposable get() = _disposable!!
@@ -95,6 +96,7 @@ abstract class AbstractLLCompilerBasedTest : AbstractKotlinCompilerTest() {
         defaultDirectives {
             FIR_PARSER with FirParser.Psi
             +EXPLICITLY_GENERATE_PLUGIN_FILES
+            TestDumpDirectives.DUMP_CLASSIFIER with "ll"
         }
 
         FirLowLevelCompilerBasedTestConfigurator.configureTest(this, disposable)

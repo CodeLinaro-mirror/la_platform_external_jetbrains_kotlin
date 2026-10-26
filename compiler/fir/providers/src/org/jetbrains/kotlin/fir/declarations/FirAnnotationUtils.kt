@@ -16,12 +16,16 @@ import org.jetbrains.kotlin.fir.references.toResolvedEnumEntrySymbol
 import org.jetbrains.kotlin.fir.resolve.fullyExpandedType
 import org.jetbrains.kotlin.fir.resolve.toRegularClassSymbol
 import org.jetbrains.kotlin.fir.resolve.toSymbol
+import org.jetbrains.kotlin.fir.resolve.typeParameterSymbol
 import org.jetbrains.kotlin.fir.symbols.FirBasedSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirClassLikeSymbol
 import org.jetbrains.kotlin.fir.types.*
 import org.jetbrains.kotlin.fir.resultOrNull
+import org.jetbrains.kotlin.fir.types.ConeClassLikeType
+import org.jetbrains.kotlin.fir.types.classLikeLookupTagIfAny
+import org.jetbrains.kotlin.fir.types.coneType
+import org.jetbrains.kotlin.fir.types.coneTypeSafe
 import org.jetbrains.kotlin.name.ClassId
-import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.util.PrivateForInline
@@ -40,6 +44,13 @@ private fun FirAnnotation.toAnnotationLookupTagSafe(session: FirSession): ConeCl
 
 fun FirAnnotation.toAnnotationClassId(session: FirSession): ClassId? =
     toAnnotationLookupTag(session)?.classId
+
+/**
+ * Returns [ClassId] of [this] if its lookup tag is not [ConeClassLikeErrorLookupTag].
+ * Otherwise, returns `null`.
+ */
+fun FirAnnotation.toAnnotationNonErrorClassId(session: FirSession): ClassId? =
+    toAnnotationLookupTagSafe(session).takeIf { it !is ConeClassLikeErrorLookupTag }?.classId
 
 fun FirAnnotation.toAnnotationClassIdSafe(session: FirSession): ClassId? =
     toAnnotationLookupTagSafe(session)?.classId
@@ -67,20 +78,20 @@ fun List<FirAnnotation>.nonSourceAnnotations(session: FirSession): List<FirAnnot
 fun FirAnnotationContainer.nonSourceAnnotations(session: FirSession): List<FirAnnotation> =
     annotations.nonSourceAnnotations(session)
 
-fun FirDeclaration.hasAnnotation(classId: ClassId, session: FirSession): Boolean {
-    return annotations.hasAnnotation(classId, session)
+fun FirDeclaration?.hasAnnotation(classId: ClassId, session: FirSession): Boolean {
+    return this != null && annotations.hasAnnotation(classId, session)
 }
 
-fun FirDeclaration.hasAnnotationSafe(classId: ClassId, session: FirSession): Boolean {
-    return annotations.hasAnnotationSafe(classId, session)
+fun FirDeclaration?.hasAnnotationSafe(classId: ClassId, session: FirSession): Boolean {
+    return this != null && annotations.hasAnnotationSafe(classId, session)
 }
 
-fun FirBasedSymbol<*>.hasAnnotation(classId: ClassId, session: FirSession): Boolean {
-    return resolvedAnnotationsWithClassIds.hasAnnotation(classId, session)
+fun FirBasedSymbol<*>?.hasAnnotation(classId: ClassId, session: FirSession): Boolean {
+    return this != null && resolvedAnnotationsWithClassIds.hasAnnotation(classId, session)
 }
 
-fun FirAnnotationContainer.hasAnnotation(classId: ClassId, session: FirSession): Boolean {
-    return annotations.hasAnnotation(classId, session)
+fun FirAnnotationContainer?.hasAnnotation(classId: ClassId, session: FirSession): Boolean {
+    return this != null && annotations.hasAnnotation(classId, session)
 }
 
 fun List<FirAnnotation>.hasAnnotation(classId: ClassId, session: FirSession): Boolean {
@@ -118,6 +129,24 @@ fun FirAnnotationContainer.getAnnotationByClassId(classId: ClassId, session: Fir
 
 fun List<FirAnnotation>.getAnnotationByClassId(classId: ClassId, session: FirSession): FirAnnotation? {
     return getAnnotationsByClassId(classId, session).firstOrNull()
+}
+
+/**
+ * Given a [classId], returns the first annotation that matches it.
+ *
+ * This function is intended to be used specifically in a situation when compiler-required annotations are involved,
+ * and we don't want or aren't able to do a full annotation resolution.
+ * It performs resolve up to the compiler-required annotation stage,
+ * and then searches an annotation directly by [classId] without attempt to expand its type.
+ * Will not work when typealiases are involved.
+ *
+ * @return found annotation, or null if no annotation matches the [classId].
+ */
+@OptIn(UnresolvedExpressionTypeAccess::class)
+fun FirBasedSymbol<*>.getCompilerRequiredAnnotationByClassId(classId: ClassId): FirAnnotation? {
+    return resolvedCompilerAnnotationsWithClassIds.firstOrNull {
+        it.coneTypeOrNull?.classLikeLookupTagIfAny?.classId == classId
+    }
 }
 
 fun FirAnnotationContainer.getAnnotationsByClassId(classId: ClassId, session: FirSession): List<FirAnnotation> =
@@ -246,17 +275,6 @@ inline fun <reified T : FirElement> FirExpression.evaluateAs(session: FirSession
 
 // --------------------------- other utilities ---------------------------
 
-fun FirExpression.unwrapVarargValue(): List<FirExpression> {
-    return when (this) {
-        is FirVarargArgumentsExpression -> when (val first = arguments.firstOrNull()) {
-            is FirWrappedArgumentExpression -> first.expression.unwrapVarargValue()
-            else -> arguments
-        }
-        is FirCollectionLiteral -> arguments
-        else -> listOf(this)
-    }
-}
-
 val FirAnnotation.resolved: Boolean
     get() {
         if (annotationTypeRef !is FirResolvedTypeRef) return false
@@ -264,12 +282,9 @@ val FirAnnotation.resolved: Boolean
         return calleeReference is FirResolvedNamedReference || calleeReference is FirErrorNamedReference
     }
 
-private val LOW_PRIORITY_IN_OVERLOAD_RESOLUTION_CLASS_ID: ClassId =
-    ClassId(FqName("kotlin.internal"), Name.identifier("LowPriorityInOverloadResolution"))
-
 fun hasLowPriorityAnnotation(annotations: List<FirAnnotation>): Boolean = annotations.any {
     val lookupTag = it.annotationTypeRef.coneType.classLikeLookupTagIfAny ?: return@any false
-    lookupTag.classId == LOW_PRIORITY_IN_OVERLOAD_RESOLUTION_CLASS_ID
+    lookupTag.classId == StandardClassIds.Annotations.LowPriorityInOverloadResolution
 }
 
 context(sessionHolder: SessionHolder)
@@ -285,11 +300,11 @@ fun ConeKotlinType.isRestrictSuspensionReceiver(): Boolean {
         is ConeTypeParameterType -> {
             lookupTag.typeParameterSymbol.resolvedBounds.any { it.coneType.isRestrictSuspensionReceiver() }
         }
-        is ConeLookupTagBasedType -> error("impossible branch")
         is ConeFlexibleType -> upperBound.isRestrictSuspensionReceiver()
         is ConeDefinitelyNotNullType -> original.isRestrictSuspensionReceiver()
         is ConeCapturedType -> constructor.supertypes?.any { it.isRestrictSuspensionReceiver() } == true
         is ConeIntersectionType -> intersectedTypes.any { it.isRestrictSuspensionReceiver() }
+        is ConeUnionType -> primaryType.isRestrictSuspensionReceiver()
         is ConeIntegerConstantOperatorType,
         is ConeIntegerLiteralConstantType,
         is ConeStubTypeForTypeVariableInSubtyping,

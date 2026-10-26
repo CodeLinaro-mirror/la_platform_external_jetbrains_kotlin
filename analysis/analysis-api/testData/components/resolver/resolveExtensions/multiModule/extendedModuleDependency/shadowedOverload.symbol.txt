@@ -1,7 +1,8 @@
 KtNameReferenceExpression(131,167): 'generatedOverloadedExtensionFunction'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       generated/generatedOverloadedExtensionFunction(<extension receiver>: kotlin.Any): kotlin.Int
     ]

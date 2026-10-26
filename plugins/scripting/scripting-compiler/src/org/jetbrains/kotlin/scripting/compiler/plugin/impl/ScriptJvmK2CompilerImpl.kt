@@ -7,7 +7,6 @@ package org.jetbrains.kotlin.scripting.compiler.plugin.impl
 
 import com.intellij.openapi.util.Disposer
 import org.jetbrains.kotlin.cli.common.CLIConfigurationKeys
-import org.jetbrains.kotlin.cli.common.checkKotlinPackageUsageForLightTree
 import org.jetbrains.kotlin.cli.common.diagnosticsCollector
 import org.jetbrains.kotlin.cli.common.fir.reportToMessageCollector
 import org.jetbrains.kotlin.cli.common.messages.MessageCollector
@@ -33,7 +32,6 @@ import org.jetbrains.kotlin.fir.resolve.providers.impl.FirProviderImpl
 import org.jetbrains.kotlin.fir.scopes.kotlinScopeProvider
 import org.jetbrains.kotlin.fir.session.FirJvmSessionFactory.createSourceSession
 import org.jetbrains.kotlin.fir.session.KmpModuleKind
-import org.jetbrains.kotlin.fir.session.environment.AbstractProjectFileSearchScope
 import org.jetbrains.kotlin.fir.session.sourcesToPathsMapper
 import org.jetbrains.kotlin.modules.TargetId
 import org.jetbrains.kotlin.name.Name
@@ -191,7 +189,8 @@ class ScriptJvmK2CompilerImpl(
                     baseConfig.refineAll(source)
                 }
             }.valueOr { return it }
-        allSourceFiles.addAll(newSources)
+        // The imported scripts should be analyzed before the main one.
+        allSourceFiles.addAll(0, newSources)
 
         val ignoredOptionsReportingState = state.compilerContext.ignoredOptionsReportingState
         val updatedCompilerOptions = allSourceFiles.flatMapTo(mutableListOf()) {
@@ -204,6 +203,7 @@ class ScriptJvmK2CompilerImpl(
                 ignoredOptionsReportingState,
                 true
             )
+            state.updateContext(compilerConfiguration)
         }
 
         if (reportingCtx.messageCollector.hasErrors()) return failure(reportingCtx.diagnosticsCollector)
@@ -218,26 +218,17 @@ class ScriptJvmK2CompilerImpl(
 
         val session = createSourceSession(
             moduleData,
-            AbstractProjectFileSearchScope.EMPTY,
             createIncrementalCompilationSymbolProviders = { null },
             state.extensionRegistrars,
             compilerConfiguration,
             context = state.sessionFactoryContext,
-            needRegisterJavaElementFinder = true,
             kmpModuleKind = KmpModuleKind.SingleModule,
             init = {},
         )
 
         session.register(
             FirScriptCompilationComponent::class,
-            FirScriptCompilationComponent(
-                state.hostConfiguration,
-                getSessionForAnnotationResolution = { _, scriptCompilationConfiguration ->
-                    state.getOrCreateSessionForAnnotationResolution(
-                        scriptCompilationConfiguration
-                    )
-                }
-            )
+            FirScriptCompilationComponent(state.hostConfiguration)
         )
 
         state.hostConfiguration[ScriptingHostConfiguration.configureFirSession]?.also {
@@ -247,9 +238,6 @@ class ScriptJvmK2CompilerImpl(
         val sourcesToFir = allSourceFiles.associateWith { it.convertToFir(session, reportingCtx.diagnosticsCollector) }
 
         if (reportingCtx.diagnosticsCollector.hasErrors) return failure(reportingCtx.diagnosticsCollector)
-
-        checkKotlinPackageUsageForLightTree(compilerConfiguration, sourcesToFir.values)
-
         if (reportingCtx.messageCollector.hasErrors()) return failure(reportingCtx.diagnosticsCollector)
 
         val outputs = listOf(resolveAndCheckFir(session, sourcesToFir.values.toList(), reportingCtx.diagnosticsCollector)).also {
@@ -334,19 +322,17 @@ private fun K2ScriptingCompilerEnvironmentInternal.getOrCreateSessionForAnnotati
         configureLibrarySessionIfNeeded(this, compilerContext.environment.configuration, dependencies)
     }
     return dummySessionForAnnotationResolution ?: (createSourceSession(
-        moduleDataProvider.addNewScriptModuleData(Name.special("<raw-script>")),
-        AbstractProjectFileSearchScope.EMPTY,
+        moduleDataProvider.addNewScriptModuleData(Name.special("<raw-script>"), isDummy = true),
         createIncrementalCompilationSymbolProviders = { null },
         extensionRegistrars,
         compilerContext.environment.configuration,
         context = sessionFactoryContext,
-        needRegisterJavaElementFinder = true,
         kmpModuleKind = KmpModuleKind.SingleModule,
         init = {},
     ).apply {
         register(
             FirScriptCompilationComponent::class,
-            FirScriptCompilationComponent(hostConfiguration, getSessionForAnnotationResolution = { _, _ -> this })
+            FirScriptCompilationComponent(hostConfiguration)
         )
         dummySessionForAnnotationResolution = this
     })

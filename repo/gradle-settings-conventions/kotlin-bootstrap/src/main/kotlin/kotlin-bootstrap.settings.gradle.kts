@@ -144,7 +144,10 @@ private fun RepositoryHandler.addBootstrapRepo(
         forRepositories(
             *(listOf(bootstrapRepo) + additionalBootstrapRepos)
                 .map {
-                    maven { url = uri(it) }
+                    maven {
+                        name = "Kotlin Bootstrap Repository"
+                        url = uri(it)
+                    }
                 }
                 .toTypedArray()
         )
@@ -189,12 +192,11 @@ private fun Settings.applyBootstrapConfiguration(
         }
     }
 
-    val additionalRepos = getAdditionalBootstrapRepos(bootstrapRepo)
+    val additionalRepos: List<String> = getAdditionalBootstrapRepos(bootstrapRepo)
+    dependencyResolutionManagement.repositories.addBootstrapRepo(bootstrapRepo, bootstrapVersion, additionalRepos)
     gradle.beforeProject {
         bootstrapKotlinVersion = bootstrapVersion
         bootstrapKotlinRepo = bootstrapRepo
-
-        repositories.addBootstrapRepo(bootstrapRepo, bootstrapVersion, additionalRepos)
 
         fun Configuration.substituteProjectsWithBootstrap(substituteReason: String) {
             if (path == ":kotlin-stdlib") {
@@ -310,6 +312,12 @@ private fun Settings.applyBootstrapConfiguration(
                     resolutionStrategy.dependencySubstitution {
                         substitute(module("org.jetbrains.kotlin:kotlin-build-tools-cri-impl"))
                             .using(project(":dependencies:bootstrap:kotlin-build-tools-cri-impl-bootstrap"))
+                            .because(buildToolsAPIClasspathSubstituteReason)
+                    }
+                } else if (path == ":js:typescript-export-standalone-embeddable") {
+                    resolutionStrategy.dependencySubstitution {
+                        substitute(module("org.jetbrains.kotlin:typescript-export-standalone-embeddable"))
+                            .using(project(":dependencies:bootstrap:typescript-export-standalone-embeddable-bootstrap"))
                             .because(buildToolsAPIClasspathSubstituteReason)
                     }
                 } else if (path == ":kotlin-compiler-runner") {

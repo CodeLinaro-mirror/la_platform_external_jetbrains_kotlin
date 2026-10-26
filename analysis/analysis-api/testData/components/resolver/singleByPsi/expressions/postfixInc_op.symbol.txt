@@ -1,7 +1,8 @@
 KtOperationReferenceExpression(146,148): '++'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyClass.inc(<dispatch receiver>: MyClass): MyClass
     ]

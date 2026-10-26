@@ -1,6 +1,5 @@
 // RUN_PIPELINE_TILL: FRONTEND
 // ISSUE: KT-75315
-// LANGUAGE: +ContextSensitiveResolutionUsingExpectedType
 
 enum class MyEnum {
     X, Y
@@ -19,7 +18,7 @@ fun foo(m: MyEnum) {
     }
 
     generate {
-        yield(X)
+        yield(<!UNRESOLVED_REFERENCE!>X<!>)
         yield(m)
     }
 

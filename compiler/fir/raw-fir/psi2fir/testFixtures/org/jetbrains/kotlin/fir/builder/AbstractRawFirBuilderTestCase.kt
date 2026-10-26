@@ -1,5 +1,5 @@
 /*
- * Copyright 2010-2025 JetBrains s.r.o. and Kotlin Programming Language contributors.
+ * Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
@@ -8,11 +8,10 @@ package org.jetbrains.kotlin.fir.builder
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.io.FileUtilRt
 import com.intellij.psi.PsiFile
-import com.intellij.psi.tree.IElementType
 import com.intellij.util.PathUtil
-import org.jetbrains.kotlin.KtNodeTypes
 import org.jetbrains.kotlin.ObsoleteTestInfrastructure
 import org.jetbrains.kotlin.checkers.collectLanguageFeatureMap
+import org.jetbrains.kotlin.codegen.forTestCompile.ForTestCompileRuntime
 import org.jetbrains.kotlin.config.LanguageFeature
 import org.jetbrains.kotlin.fir.*
 import org.jetbrains.kotlin.fir.contracts.FirContractDescription
@@ -36,49 +35,33 @@ import org.jetbrains.kotlin.fir.types.FirTypeRef
 import org.jetbrains.kotlin.fir.types.isExtensionFunctionAnnotationCall
 import org.jetbrains.kotlin.fir.visitors.FirTransformer
 import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
-import org.jetbrains.kotlin.parsing.KotlinParserDefinition
 import org.jetbrains.kotlin.psi
 import org.jetbrains.kotlin.psi.KtFile
-import org.jetbrains.kotlin.psi.KtNonPublicApi
 import org.jetbrains.kotlin.psi.KtPropertyDelegate
-import org.jetbrains.kotlin.psi.KtPsiFactory
 import org.jetbrains.kotlin.test.InTextDirectivesUtils
 import org.jetbrains.kotlin.test.TestDataAssertions
+import org.jetbrains.kotlin.test.services.JUnit5Assertions
 import org.jetbrains.kotlin.test.testFramework.KtParsingTestCase
-import org.jetbrains.kotlin.test.util.JUnit4Assertions
-import org.jetbrains.kotlin.test.util.KtTestUtil
 import org.jetbrains.kotlin.utils.addToStdlib.joinToWithBuffer
 import java.io.File
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.jvm.isAccessible
 
 @OptIn(ObsoleteTestInfrastructure::class)
-abstract class AbstractRawFirBuilderTestCase : KtParsingTestCase(
-    "",
-    "kt",
-    KotlinParserDefinition()
-) {
-    override fun getTestDataPath(): String = KtTestUtil.getHomeDirectory()
-
-    private fun createFile(filePath: String, fileType: IElementType): PsiFile {
-        val psiFactory = KtPsiFactory(myProject)
-        return when (fileType) {
-            KtNodeTypes.EXPRESSION_CODE_FRAGMENT ->
-                psiFactory.createExpressionCodeFragment(loadFile(filePath), null)
-            KtNodeTypes.BLOCK_CODE_FRAGMENT ->
-                psiFactory.createBlockCodeFragment(loadFile(filePath), null)
-            else ->
-                createPsiFile(FileUtil.getNameWithoutExtension(PathUtil.getFileName(filePath)), loadFile(filePath))
-        }
+abstract class AbstractRawFirBuilderTestCase : KtParsingTestCase("", "kt") {
+    private fun createFile(filePath: String): PsiFile {
+        val file = File(filePath)
+        return createPsiFile(FileUtil.getNameWithoutExtension(PathUtil.getFileName(filePath)), loadFile(file))
     }
 
-    protected open fun doRawFirTest(filePath: String) {
-        val file = createKtFile(filePath)
+    protected open fun runTest(filePath: String) {
+        val absolutePath = ForTestCompileRuntime.transformTestDataPath(filePath).path
+        val file = createKtFile(absolutePath)
         val firFile = file.toFirFile(BodyBuildingMode.NORMAL)
         val firFileDump = dumpFirFile(firFile)
-        val expectedPath = expectedPath(filePath, ".txt")
+        val expectedPath = expectedPath(absolutePath, ".txt")
         TestDataAssertions.assertEqualsToFile(File(expectedPath), firFileDump)
-        checkAnnotationOwners(filePath, firFile)
+        checkAnnotationOwners(absolutePath, firFile)
     }
 
     protected fun expectedPath(originalPath: String, newExtension: String): String {
@@ -90,7 +73,7 @@ abstract class AbstractRawFirBuilderTestCase : KtParsingTestCase(
         val expectedFile = File(expectedPath)
         val annotations = firFile.collectAnnotations()
         if (annotations.isEmpty()) {
-            JUnit4Assertions.assertFileDoesntExist(expectedFile) {
+            JUnit5Assertions.assertFileDoesntExist(expectedFile) {
                 "No annotations found, but $expectedFile exists"
             }
 
@@ -123,10 +106,9 @@ abstract class AbstractRawFirBuilderTestCase : KtParsingTestCase(
         TestDataAssertions.assertEqualsToFile(expectedFile, actual)
     }
 
-    @OptIn(KtNonPublicApi::class)
     protected open fun createKtFile(filePath: String): KtFile {
         myFileExt = FileUtilRt.getExtension(PathUtil.getFileName(filePath))
-        return (createFile(filePath, KtNodeTypes.KT_FILE) as KtFile).apply {
+        return (createFile(filePath) as KtFile).apply {
             myFile = this
         }
     }

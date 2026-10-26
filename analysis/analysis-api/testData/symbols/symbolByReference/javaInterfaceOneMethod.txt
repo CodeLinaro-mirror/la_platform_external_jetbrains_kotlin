@@ -1,4 +1,5 @@
 KaNamedClassSymbol:
+  anchorPsi: PsiClassImpl
   annotations: []
   classId: JavaInterface
   classKind: INTERFACE
@@ -11,10 +12,13 @@ KaNamedClassSymbol:
   isFun: true
   isInline: false
   isInner: false
+  isValue: false
   location: TOP_LEVEL
   modality: ABSTRACT
   name: JavaInterface
   origin: JAVA_SOURCE
+  psi: PsiClassImpl
+  realPsi: PsiClassImpl
   superTypes: [
     KaUsualClassType:
       annotations: []

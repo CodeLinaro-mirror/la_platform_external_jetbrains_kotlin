@@ -23,6 +23,7 @@ import org.jetbrains.kotlin.fir.references.toResolvedCallableSymbol
 import org.jetbrains.kotlin.fir.resolve.diagnostics.ConeVisibilityError
 import org.jetbrains.kotlin.fir.resolve.toClassSymbol
 import org.jetbrains.kotlin.fir.resolve.toSymbol
+import org.jetbrains.kotlin.fir.resolve.typeParameterSymbol
 import org.jetbrains.kotlin.fir.symbols.SymbolInternals
 import org.jetbrains.kotlin.fir.symbols.impl.*
 import org.jetbrains.kotlin.fir.types.*
@@ -169,6 +170,10 @@ private fun ConeKotlinType.contradictsWith(requiredVariance: Variance, session: 
         }
         is ConeIntersectionType -> {
             return this.intersectedTypes.any { it.contradictsWith(requiredVariance, session) }
+        }
+        is ConeUnionType -> {
+            return primaryType.contradictsWith(requiredVariance, session) ||
+                    richErrorTypes.any { it.contradictsWith(requiredVariance, session) }
         }
         is ConeCapturedType -> {
             // Looks like not possible here

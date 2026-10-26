@@ -23,22 +23,22 @@ import org.jetbrains.kotlin.fir.backend.Fir2IrExtensions
 import org.jetbrains.kotlin.fir.backend.Fir2IrVisibilityConverter
 import org.jetbrains.kotlin.fir.descriptors.FirModuleDescriptor
 import org.jetbrains.kotlin.fir.pipeline.*
-import org.jetbrains.kotlin.incremental.components.LookupTracker
 import org.jetbrains.kotlin.ir.KtDiagnosticReporterWithImplicitIrBasedContext
-import org.jetbrains.kotlin.ir.backend.js.JsFactories
-import org.jetbrains.kotlin.ir.backend.js.ModulesStructure
 import org.jetbrains.kotlin.ir.backend.js.checkers.JsKlibCheckers
-import org.jetbrains.kotlin.ir.backend.js.getSerializedData
 import org.jetbrains.kotlin.ir.backend.js.lower.serialization.ir.JsManglerIr
 import org.jetbrains.kotlin.ir.backend.js.lower.serialization.ir.collectJsExportNames
 import org.jetbrains.kotlin.ir.backend.js.wasm.WasmKlibCheckers
-import org.jetbrains.kotlin.ir.backend.js.wasm.collectAllExportNames
 import org.jetbrains.kotlin.ir.types.IrTypeSystemContextImpl
 import org.jetbrains.kotlin.ir.visitors.acceptVoid
-import org.jetbrains.kotlin.js.config.incrementalDataProvider
 import org.jetbrains.kotlin.js.config.wasmCompilation
+import org.jetbrains.kotlin.library.KotlinLibrary
 import org.jetbrains.kotlin.library.isJsStdlib
 import org.jetbrains.kotlin.library.isWasmStdlib
+import org.jetbrains.kotlin.library.metadata.DeserializedKlibModuleOrigin
+import org.jetbrains.kotlin.library.metadata.KlibModuleOrigin
+import org.jetbrains.kotlin.library.uniqueName
+import org.jetbrains.kotlin.name.Name.special
+import org.jetbrains.kotlin.platform.js.JsPlatforms
 import org.jetbrains.kotlin.storage.LockBasedStorageManager
 
 object WebFir2IrPipelinePhase : PipelinePhase<WebFrontendPipelineArtifact, WebFir2IrPipelineArtifact>(
@@ -47,11 +47,16 @@ object WebFir2IrPipelinePhase : PipelinePhase<WebFrontendPipelineArtifact, WebFi
     postActions = setOf(PerformanceNotifications.TranslationToIrFinished, CheckCompilationErrors.CheckDiagnosticCollector)
 ) {
     override fun executePhase(input: WebFrontendPipelineArtifact): WebFir2IrPipelineArtifact {
-        (val firResult = frontendOutput, val configuration, val moduleStructure, val hasErrors) = input
+        (val firResult = frontendOutput, val configuration, val resolvedLibraries, val hasErrors) = input
         val diagnosticsReporter = configuration.diagnosticsCollector
-        val fir2IrActualizedResult = transformFirToIr(moduleStructure, firResult.outputs, diagnosticsReporter)
+        val fir2IrActualizedResult = transformFirToIr(
+            configuration,
+            resolvedLibraries,
+            firResult.outputs,
+            diagnosticsReporter
+        )
 
-        runWebKlibCallCheckers(diagnosticsReporter, configuration, firResult.outputs, fir2IrActualizedResult)
+        runWebKlibCallCheckers(diagnosticsReporter, configuration, fir2IrActualizedResult)
 
         return WebFir2IrPipelineArtifact(
             fir2IrActualizedResult,
@@ -62,7 +67,8 @@ object WebFir2IrPipelinePhase : PipelinePhase<WebFrontendPipelineArtifact, WebFi
     }
 
     private fun transformFirToIr(
-        moduleStructure: ModulesStructure,
+        configuration: CompilerConfiguration,
+        resolvedLibraries: List<KotlinLibrary>,
         firOutputs: List<SingleModuleFrontendOutput>,
         diagnosticsReporter: BaseDiagnosticsCollector,
     ): Fir2IrActualizedResult {
@@ -71,16 +77,24 @@ object WebFir2IrPipelinePhase : PipelinePhase<WebFrontendPipelineArtifact, WebFi
         var builtInsModule: KotlinBuiltIns? = null
         val dependencies = mutableListOf<ModuleDescriptorImpl>()
 
-        val librariesDescriptors = moduleStructure.klibs.all.map { resolvedLibrary ->
+        val librariesDescriptors = resolvedLibraries.map { resolvedLibrary ->
             val storageManager = LockBasedStorageManager("ModulesStructure")
 
-            val moduleDescriptor = JsFactories.DefaultDeserializedDescriptorFactory.createDescriptorOptionalBuiltIns(
-                resolvedLibrary,
-                moduleStructure.compilerConfiguration.languageVersionSettings,
+            val moduleName = special("<${resolvedLibrary.uniqueName}>")
+            val moduleOrigin = DeserializedKlibModuleOrigin(resolvedLibrary)
+            val builtInsToUse = builtInsModule ?: object : KotlinBuiltIns(storageManager) {}
+            val moduleDescriptor = ModuleDescriptorImpl(
+                moduleName,
                 storageManager,
-                builtInsModule,
-                lookupTracker = LookupTracker.DO_NOTHING
+                builtInsToUse,
+                capabilities = mapOf(KlibModuleOrigin.CAPABILITY to moduleOrigin),
+                platform = JsPlatforms.defaultJsPlatform
             )
+
+            if (builtInsModule == null) {
+                builtInsToUse.builtInsModule = moduleDescriptor
+            }
+
             dependencies += moduleDescriptor
             moduleDescriptor.setDependencies(ArrayList(dependencies))
 
@@ -93,13 +107,13 @@ object WebFir2IrPipelinePhase : PipelinePhase<WebFrontendPipelineArtifact, WebFi
         val firResult = AllModulesFrontendOutput(firOutputs)
         return firResult.convertToIrAndActualize(
             fir2IrExtensions,
-            Fir2IrConfiguration.forKlibCompilation(moduleStructure.compilerConfiguration, diagnosticsReporter),
-            moduleStructure.compilerConfiguration.getCompilerExtensions(IrGenerationExtension),
+            Fir2IrConfiguration.forKlibCompilation(configuration, diagnosticsReporter),
+            configuration.getCompilerExtensions(IrGenerationExtension),
             irMangler = JsManglerIr,
             visibilityConverter = Fir2IrVisibilityConverter.Default,
             kotlinBuiltIns = builtInsModule ?: DefaultBuiltIns.Instance,
             typeSystemContextProvider = ::IrTypeSystemContextImpl,
-            specialAnnotationsProvider = null,
+            createSpecialAnnotationsProvider = null,
             extraActualDeclarationExtractorsInitializer = { emptyList() },
         ) { irModuleFragment ->
             (irModuleFragment.descriptor as? FirModuleDescriptor)?.let { it.allDependencyModules = librariesDescriptors }
@@ -111,22 +125,11 @@ object WebFir2IrPipelinePhase : PipelinePhase<WebFrontendPipelineArtifact, WebFi
 private fun runWebKlibCallCheckers(
     diagnosticReporter: BaseDiagnosticsCollector,
     configuration: CompilerConfiguration,
-    firOutputs: List<SingleModuleFrontendOutput>,
     fir2IrActualizedResult: Fir2IrActualizedResult,
 ) {
     val irDiagnosticReporter = KtDiagnosticReporterWithImplicitIrBasedContext(diagnosticReporter, configuration.languageVersionSettings)
 
     val irModuleFragment = fir2IrActualizedResult.irModuleFragment
-
-    // collect clean files
-    val fir2KlibMetadataSerializer = Fir2KlibMetadataSerializer(
-        configuration,
-        firOutputs,
-        fir2IrActualizedResult,
-        produceHeaderKlib = false,
-    )
-    val cleanFiles = configuration.incrementalDataProvider?.getSerializedData(fir2KlibMetadataSerializer.sourceFiles).orEmpty()
-    val cleanFilesIrData = cleanFiles.map { it.irData ?: error("Metadata-only KLIBs are not supported in Kotlin/JS or Kotlin/Wasm") }
 
     val checker = if (configuration.wasmCompilation) {
         WasmKlibCheckers.makeChecker(
@@ -139,7 +142,6 @@ private fun runWebKlibCallCheckers(
             configuration,
             doCheckCalls = true,
             doModuleLevelChecks = true,
-            cleanFiles = cleanFilesIrData,
             exportedNames = irModuleFragment.collectJsExportNames(),
         )
     }

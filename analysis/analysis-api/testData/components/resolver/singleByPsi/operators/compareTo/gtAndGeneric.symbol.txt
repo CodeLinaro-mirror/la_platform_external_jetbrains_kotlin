@@ -1,7 +1,8 @@
 KtOperationReferenceExpression(97,98): '>'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /compareTo(<extension receiver>: T, int: kotlin.Int): kotlin.Int
     ]

@@ -8,14 +8,11 @@ package org.jetbrains.kotlin.backend.common.linkage.partial
 import org.jetbrains.kotlin.backend.common.linkage.partial.ClassifierPartialLinkageStatus.Unusable
 import org.jetbrains.kotlin.backend.common.linkage.partial.ClassifierPartialLinkageStatus.Unusable.*
 import org.jetbrains.kotlin.backend.common.linkage.partial.ClassifierPartialLinkageStatus.Usable
-import org.jetbrains.kotlin.backend.common.linkage.partial.PartialLinkageUtils.isEffectivelyMissingLazyIrDeclaration
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.Modality
-import org.jetbrains.kotlin.descriptors.NotFoundClasses
-import org.jetbrains.kotlin.ir.IrBuiltIns
+import org.jetbrains.kotlin.descriptors.ValueClassBackendAgnosticApi
 import org.jetbrains.kotlin.ir.IrElement
 import org.jetbrains.kotlin.ir.declarations.*
-import org.jetbrains.kotlin.ir.declarations.lazy.IrLazyClassBase
 import org.jetbrains.kotlin.ir.irAttribute
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.symbols.IrClassifierSymbol
@@ -68,17 +65,6 @@ internal class ClassifierExplorer(
         owner.classifierLinkageStatusCache?.let { result ->
             // Already explored and registered symbol.
             return result
-        }
-
-        (owner as? IrLazyClassBase)?.takeUnless { it.isK2 }?.let { lazyIrClass ->
-            val isEffectivelyMissingClassifier =
-                /* Lazy IR declaration is present but wraps a special "not found" class descriptor. */
-                lazyIrClass.descriptor is NotFoundClasses.MockClassDescriptor
-                        /* The outermost class containing the lazy IR declaration is private, which normally should not happen
-                         * because the declaration is exported from the module. */
-                        || lazyIrClass.isEffectivelyMissingLazyIrDeclaration()
-
-            if (isEffectivelyMissingClassifier) return registerUnusable(MissingClassifier(this))
         }
 
         if (!visitedSymbols.add(this)) {
@@ -219,7 +205,7 @@ internal class ClassifierExplorer(
                     ClassKind.INTERFACE,
                     ClassKind.ENUM_CLASS,
                     ClassKind.ANNOTATION_CLASS -> true
-                    else -> isBasicValueClass || when (superClass.kind) {
+                    else -> isInlineClass || when (superClass.kind) {
                         ClassKind.ENUM_CLASS -> kind != ClassKind.ENUM_ENTRY
                         ClassKind.CLASS -> superClass.modality == Modality.FINAL
                         else -> true
@@ -233,6 +219,12 @@ internal class ClassifierExplorer(
 
         return null
     }
+
+    @OptIn(ValueClassBackendAgnosticApi::class)
+    private val IrClass.isInlineClass: Boolean
+        // does not really matter if the flag is true or false here, as compatible full value classes don't have superclasses anyway.
+        get() = isInlineClass(treatCompatibleFullValueClassesAsInline = true)
+
 
     companion object {
         private val IrClass.annotationConstructorsIfApplicable: Sequence<IrConstructor>?

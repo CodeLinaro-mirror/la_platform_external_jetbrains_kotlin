@@ -1,7 +1,8 @@
 KtNameReferenceExpression(99,104): 'coreR'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/pkg/R
     ]

@@ -1,7 +1,8 @@
 KtNameReferenceExpression(84,90): 'Nested'
   isImplicitReferenceToCompanion: true
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /AA.Nested.Companion
     ]

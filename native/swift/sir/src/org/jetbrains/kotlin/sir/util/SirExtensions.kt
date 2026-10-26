@@ -9,7 +9,7 @@ import org.jetbrains.kotlin.sir.*
 
 val SirCallable.allParameters: List<SirParameter>
     get() = when (this) {
-        is SirFunction -> listOfNotNull(this.extensionReceiverParameter) + this.parameters
+        is SirFunction -> listOfNotNull(this.contextParameter, this.extensionReceiverParameter) + this.parameters
         is SirInit -> this.parameters
         is SirSetter -> listOf(SirParameter(parameterName = parameterName, type = this.valueType))
         is SirGetter -> listOf()
@@ -89,6 +89,11 @@ val SirType.swiftName
             "($parameters)$async$throws -> $returnType"
         }
         is SirTupleType -> "(${types.joinToString { [name, type] -> "${name?.let { "$it: " } ?: ""}${type.swiftName}" }})"
+        is SirType.Metatype -> when (type) {
+            is SirNominalType, is SirType.Metatype -> type.swiftName
+            is SirExistentialType -> type.swiftName.removePrefix("any ").let { if (type.protocols.size == 1) it else "($it)" }
+            else -> "(${type.swiftName})"
+        }.let { "$it.Type" }
     }
 
 val SirType.annotatedSwiftName
@@ -112,9 +117,16 @@ val SirDeclaration.swiftParentNamePrefix: String?
     get() = this.parent.swiftFqNameOrNull
 
 val SirDeclarationParent.swiftFqNameOrNull: String?
-    get() = (this as? SirScopeDefiningDeclaration)?.swiftFqName
-        ?: ((this as? SirScopeDefiningElement)?.name?.swiftSanitizedName)
-        ?: ((this as? SirExtension)?.extendedType?.swiftName)
+    get() = when {
+        // Types of a cinterop re-export klib are referenced bare: every ObjC module the klib provides is
+        // imported (and a single klib may bundle several), and the klib does not record which module each
+        // type originates from. KT-82896 proposes storing the originating Clang module per declaration, which
+        // would let us emit precise modular imports / qualifiers instead of relying on bare references.
+        this is SirCinteropModule -> null
+        else -> (this as? SirScopeDefiningDeclaration)?.swiftFqName
+            ?: ((this as? SirScopeDefiningElement)?.name?.swiftSanitizedName)
+            ?: ((this as? SirExtension)?.extendedType?.swiftName)
+    }
 
 val SirScopeDefiningDeclaration.swiftFqName: String
     get() = swiftParentNamePrefix?.let { "$it.${name.swiftSanitizedName.swiftIdentifier}" } ?: name.swiftSanitizedName.swiftIdentifier
@@ -176,6 +188,7 @@ val SirType.unavailableTypes: List<SirType>
         } + protocols.flatMap { [_, types] -> types.flatMap { it.unavailableTypes } }
         is SirTupleType -> types.flatMap { it.second.unavailableTypes }
         is SirFunctionalType -> (contextTypes + parameterTypes + errorType + returnType).flatMap { it.unavailableTypes }
+        is SirType.Metatype -> type.unavailableTypes
         is SirUnsupportedType -> listOf(this)
         is SirErrorType -> emptyList()
     }

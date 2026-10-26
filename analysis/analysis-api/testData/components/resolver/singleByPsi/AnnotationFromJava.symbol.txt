@@ -1,7 +1,8 @@
 KtNameReferenceExpression(137,152): 'MyRestrictedApi'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyRestrictedApi
     ]

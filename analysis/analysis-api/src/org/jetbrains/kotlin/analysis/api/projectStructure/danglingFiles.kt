@@ -141,15 +141,13 @@ public val KaModule.baseContextModuleOrSelf: KaModule
 /**
  * Whether the [KtFile] is a *dangling* file.
  *
- * @see org.jetbrains.kotlin.analysis.api.analyzeCopy
+ * @see org.jetbrains.kotlin.analysis.api.session.analyzeCopy
  */
-@OptIn(KaImplementationDetail::class, KaExperimentalApi::class)
+@OptIn(KaExperimentalApi::class)
 public val KtFile.isDangling: Boolean
     get() = when {
         this is KtCodeFragment -> true
         contextModule != null -> true
-        @Suppress("DEPRECATION")
-        virtualFile?.analysisContextModule != null -> false
         !isPhysical -> true
         copyOrigin != null -> true
         analysisContext != null -> true

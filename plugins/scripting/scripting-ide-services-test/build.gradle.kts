@@ -1,18 +1,16 @@
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
-    id("project-tests-convention")
 }
 
-project.updateJvmTarget("1.8")
+val allTestsRuntime = configurations.create("allTestsRuntime")
 
-val allTestsRuntime by configurations.creating
+configurations.testApi.get().extendsFrom(allTestsRuntime)
 
-val testApi by configurations
-testApi.extendsFrom(allTestsRuntime)
-
-val embeddableTestRuntime by configurations.creating {
+val embeddableTestRuntime = configurations.create("embeddableTestRuntime") {
     extendsFrom(allTestsRuntime)
     attributes {
         attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
@@ -21,24 +19,25 @@ val embeddableTestRuntime by configurations.creating {
 }
 
 dependencies {
-    allTestsRuntime(libs.junit4)
     testImplementation(kotlinStdlib("jdk8"))
     testImplementation(project(":kotlin-scripting-ide-services-unshaded"))
     testImplementation(project(":kotlin-scripting-compiler"))
     testImplementation(project(":kotlin-scripting-dependencies-maven"))
     testImplementation(project(":compiler:cli"))
+    testImplementation(project(":compiler:cli-jvm"))
 
     testImplementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.kotlinx.coroutines.core.jvm)
     testImplementation(commonDependency("org.jetbrains.kotlin:kotlin-reflect")) { isTransitive = false }
-    testImplementation(project(":analysis:decompiled:decompiler-to-psi"))
-    testImplementation(project(":analysis:decompiled:decompiler-to-file-stubs"))
+    testImplementation(project(":analysis:decompiled:decompiler"))
     testImplementation(intellijCore())
-    testImplementation(testFixtures(project(":analysis:decompiled:decompiler-to-file-stubs")))
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter.api)
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
     testRuntimeOnly(project(":kotlin-compiler"))
     testRuntimeOnly(project(":kotlin-scripting-ide-common")) { isTransitive = false }
 
-    embeddableTestRuntime(project(":compiler:tests-mutes:mutes-junit4"))
     embeddableTestRuntime(project(":kotlin-scripting-ide-services"))
     embeddableTestRuntime(project(":kotlin-scripting-compiler-impl-embeddable"))
     embeddableTestRuntime(project(":kotlin-scripting-dependencies"))
@@ -59,7 +58,7 @@ tasks.withType<KotlinJvmCompile>().configureEach {
 }
 
 projectTests {
-    testTask(jUnitMode = JUnitMode.JUnit4) {
+    testTask {
         dependsOn(":kotlin-compiler:distKotlinc")
         workingDir = rootDir
         doFirst {
@@ -69,7 +68,7 @@ projectTests {
 
     // This doesn;t work now due to conflicts between embeddable compiler contents and intellij sdk modules
     // To make it work, the dependencies to the intellij sdk should be eliminated
-    testTask("embeddableTest", jUnitMode = JUnitMode.JUnit4, skipInLocalBuild = false) {
+    testTask("embeddableTest", skipInLocalBuild = false) {
         workingDir = rootDir
         dependsOn(embeddableTestRuntime)
         classpath = embeddableTestRuntime

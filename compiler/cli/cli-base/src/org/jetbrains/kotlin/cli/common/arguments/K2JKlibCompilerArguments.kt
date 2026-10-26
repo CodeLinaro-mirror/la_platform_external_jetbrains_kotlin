@@ -122,6 +122,17 @@ See KT-45671 for more details."""
         }
 
     @Argument(
+        value = "-jvm-target",
+        valueDescription = "<version>",
+        description = "The target version of the generated JVM bytecode (1.8 and 9–28), with 1.8 as the default.",
+    )
+    var jvmTarget: String? = null
+        set(value) {
+            checkFrozen()
+            field = if (value.isNullOrEmpty()) null else value
+        }
+
+    @Argument(
         value = "-Xvalue-classes",
         description = "Enable experimental value classes."
     )
@@ -247,6 +258,17 @@ The default value is 'indy'.""",
         description = "Enable the IR compilation phase."
     )
     var compileIr: Boolean = false
+        set(value) {
+            checkFrozen()
+            field = value
+        }
+
+    // TODO(KT-87172): Remove if we decide to extend CommonKlibBasedCompilerArguments 
+    @Argument(
+        value = "-Xklib-zip-file-accessor-cache-limit",
+        description = "Maximum number of klibs that can be cached during compilation. Default is 500.",
+    )
+    var klibZipFileAccessorCacheLimit: String = "500"
         set(value) {
             checkFrozen()
             field = value

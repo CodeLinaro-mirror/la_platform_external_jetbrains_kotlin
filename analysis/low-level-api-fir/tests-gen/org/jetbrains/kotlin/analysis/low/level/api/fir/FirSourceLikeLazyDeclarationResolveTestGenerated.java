@@ -1241,6 +1241,12 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
   }
 
   @Test
+  @TestMetadata("stubBasedNonLocalDestructuring.kt")
+  public void testStubBasedNonLocalDestructuring() {
+    run("stubBasedNonLocalDestructuring.kt");
+  }
+
+  @Test
   @TestMetadata("superQualifierTypeArgsInDelegatedConstructorInnerClass.kt")
   public void testSuperQualifierTypeArgsInDelegatedConstructorInnerClass() {
     run("superQualifierTypeArgsInDelegatedConstructorInnerClass.kt");
@@ -1446,6 +1452,12 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
     }
 
     @Test
+    @TestMetadata("compilerRequiredAliased.kt")
+    public void testCompilerRequiredAliased() {
+      run("compilerRequiredAliased.kt");
+    }
+
+    @Test
     @TestMetadata("constructorProperty_all.kt")
     public void testConstructorProperty_all() {
       run("constructorProperty_all.kt");
@@ -1485,6 +1497,12 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
     @TestMetadata("intrinsicConstOnIncorrectProperty.kt")
     public void testIntrinsicConstOnIncorrectProperty() {
       run("intrinsicConstOnIncorrectProperty.kt");
+    }
+
+    @Test
+    @TestMetadata("targetWithContextSensitive.kt")
+    public void testTargetWithContextSensitive() {
+      run("targetWithContextSensitive.kt");
     }
 
     @Test
@@ -1808,18 +1826,6 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
     }
 
     @Test
-    @TestMetadata("multiFieldValueClass.kt")
-    public void testMultiFieldValueClass() {
-      run("multiFieldValueClass.kt");
-    }
-
-    @Test
-    @TestMetadata("multiFieldValueClassWithTypeAlias.kt")
-    public void testMultiFieldValueClassWithTypeAlias() {
-      run("multiFieldValueClassWithTypeAlias.kt");
-    }
-
-    @Test
     @TestMetadata("multiLevelClasspathSubstitution.kt")
     public void testMultiLevelClasspathSubstitution() {
       run("multiLevelClasspathSubstitution.kt");
@@ -1976,21 +1982,9 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
     }
 
     @Test
-    @TestMetadata("valueClassWithMultiFieldValueClass.kt")
-    public void testValueClassWithMultiFieldValueClass() {
-      run("valueClassWithMultiFieldValueClass.kt");
-    }
-
-    @Test
     @TestMetadata("valueClassWithNestedClass.kt")
     public void testValueClassWithNestedClass() {
       run("valueClassWithNestedClass.kt");
-    }
-
-    @Test
-    @TestMetadata("valueClassWithNullableMultiFieldValueClass.kt")
-    public void testValueClassWithNullableMultiFieldValueClass() {
-      run("valueClassWithNullableMultiFieldValueClass.kt");
     }
 
     @Test
@@ -2088,6 +2082,170 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
       @TestMetadata("propertyTypeCollisionScript.kts")
       public void testPropertyTypeCollisionScript() {
         run("propertyTypeCollisionScript.kts");
+      }
+    }
+
+    @Nested
+    @TestMetadata("analysis/low-level-api-fir/testData/lazyResolve/classes/fullValueClasses")
+    @TestDataPath("$PROJECT_ROOT")
+    public class FullValueClasses {
+      private void run(String fileName) {
+        runTest("analysis/low-level-api-fir/testData/lazyResolve/classes/fullValueClasses/" + fileName);
+      }
+
+      @Test
+      public void testAllFilesPresentInFullValueClasses() {
+        KtTestUtil.assertAllTestsPresentByMetadataWithExcluded(this.getClass(), new File("analysis/low-level-api-fir/testData/lazyResolve/classes/fullValueClasses"), Pattern.compile("^(.+)\\.(kt|kts)$"), null, true);
+      }
+
+      @Test
+      @TestMetadata("fullValueClass.kt")
+      public void testFullValueClass() {
+        run("fullValueClass.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassAbstract.kt")
+      public void testFullValueClassAbstract() {
+        run("fullValueClassAbstract.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassBodyProperty.kt")
+      public void testFullValueClassBodyProperty() {
+        run("fullValueClassBodyProperty.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassCustomEquals.kt")
+      public void testFullValueClassCustomEquals() {
+        run("fullValueClassCustomEquals.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassFeatureDisabled.kt")
+      public void testFullValueClassFeatureDisabled() {
+        run("fullValueClassFeatureDisabled.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassGeneric.kt")
+      public void testFullValueClassGeneric() {
+        run("fullValueClassGeneric.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassMemberFunction.kt")
+      public void testFullValueClassMemberFunction() {
+        run("fullValueClassMemberFunction.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassNoFields.kt")
+      public void testFullValueClassNoFields() {
+        run("fullValueClassNoFields.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassParameterTypeCollision.kt")
+      public void testFullValueClassParameterTypeCollision() {
+        run("fullValueClassParameterTypeCollision.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassRecursive.kt")
+      public void testFullValueClassRecursive() {
+        run("fullValueClassRecursive.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassRecursive2.kt")
+      public void testFullValueClassRecursive2() {
+        run("fullValueClassRecursive2.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassScript.kts")
+      public void testFullValueClassScript() {
+        run("fullValueClassScript.kts");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassSealed.kt")
+      public void testFullValueClassSealed() {
+        run("fullValueClassSealed.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassSecondaryConstructor.kt")
+      public void testFullValueClassSecondaryConstructor() {
+        run("fullValueClassSecondaryConstructor.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassSyntheticEquals.kt")
+      public void testFullValueClassSyntheticEquals() {
+        run("fullValueClassSyntheticEquals.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassSyntheticHashCode.kt")
+      public void testFullValueClassSyntheticHashCode() {
+        run("fullValueClassSyntheticHashCode.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassSyntheticToString.kt")
+      public void testFullValueClassSyntheticToString() {
+        run("fullValueClassSyntheticToString.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassWithAnotherFullValueClass.kt")
+      public void testFullValueClassWithAnotherFullValueClass() {
+        run("fullValueClassWithAnotherFullValueClass.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassWithDelegation.kt")
+      public void testFullValueClassWithDelegation() {
+        run("fullValueClassWithDelegation.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassWithInit.kt")
+      public void testFullValueClassWithInit() {
+        run("fullValueClassWithInit.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassWithInlineClassProperty.kt")
+      public void testFullValueClassWithInlineClassProperty() {
+        run("fullValueClassWithInlineClassProperty.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassWithSuperClass.kt")
+      public void testFullValueClassWithSuperClass() {
+        run("fullValueClassWithSuperClass.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassWithTypeAlias.kt")
+      public void testFullValueClassWithTypeAlias() {
+        run("fullValueClassWithTypeAlias.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueObject.kt")
+      public void testFullValueObject() {
+        run("fullValueObject.kt");
+      }
+
+      @Test
+      @TestMetadata("inlineClassWithFullValueClassesEnabled.kt")
+      public void testInlineClassWithFullValueClassesEnabled() {
+        run("inlineClassWithFullValueClassesEnabled.kt");
       }
     }
   }
@@ -2207,6 +2365,12 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
       }
 
       @Test
+      @TestMetadata("fullValueClassSyntheticEquals.kt")
+      public void testFullValueClassSyntheticEquals() {
+        run("fullValueClassSyntheticEquals.kt");
+      }
+
+      @Test
       @TestMetadata("functionInsideUnnamedObject.kt")
       public void testFunctionInsideUnnamedObject() {
         run("functionInsideUnnamedObject.kt");
@@ -2254,6 +2418,12 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
       @TestMetadata("changePackage.kt")
       public void testChangePackage() {
         run("changePackage.kt");
+      }
+
+      @Test
+      @TestMetadata("fullValueClassSyntheticEquals.kt")
+      public void testFullValueClassSyntheticEquals() {
+        run("fullValueClassSyntheticEquals.kt");
       }
 
       @Test
@@ -2556,6 +2726,18 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
     }
 
     @Test
+    @TestMetadata("equalityBoundUsage.kt")
+    public void testEqualityBoundUsage() {
+      run("equalityBoundUsage.kt");
+    }
+
+    @Test
+    @TestMetadata("explicitEqualityBound.kt")
+    public void testExplicitEqualityBound() {
+      run("explicitEqualityBound.kt");
+    }
+
+    @Test
     @TestMetadata("functionCallWithGenericResult.kt")
     public void testFunctionCallWithGenericResult() {
       run("functionCallWithGenericResult.kt");
@@ -2679,6 +2861,12 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
     @TestMetadata("incompleteFunctionTypeParameter.kt")
     public void testIncompleteFunctionTypeParameter() {
       run("incompleteFunctionTypeParameter.kt");
+    }
+
+    @Test
+    @TestMetadata("inheritedEqualityBound.kt")
+    public void testInheritedEqualityBound() {
+      run("inheritedEqualityBound.kt");
     }
 
     @Test
@@ -2977,6 +3165,18 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
     @TestMetadata("explicitBackingField.kt")
     public void testExplicitBackingField() {
       run("explicitBackingField.kt");
+    }
+
+    @Test
+    @TestMetadata("explicitBackingFieldScript.kts")
+    public void testExplicitBackingFieldScript() {
+      run("explicitBackingFieldScript.kts");
+    }
+
+    @Test
+    @TestMetadata("explicitBackingFieldWithImplicitType.kt")
+    public void testExplicitBackingFieldWithImplicitType() {
+      run("explicitBackingFieldWithImplicitType.kt");
     }
 
     @Test
@@ -3488,6 +3688,18 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
     }
 
     @Test
+    @TestMetadata("javaTarget.kt")
+    public void testJavaTarget() {
+      run("javaTarget.kt");
+    }
+
+    @Test
+    @TestMetadata("javaTargetWithImport.kt")
+    public void testJavaTargetWithImport() {
+      run("javaTargetWithImport.kt");
+    }
+
+    @Test
     @TestMetadata("requiredAnnotationWithFakeOverrideAsImportedArgument.kt")
     public void testRequiredAnnotationWithFakeOverrideAsImportedArgument() {
       run("requiredAnnotationWithFakeOverrideAsImportedArgument.kt");
@@ -3976,6 +4188,12 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
     }
 
     @Test
+    @TestMetadata("fullValueClassWithSuper.kt")
+    public void testFullValueClassWithSuper() {
+      run("fullValueClassWithSuper.kt");
+    }
+
+    @Test
     @TestMetadata("nonEmptyClassWithSuper.kt")
     public void testNonEmptyClassWithSuper() {
       run("nonEmptyClassWithSuper.kt");
@@ -4047,6 +4265,12 @@ public class FirSourceLikeLazyDeclarationResolveTestGenerated extends AbstractFi
     @TestMetadata("annotation.kt")
     public void testAnnotation() {
       run("annotation.kt");
+    }
+
+    @Test
+    @TestMetadata("cyclicAliasedAnnotation.kt")
+    public void testCyclicAliasedAnnotation() {
+      run("cyclicAliasedAnnotation.kt");
     }
 
     @Test

@@ -22,12 +22,12 @@ import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.js.config.JSConfigurationKeys
 import org.jetbrains.kotlin.utils.memoryOptimizedMap
+import org.jetbrains.kotlin.utils.memoryOptimizedMapNotNull
 import org.jetbrains.kotlin.utils.memoryOptimizedPlus
 
 /**
  * Adds `@JsImplicitExport` annotation to declarations which are not exported but are used inside other exported declarations as a type.
  */
-@PhasePrerequisites(PrepareSuspendFunctionsForExportLowering::class)
 class ImplicitlyExportedDeclarationsMarkingLowering(private val context: JsIrBackendContext) : DeclarationTransformer {
     private val strictImplicitExport = context.configuration.getBoolean(JSConfigurationKeys.GENERATE_STRICT_IMPLICIT_EXPORT)
     private val jsExportCtor by lazy(LazyThreadSafetyMode.NONE) { context.symbols.jsExportAnnotationSymbol.constructors.single() }
@@ -51,7 +51,20 @@ class ImplicitlyExportedDeclarationsMarkingLowering(private val context: JsIrBac
     }
 
     override fun transformFlat(declaration: IrDeclaration): List<IrDeclaration>? {
+        if (context.incrementalCacheEnabled) {
+            // With enabled incremental compilation, we always treat @JsImplicitExport as a regular @JsExport.
+            // This is because adding or removing a reference to an implicitly exported declaration doesn't trigger its recompilation,
+            // which can lead to issues like KT-70622.
+            if (declaration.couldBeConvertedToExplicitExport() == true) {
+                declaration.markWithJsImplicitExportOrUpgrade()
+            }
+            return null
+        }
         if (!declaration.isExported(context)) return null
+
+        declaration.annotations = declaration.annotations.memoryOptimizedMapNotNull { annotation ->
+            annotation.takeUnless { it.isAnnotation(JsAnnotations.jsImplicitExportFqn) }
+        }
 
         when (declaration) {
             is IrFunction -> declaration.collectImplicitlyExportedDeclarations()
@@ -148,7 +161,7 @@ class ImplicitlyExportedDeclarationsMarkingLowering(private val context: JsIrBac
             }
         } else if (strictImplicitExport) {
             annotations = annotations memoryOptimizedPlus JsIrBuilder.buildAnnotation(jsImplicitExportCtor).apply {
-                arguments[0] = false.toIrConst(context.irBuiltIns.booleanType)
+                arguments[0] = JsIrBuilder.buildBoolean(context.irBuiltIns.booleanType, false)
             }
 
             parentClassOrNull?.takeIf { it.shouldBeMarkedWithImplicitExportOrUpgraded() }?.markWithJsImplicitExportOrUpgrade()

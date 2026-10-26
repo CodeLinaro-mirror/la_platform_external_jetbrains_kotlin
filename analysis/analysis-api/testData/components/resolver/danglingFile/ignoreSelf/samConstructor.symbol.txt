@@ -1,7 +1,8 @@
 KtNameReferenceExpression(69,79): 'MyRunnable'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /MyRunnable(function: () -> kotlin.Unit): MyRunnable
     ]

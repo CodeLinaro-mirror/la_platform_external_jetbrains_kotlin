@@ -23,6 +23,7 @@ import org.jetbrains.kotlin.fir.resolve.calls.ResolutionDiagnostic
 import org.jetbrains.kotlin.fir.symbols.FirBasedSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.*
 import org.jetbrains.kotlin.fir.types.ConeKotlinType
+import org.jetbrains.kotlin.fir.types.ConeReceiverInfo
 import org.jetbrains.kotlin.fir.types.FirQualifierPart
 import org.jetbrains.kotlin.fir.types.FirTypeRef
 import org.jetbrains.kotlin.name.CallableId
@@ -78,7 +79,7 @@ class ConeUnresolvedTypeQualifierError(val qualifiers: List<FirQualifierPart>) :
 class ConeUnresolvedNameError(
     val name: Name,
     val operatorToken: String? = null,
-    val receiverType: ConeKotlinType? = null,
+    val receiverInfo: ConeReceiverInfo? = null,
 ) : ConeUnresolvedError {
     override val qualifier: String get() = name.asString()
     override val reason: String get() = "Unresolved name: $prettyReference"
@@ -127,7 +128,7 @@ class ConeTypeVisibilityError(
     val smallestUnresolvablePrefix: List<FirQualifierPart>,
 ) : ConeVisibilityError(symbol)
 
-class ConeInapplicableWrongReceiver(override val candidate: AbstractCallCandidate<*>) : ConeDiagnosticWithSingleCandidate {
+class ConeInapplicableWrongReceiver(override val candidate: AbstractCallCandidate<*>, val operatorToken: String?) : ConeDiagnosticWithSingleCandidate {
     override val reason: String
         get() = "Candidate is inapplicable because of receiver type mismatch: ${describeSymbol(candidateSymbol)}"
 
@@ -433,6 +434,17 @@ object ConeForbiddenIntersection : ConeDiagnostic {
     override val reason: String get() = "Such an intersection type is not allowed"
 }
 
+/**
+ * Imagine`@Deprecated(level = ABRACADABRA)`. During [org.jetbrains.kotlin.fir.declarations.FirResolvePhase.COMPILER_REQUIRED_ANNOTATIONS]
+ * we can't resolve ABRACADABRA. On the other hand, we need to store some resolved value in the argument mapping of the annotation.
+ *
+ * This diagnostic should only appear in the argument mappings, never in the tree itself.
+ */
+object ConeUnresolvedArgumentDuringCompilerRequiredAnnotations : ConeDiagnostic {
+    override val reason: String
+        get() = "Unresolved argument during compiler required annotations resolution"
+}
+
 class ConeAmbiguouslyResolvedAnnotationFromPlugin(
     val typeFromCompilerPhase: ConeKotlinType,
     val typeFromTypesPhase: ConeKotlinType
@@ -446,8 +458,8 @@ class ConeAmbiguouslyResolvedAnnotationFromPlugin(
 }
 
 class ConeAmbiguouslyResolvedAnnotationArgument(
-    val symbolFromCompilerPhase: FirBasedSymbol<*>,
-    val symbolFromAnnotationArgumentsPhase: FirBasedSymbol<*>?
+    val symbolFromCompilerPhase: FirBasedSymbol<*>?,
+    val symbolFromAnnotationArgumentsPhase: FirBasedSymbol<*>,
 ) : ConeDiagnostic {
     override val reason: String
         get() = """
@@ -501,4 +513,9 @@ object ContextSensitiveResolutionMightBeUsed : ConeDiagnostic {
 object ContextSensitiveResolutionMightBeUsedInsteadOfImport : ConeDiagnostic {
     override val reason: String
         get() = "Resolved through import, but context-sensitive resolution might be used"
+}
+
+object ConeResolvedToCompanionObjectWasRecentlyFixed : ConeDiagnostic {
+    override val reason: String
+        get() = "resolvedToCompanionObject was incorrectly lost until recently"
 }

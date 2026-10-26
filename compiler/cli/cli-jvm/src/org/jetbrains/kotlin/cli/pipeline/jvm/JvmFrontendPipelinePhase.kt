@@ -15,6 +15,7 @@ import com.intellij.openapi.vfs.VirtualFileSystem
 import com.intellij.psi.PsiManager
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.util.io.URLUtil
+import org.jetbrains.kotlin.CoreEnvironmentDeprecation
 import org.jetbrains.kotlin.KtPsiSourceFile
 import org.jetbrains.kotlin.cli.CliDiagnostics.COMPILER_ARGUMENTS_ERROR
 import org.jetbrains.kotlin.cli.CliDiagnostics.COMPILER_PLUGIN_INITIALIZATION_ERROR
@@ -22,7 +23,7 @@ import org.jetbrains.kotlin.cli.CliDiagnostics.ROOTS_RESOLUTION_WARNING
 import org.jetbrains.kotlin.cli.common.*
 import org.jetbrains.kotlin.cli.common.arguments.CommonCompilerArguments
 import org.jetbrains.kotlin.cli.common.config.KotlinSourceRoot
-import org.jetbrains.kotlin.cli.common.messages.AnalyzerWithCompilerReport
+import org.jetbrains.kotlin.cli.common.messages.SyntaxErrorReporter
 import org.jetbrains.kotlin.cli.common.modules.ModuleChunk
 import org.jetbrains.kotlin.cli.jvm.compiler.*
 import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment.Companion.configureProjectEnvironment
@@ -44,9 +45,9 @@ import org.jetbrains.kotlin.config.*
 import org.jetbrains.kotlin.fir.DependencyListForCliModule
 import org.jetbrains.kotlin.fir.extensions.FirAnalysisHandlerExtension
 import org.jetbrains.kotlin.fir.extensions.FirExtensionRegistrar
+import org.jetbrains.kotlin.fir.java.deserialization.JvmClassFileBasedSymbolProvider
 import org.jetbrains.kotlin.fir.pipeline.*
 import org.jetbrains.kotlin.fir.session.*
-import org.jetbrains.kotlin.fir.session.environment.AbstractProjectFileSearchScope
 import org.jetbrains.kotlin.load.kotlin.MetadataFinderFactory
 import org.jetbrains.kotlin.load.kotlin.PackagePartProvider
 import org.jetbrains.kotlin.load.kotlin.VirtualFileFinderFactory
@@ -54,15 +55,20 @@ import org.jetbrains.kotlin.modules.Module
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.platform.jvm.JvmPlatforms
 import org.jetbrains.kotlin.psi.KtFile
+import org.jetbrains.kotlin.psi.KtImplementationDetail
+import org.jetbrains.kotlin.psi.hmppModuleName
+import org.jetbrains.kotlin.psi.isCommonSource
 import org.jetbrains.kotlin.resolve.jvm.modules.JavaModuleResolver
-import org.jetbrains.kotlin.resolve.multiplatform.hmppModuleName
-import org.jetbrains.kotlin.resolve.multiplatform.isCommonSource
+import org.jetbrains.kotlin.jvm.environment.JvmClasspath
+import org.jetbrains.kotlin.jvm.environment.JvmClasspathRootId
 import org.jetbrains.kotlin.util.PhaseType
 import org.jetbrains.kotlin.utils.addToStdlib.shouldNotBeCalled
 import org.jetbrains.kotlin.utils.fileUtils.descendantRelativeTo
 import java.io.File
 import javax.xml.stream.XMLOutputFactory
 import javax.xml.stream.XMLStreamWriter
+import kotlin.io.path.Path
+import kotlin.io.path.exists
 
 object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, JvmFrontendPipelineArtifact>(
     name = "JvmFrontendPipelinePhase",
@@ -121,26 +127,15 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
         }
 
         perfManager?.notifyPhaseStarted(PhaseType.Analysis)
-        val sourceScope: AbstractProjectFileSearchScope
-        when (configuration.useLightTree) {
-            true -> {
-                sourceScope = AbstractProjectFileSearchScope.EMPTY
-            }
-            false -> {
-                val ktFiles = allSources.map { (it as KtPsiSourceFile).psiFile as KtFile }
-                sourceScope = environment.getSearchScopeByPsiFiles(ktFiles) + environment.getSearchScopeForProjectJavaSources()
-                if (checkIfScriptsInCommonSources(configuration, ktFiles)) {
-                    return null
-                }
+        if (!configuration.parserMode.treeBased) {
+            val ktFiles = allSources.map { (it as KtPsiSourceFile).psiFile as KtFile }
+            if (checkIfScriptsInCommonSources(configuration, ktFiles)) {
+                return null
             }
         }
 
-        val [librariesScope, incrementalCompilationContext] = prepareIncrementalCompilationContextAndLibrariesScope(
-            configuration,
-            environment,
-            previousStepsSymbolProviders = emptyList(),
-            incrementalExcludesScope = sourceScope
-        )
+        val [librariesClasspath, incrementalCompilationContext] =
+            prepareIncrementalCompilationContextAndLibrariesClasspath(configuration, environment)
 
         val moduleName = when {
             chunk.modules.size > 1 -> chunk.modules.joinToString(separator = "+") { it.getModuleName() }
@@ -158,7 +153,7 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
             rootModuleName = Name.special("<$moduleName>"),
             configuration = configuration,
             projectEnvironment = environment,
-            librariesScope = librariesScope,
+            librariesClasspath = librariesClasspath,
             libraryList = libraryList,
             isCommonSource = sources.isCommonSourceForLt,
             isScript = { ((it as? KtPsiSourceFile)?.psiFile as? KtFile)?.isScript() == true },
@@ -169,22 +164,13 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
         val countFilesAndLines = if (perfManager == null) null else perfManager::addSourcesStats
         val diagnosticsCollector = configuration.diagnosticsCollector
         val outputs = sessionsWithSources.map { (val session, val sources = files) ->
-            val rawFirFiles = when (configuration.useLightTree) {
-                true -> session.buildFirViaLightTree(sources, diagnosticsCollector, countFilesAndLines)
-                else -> session.buildFirFromKtFiles(sources.asKtFilesList())
+            val rawFirFiles = when (configuration.parserMode.treeBased) {
+                true -> session.buildFirViaLightTree(sources, diagnosticsCollector, useMultiplatformParsing = false, countFilesAndLines)
+                false -> session.buildFirFromKtFiles(sources.asKtFilesList())
             }
             resolveAndCheckFir(session, rawFirFiles, diagnosticsCollector)
         }
         outputs.runPlatformCheckers(diagnosticsCollector)
-
-        val kotlinPackageUsageIsFine = when (configuration.useLightTree) {
-            true -> outputs.all { checkKotlinPackageUsageForLightTree(configuration, it.fir) }
-            false -> sessionsWithSources.all { (val _ = session, val sources = files) ->
-                checkKotlinPackageUsageForPsi(configuration, sources.asKtFilesList())
-            }
-        }
-
-        if (!kotlinPackageUsageIsFine) return null
 
         val frontendOutput = AllModulesFrontendOutput(outputs)
         return JvmFrontendPipelineArtifact(frontendOutput, configuration, environment, allSources)
@@ -207,7 +193,7 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
         targetDescription: String,
     ): EnvironmentAndSources? {
         val diagnosticReporter = configuration.diagnosticsCollector
-        return when (configuration.useLightTree) {
+        return when (configuration.parserMode.treeBased) {
             true -> {
                 val environment = createProjectEnvironment(
                     configuration,
@@ -226,7 +212,7 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
 
                 val sources = {
                     val ktFiles = kotlinCoreEnvironment.getSourceFiles()
-                    ktFiles.forEach { AnalyzerWithCompilerReport.reportSyntaxErrors(it, diagnosticReporter) }
+                    ktFiles.forEach { SyntaxErrorReporter.reportSyntaxErrors(it, diagnosticReporter) }
                     groupKtFiles(ktFiles)
                 }
 
@@ -242,6 +228,7 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
 
         for (ktFile in ktFiles) {
             val sourceFile = KtPsiSourceFile(ktFile)
+            @OptIn(KtImplementationDetail::class)
             when (val moduleName = ktFile.hmppModuleName) {
                 null -> when {
                     ktFile.isCommonSource == true -> commonSources.add(sourceFile)
@@ -287,6 +274,8 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
 
     private fun checkIfScriptsInCommonSources(configuration: CompilerConfiguration, ktFiles: List<KtFile>): Boolean {
         val lastHmppModule = configuration.hmppModuleStructure?.modules?.lastOrNull()
+
+        @OptIn(KtImplementationDetail::class)
         val commonScripts = ktFiles.filter { it.isScript() && (it.isCommonSource == true || it.hmppModuleName != lastHmppModule?.name) }
         if (commonScripts.isNotEmpty()) {
             val cwd = File(".").absoluteFile
@@ -337,7 +326,7 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
         rootModuleName: Name,
         configuration: CompilerConfiguration,
         projectEnvironment: VfsBasedProjectEnvironment,
-        librariesScope: AbstractProjectFileSearchScope,
+        librariesClasspath: JvmClasspath,
         libraryList: DependencyListForCliModule,
         isCommonSource: (F) -> Boolean,
         isScript: (F) -> Boolean,
@@ -345,12 +334,21 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
         incrementalCompilationContext: IncrementalCompilationContext?,
     ): List<SessionWithSources<F>> {
         val extensionRegistrars = configuration.getCompilerExtensions(FirExtensionRegistrar)
-        val javaSourcesScope = projectEnvironment.getSearchScopeForProjectJavaSources()
+
+        /*
+         * TODO(OSIP-75): This code is needed to preserve the legacy implementation of IC in KMP scenario, which was generally incorrect,
+         *   but worked to some extent in some scenarios while the proper implementation is in development. It should be removed
+         *   together with `if()` in the lambda below once we will get the full support of IC for KMP.
+         */
+        val isKmpCompilationWithLegacyIC = !configuration.useMetadataOnIncrementalClasspath
+        var firJvmIncrementalCompilationSymbolProviders: FirJvmIncrementalCompilationSymbolProviders? = null
+        var firJvmIncrementalCompilationSymbolProvidersIsInitialized = false
 
         val context = FirJvmSessionFactory.Context(
             configuration,
             projectEnvironment,
-            librariesScope,
+            librariesClasspath,
+            javaInterop = projectEnvironment.javaInterop(configuration, perfManager = configuration.perfManager),
         )
 
         return SessionConstructionUtils.prepareSessions(
@@ -361,6 +359,36 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
                     createJvmContext = { context },
                     createJsContext = { shouldNotBeCalled() }
                 )
+            },
+            additionalProvidersForMetadataLibrarySessionsInHmppMode = l@{ session, moduleDataProvider, scopeProvider, libraries, rawRegularDependencies, rawFriendDependencies ->
+                /*
+                 * If no klibs were passed to the dependencies of the common fragment we try to interpret the fragment
+                 * classpath as JVM classpath (with .jar and .class files).
+                 *
+                 * This could happen in a single-target project setup.
+                 */
+                if (libraries.isNotEmpty()) return@l emptyList()
+                val dependencies = (rawRegularDependencies + rawFriendDependencies).mapNotNull { Path(it).takeIf { path -> path.exists() } }
+                if (dependencies.isEmpty()) return@l emptyList()
+                val classpath = JvmClasspath.Roots(dependencies.map(JvmClasspathRootId::of))
+                val kotlinClassFinder = projectEnvironment.getKotlinClassFinder(classpath)
+                val moduleData = moduleDataProvider.allModuleData.first { it.session == session }
+                val provider = JvmClassFileBasedSymbolProvider(
+                    session,
+                    moduleDataProvider,
+                    scopeProvider,
+                    context.packagePartProviderForLibraries,
+                    kotlinClassFinder,
+                    context.javaInterop.createBinaryJavaFacade(session, moduleData, context.librariesClasspath)
+                )
+                val builtinsProvider = FirJvmSessionFactory.initializeBuiltinsProvider(
+                    session,
+                    moduleData,
+                    scopeProvider,
+                    kotlinClassFinder,
+                )
+
+                listOf(provider, builtinsProvider)
             },
             createSharedLibrarySession = {
                 FirJvmSessionFactory.createSharedLibrarySession(
@@ -382,15 +410,25 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
             createSourceSession = { moduleData, kmpModuleKind, sessionConfigurator ->
                 FirJvmSessionFactory.createSourceSession(
                     moduleData,
-                    javaSourcesScope,
-                    createIncrementalCompilationSymbolProviders = { session ->
+                    createIncrementalCompilationSymbolProviders = ic@{ session ->
+                        // TODO(OSIP-75): should be removed, see the comment above
+                        if (isKmpCompilationWithLegacyIC) {
+                            return@ic if (firJvmIncrementalCompilationSymbolProvidersIsInitialized) firJvmIncrementalCompilationSymbolProviders
+                            else {
+                                firJvmIncrementalCompilationSymbolProvidersIsInitialized = true
+                                incrementalCompilationContext?.createSymbolProviders(session, moduleData, context)?.also {
+                                    firJvmIncrementalCompilationSymbolProviders = it
+                                }
+                            }
+                        }
+
                         when (kmpModuleKind) {
                             KmpModuleKind.SingleModule,
                             KmpModuleKind.LeafRegularModule,
                             KmpModuleKind.LeafHmppModule -> incrementalCompilationContext?.createSymbolProviders(
                                 session,
                                 moduleData,
-                                projectEnvironment
+                                context
                             )
 
                             KmpModuleKind.NonLeafRegularModule,
@@ -404,9 +442,8 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
                     extensionRegistrars,
                     configuration,
                     context,
-                    needRegisterJavaElementFinder = true,
                     kmpModuleKind = kmpModuleKind,
-                    sessionConfigurator,
+                    init = sessionConfigurator,
                 )
             }
         )
@@ -518,8 +555,7 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
      * @see FirAnalysisHandlerExtension.isApplicable
      * @see FirAnalysisHandlerExtension.doAnalysis
      */
-
-    fun runAnalysisHandlerExtensions(project: Project, configuration: CompilerConfiguration): Boolean? {
+    private fun runAnalysisHandlerExtensions(project: Project, configuration: CompilerConfiguration): Boolean? {
         val extensions = configuration.getCompilerExtensions(FirAnalysisHandlerExtension)
             .filter { it.isApplicable(configuration) }
             .takeIf { it.isNotEmpty() }
@@ -532,13 +568,16 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
     fun createProjectEnvironment(
         configuration: CompilerConfiguration,
         parentDisposable: Disposable,
-        configFiles: EnvironmentConfigFiles
+        configFiles: EnvironmentConfigFiles,
     ): VfsBasedProjectEnvironment {
         setupIdeaStandaloneExecution()
+
+        @OptIn(CoreEnvironmentDeprecation::class)
         val appEnv = KotlinCoreEnvironment.getOrCreateApplicationEnvironment(parentDisposable, configuration)
         // TODO: get rid of projEnv too - seems that all needed components could be easily extracted
         val projectEnvironment = KotlinCoreEnvironment.ProjectEnvironment(parentDisposable, appEnv, configuration)
 
+        @OptIn(CoreEnvironmentDeprecation::class)
         projectEnvironment.configureProjectEnvironment(configuration, configFiles)
 
         val project = projectEnvironment.project
@@ -580,7 +619,7 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
             file.isDirectory || file.extension != JavaFileType.DEFAULT_EXTENSION
         }
 
-        // REPL and kapt2 update classpath dynamically
+        // REPL updates classpath dynamically
         val rootsIndex = JvmDependenciesDynamicCompoundIndex(shouldOnlyFindFirstClass = true).apply {
             addIndex(JvmDependenciesIndexImpl(roots))
             indexedRoots.forEach {
@@ -605,13 +644,18 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
             project,
             listOfNotNull(projectEnvironment.jarFileSystem, projectEnvironment.environment.jrtFileSystem, localFileSystem),
             { JvmPackagePartProvider(configuration.languageVersionSettings, it) },
-            initialRoots, configuration
+            initialRoots, configuration,
+            projectEnvironment,
+            classpathRootsResolver,
+            rootsIndex
         ).also {
+            it.registerIndexedClasspathRoots(rootsIndex.indexedRoots.map { it.file }.asIterable())
             javaFileManager.initialize(
                 rootsIndex,
                 it.packagePartProviders,
                 SingleJavaFileRootsIndex(singleJavaFileRoots),
                 configuration.usePsiClassFilesReading,
+                javaModuleFinder,
                 perfManager,
             )
         }
@@ -621,19 +665,45 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
         project: Project,
         knownFileSystems: List<VirtualFileSystem>,
         getPackagePartProviderFn: (GlobalSearchScope) -> PackagePartProvider,
-        val initialRoots: List<JavaRoot>,
-        val configuration: CompilerConfiguration
+        initialRoots: List<JavaRoot>,
+        val configuration: CompilerConfiguration,
+        val projectEnvironment: KotlinCoreEnvironment.ProjectEnvironment,
+        val classpathRootsResolver: ClasspathRootsResolver,
+        val rootsIndex: JvmDependenciesDynamicCompoundIndex
     ) : VfsBasedProjectEnvironment(project, knownFileSystems, getPackagePartProviderFn) {
+
+        private val currentRoots = initialRoots.toMutableList()
 
         val packagePartProviders = mutableListOf<JvmPackagePartProvider>()
 
-        override fun getPackagePartProvider(fileSearchScope: AbstractProjectFileSearchScope): PackagePartProvider {
-            return super.getPackagePartProvider(fileSearchScope).also {
+        override fun getPackagePartProvider(classpath: JvmClasspath): PackagePartProvider {
+            return super.getPackagePartProvider(classpath).also {
                 (it as? JvmPackagePartProvider)?.run {
-                    addRoots(initialRoots, configuration)
+                    addRoots(currentRoots, configuration)
                     packagePartProviders += this
                 }
             }
+        }
+
+        override fun updateClasspath(classpath: List<File>) {
+            val contentRoots = classpath.map { JvmClasspathRoot(it) }
+            val newRoots = classpathRootsResolver.convertClasspathRoots(contentRoots).roots - currentRoots
+            val unindexedRoots = rootsIndex.getUnindexedRoots(newRoots)
+            if (unindexedRoots.isEmpty()) return
+
+            val newIndex = JvmDependenciesIndexImpl(unindexedRoots)
+            rootsIndex.addIndex(newIndex)
+            newIndex.indexedRoots.forEach {
+                projectEnvironment.addSourcesToClasspath(it.file)
+            }
+            registerIndexedClasspathRoots(newIndex.indexedRoots.map { it.file }.asIterable())
+
+            currentRoots.addAll(newRoots)
+            for (packagePartProvider in packagePartProviders) {
+                packagePartProvider.addRoots(newRoots, configuration)
+            }
+
+            configuration.addAll(CLIConfigurationKeys.CONTENT_ROOTS, contentRoots - configuration.getList(CLIConfigurationKeys.CONTENT_ROOTS))
         }
     }
 
@@ -682,13 +752,14 @@ object JvmFrontendPipelinePhase : PipelinePhase<ConfigurationPipelineArtifact, J
     private fun createCoreEnvironment(
         rootDisposable: Disposable,
         configuration: CompilerConfiguration,
-        targetDescription: String
+        targetDescription: String,
     ): KotlinCoreEnvironment? {
         val perfManager = configuration.perfManager
         perfManager?.targetDescription = targetDescription
 
         if (CheckDiagnosticCollector.checkHasErrors(configuration)) return null
 
+        @OptIn(CoreEnvironmentDeprecation::class)
         val environment = KotlinCoreEnvironment.createForProduction(
             rootDisposable,
             configuration,

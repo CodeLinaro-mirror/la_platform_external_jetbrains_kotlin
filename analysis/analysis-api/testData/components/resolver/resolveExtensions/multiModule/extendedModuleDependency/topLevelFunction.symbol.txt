@@ -1,7 +1,8 @@
 KtNameReferenceExpression(111,137): 'generatedTopLevelFunction1'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       generated/generatedTopLevelFunction1(): generated.GeneratedClass2
     ]

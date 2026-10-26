@@ -9,7 +9,6 @@ import org.jetbrains.kotlin.KtFakeSourceElementKind
 import org.jetbrains.kotlin.builtins.StandardNames
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.descriptors.Visibilities
-import org.jetbrains.kotlin.fakeElement
 import org.jetbrains.kotlin.fir.*
 import org.jetbrains.kotlin.fir.caches.FirCache
 import org.jetbrains.kotlin.fir.caches.FirCachesFactory
@@ -998,10 +997,8 @@ class JavaClassUseSiteMemberScope(
 
     private fun ConeClassLikeType.toFir(session: FirSession): FirRegularClass? {
         val symbol = this.toSymbol(session)
-        return if (symbol is FirRegularClassSymbol) {
+        return runIf(symbol is FirRegularClassSymbol) {
             symbol.fir
-        } else {
-            null
         }
     }
 

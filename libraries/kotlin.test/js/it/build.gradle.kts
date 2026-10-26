@@ -3,10 +3,11 @@ import org.jetbrains.kotlin.gradle.targets.js.ir.KotlinJsIrLink
 import java.io.FileOutputStream
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("multiplatform")
     alias(libs.plugins.gradle.node)
     idea
-    id("nodejs-cache-redirector-configuration")
     id("nodejs-configuration")
 }
 
@@ -15,6 +16,7 @@ description = "Kotlin-test integration tests for JS"
 node {
     version.set(nodejsLtsVersion)
     download.set(true)
+    distBaseUrl.set(null as String?)
 }
 
 idea {
@@ -31,13 +33,13 @@ kotlin {
     }
 
     sourceSets {
-        val jsMain by getting {
+        val jsMain = getByName("jsMain") {
             kotlin.srcDir("src/main/kotlin")
             dependencies {
                 implementation(project(":kotlin-stdlib"))
             }
         }
-        val jsTest by getting {
+        val jsTest = getByName("jsTest") {
             kotlin.srcDir("src/test/kotlin")
             dependencies {
                 implementation(project(":kotlin-test"))

@@ -1,5 +1,5 @@
 /*
- * Copyright 2010-2025 JetBrains s.r.o. and Kotlin Programming Language contributors.
+ * Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
@@ -16,12 +16,10 @@ import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrInstanceInitializerCallImpl
 import org.jetbrains.kotlin.ir.irAttribute
-import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.ir.visitors.IrTransformer
 import org.jetbrains.kotlin.name.Name
-import org.jetbrains.kotlin.types.Variance
 import org.jetbrains.kotlin.utils.addToStdlib.applyIf
 import org.jetbrains.kotlin.utils.addToStdlib.shouldNotBeCalled
 import org.jetbrains.kotlin.utils.memoryOptimizedPlus
@@ -86,7 +84,7 @@ abstract class AbstractFunctionReferenceLowering<C : CommonBackendContext>(val c
     override fun lower(irFile: IrFile) {
         irFile.transform(object : IrTransformer<IrDeclaration?>() {
             override fun visitClass(declaration: IrClass, data: IrDeclaration?): IrStatement {
-                if (declaration.isFun || declaration.symbol.isSuspendFunction() || declaration.symbol.isKSuspendFunction()) {
+                if (declaration.isFun || declaration.symbol.isKFunction() || declaration.symbol.isSuspendFunction() || declaration.symbol.isKSuspendFunction()) {
                     declaration.declarationsAtFunctionReferenceLowering = declaration.declarations.toList()
                 }
                 declaration.transformChildren(this, declaration)
@@ -146,7 +144,9 @@ abstract class AbstractFunctionReferenceLowering<C : CommonBackendContext>(val c
             createThisReceiverParameter()
         }
         val superClassType = getSuperClassType(functionReference)
-        val superInterfaceType = functionReference.type.removeProjections()
+        // SAM class used as a superclass can sometimes have type projections.
+        // But that's not suitable for super-types, so we erase them
+        val superInterfaceType = functionReference.type.removeProjectionsToMakeValidSuperType()
         functionReferenceClass.superTypes =
             listOf(superClassType, superInterfaceType) memoryOptimizedPlus getAdditionalInterfaces(functionReference)
         val constructor = functionReferenceClass.addConstructor {
@@ -321,4 +321,52 @@ abstract class AbstractFunctionReferenceLowering<C : CommonBackendContext>(val c
     protected abstract fun getConstructorOrigin(reference: IrRichFunctionReference): IrDeclarationOrigin
     protected abstract fun getInvokeMethodOrigin(reference: IrRichFunctionReference): IrDeclarationOrigin
     protected abstract fun getConstructorCallOrigin(reference: IrRichFunctionReference): IrStatementOrigin?
+}
+
+fun CommonBackendContext.addBoundValueAtOverride(
+    functionReferenceClass: IrClass,
+    fields: List<IrField>,
+    overrideOrigin: IrDeclarationOrigin = IrDeclarationOrigin.DEFINED,
+) {
+    val overridden = functionReferenceClass.superTypes.mapNotNull { superType ->
+        superType.getClass()
+            ?.declarations
+            ?.filterIsInstance<IrSimpleFunction>()
+            ?.singleOrNull { it.name.asString() == "boundValueAt" }
+            ?.symbol
+    }
+    if (overridden.isEmpty()) return
+
+    val function = functionReferenceClass.addFunction {
+        startOffset = SYNTHETIC_OFFSET
+        endOffset = SYNTHETIC_OFFSET
+        name = Name.identifier("boundValueAt")
+        origin = overrideOrigin
+        returnType = overridden[0].owner.returnType
+    }
+    function.parameters += function.createDispatchReceiverParameterWithClassParent()
+    overridden[0].owner.parameters
+        .filter { it.kind == IrParameterKind.Regular }
+        .forEach { function.parameters += it.copyTo(function) }
+    function.overriddenSymbols += overridden
+
+    val anyNType = irBuiltIns.anyNType
+    function.body = createIrBuilder(function.symbol, SYNTHETIC_OFFSET, SYNTHETIC_OFFSET).irBlockBody {
+        +irReturn(irBoundValueAt(function, fields, anyNType))
+    }
+}
+
+private fun IrBuilderWithScope.irBoundValueAt(function: IrFunction, fields: List<IrField>, resultType: IrType): IrExpression {
+    val dispatchReceiver = function.dispatchReceiverParameter!!
+    fun boundValue(field: IrField) = irGetField(irGet(dispatchReceiver), field)
+
+    if (fields.size == 1) {
+        return boundValue(fields[0])
+    }
+
+    val indexParameter = function.parameters.single { it.kind == IrParameterKind.Regular }
+    val branches = (0..<fields.lastIndex).map { index ->
+        irBranch(irEquals(irGet(indexParameter), irInt(index)), boundValue(fields[index]))
+    } + irElseBranch(boundValue(fields.last()))
+    return irWhen(resultType, branches)
 }

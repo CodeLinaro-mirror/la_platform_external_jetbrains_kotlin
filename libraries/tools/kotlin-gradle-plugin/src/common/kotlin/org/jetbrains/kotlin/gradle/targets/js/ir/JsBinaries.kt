@@ -3,8 +3,6 @@
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
-@file:OptIn(ExperimentalWasmDsl::class)
-
 package org.jetbrains.kotlin.gradle.targets.js.ir
 
 import org.gradle.api.Project
@@ -13,13 +11,11 @@ import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskProvider
-import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.InternalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.KotlinJsCompilerOptionsHelper
 import org.jetbrains.kotlin.gradle.plugin.KotlinCompilation
-import org.jetbrains.kotlin.gradle.plugin.categoryByName
-import org.jetbrains.kotlin.gradle.plugin.addToAssemble
 import org.jetbrains.kotlin.gradle.plugin.PropertiesProvider
+import org.jetbrains.kotlin.gradle.plugin.addToAssemble
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinJsCompilation
 import org.jetbrains.kotlin.gradle.plugin.mpp.disambiguateName
 import org.jetbrains.kotlin.gradle.plugin.mpp.fileExtension
@@ -156,6 +152,15 @@ sealed class JsIrBinary(
             TypeScriptValidationTask.NAME
         )
 
+    protected fun wasmFileFromJsFile(jsFile: Provider<RegularFile>): Provider<RegularFile> {
+        return project.objects.fileProperty().fileProvider(
+            jsFile.map {
+                val file = it.asFile
+                file.resolveSibling(file.nameWithoutExtension + ".wasm")
+            }
+        )
+    }
+
     val target: KotlinJsIrTarget
         get() = compilation.target
 
@@ -184,7 +189,6 @@ sealed class JsIrBinary(
     }
 }
 
-@ExperimentalWasmDsl
 interface WasmBinary {
     val compilation: KotlinJsIrCompilation
 
@@ -205,6 +209,10 @@ interface WasmBinary {
     @InternalKotlinGradlePluginApi
     val wasmBinaryOutputConfigurationName
         get() = compilation.disambiguateName("wasmBinary${name}Output")
+
+    val mainOptimizedFile: Provider<RegularFile>
+
+    val mainWasmFile: Provider<RegularFile>
 }
 
 internal fun TaskProvider<BinaryenExec>.configureOptimizeTask(binary: WasmBinary) {
@@ -260,7 +268,6 @@ open class Executable(
         )
 }
 
-@ExperimentalWasmDsl
 class ExecutableWasm(
     compilation: KotlinJsIrCompilation,
     name: String,
@@ -270,10 +277,10 @@ class ExecutableWasm(
     name,
     mode
 ), WasmBinary {
-    private val wasmPerModule = PropertiesProvider(project).wasmPerModule
+    private val wasmJsPerModuleOpenWorld = PropertiesProvider(project).wasmCompilationMode.isOpenWorld()
 
     override fun syncInputConfigure(syncTask: DefaultIncrementalSyncTask) {
-        if (wasmPerModule) {
+        if (wasmJsPerModuleOpenWorld) {
             val conf = project.configurations.named(wasmBinaryConfigurationName)
 
             syncTask.from.from(conf)
@@ -308,8 +315,14 @@ class ExecutableWasm(
         }
     }
 
-    val mainOptimizedFile: Provider<RegularFile> = optimizeTask.flatMap {
+    override val mainOptimizedFile: Provider<RegularFile> = optimizeTask.flatMap {
         it.outputDirectory.file(mainFileName.get())
+    }
+
+    override val mainWasmFile: Provider<RegularFile> = if (mode == KotlinJsBinaryMode.PRODUCTION) {
+        wasmFileFromJsFile(mainOptimizedFile)
+    } else {
+        wasmFileFromJsFile(mainFile)
     }
 
     @InternalKotlinGradlePluginApi
@@ -334,7 +347,6 @@ open class Library(
     mode
 )
 
-@ExperimentalWasmDsl
 class LibraryWasm(
     compilation: KotlinJsIrCompilation,
     name: String,
@@ -344,10 +356,10 @@ class LibraryWasm(
     name,
     mode
 ), WasmBinary {
-    private val wasmPerModule = PropertiesProvider(project).wasmPerModule
+    private val wasmJsPerModuleOpenWorld = PropertiesProvider(project).wasmCompilationMode.isOpenWorld()
 
     override fun syncInputConfigure(syncTask: DefaultIncrementalSyncTask) {
-        if (wasmPerModule) {
+        if (wasmJsPerModuleOpenWorld) {
             val conf = project.configurations.named(wasmBinaryConfigurationName)
 
             syncTask.from.from(conf)
@@ -361,7 +373,6 @@ class LibraryWasm(
         }
     }
 
-    @OptIn(ExperimentalWasmDsl::class)
     override val optimizeTask: TaskProvider<BinaryenExec> = BinaryenExec.register(compilation, optimizeTaskName()) {
         val compileWasmDestDir = linkTask.map {
             it.destinationDirectory
@@ -382,6 +393,16 @@ class LibraryWasm(
         binaryenExec.configureOptimizeTask(this)
     }
 
+    override val mainOptimizedFile: Provider<RegularFile> = optimizeTask.flatMap {
+        it.outputDirectory.file(mainFileName.get())
+    }
+
+    override val mainWasmFile: Provider<RegularFile> = if (mode == KotlinJsBinaryMode.PRODUCTION) {
+        wasmFileFromJsFile(mainOptimizedFile)
+    } else {
+        wasmFileFromJsFile(mainFile)
+    }
+
     @InternalKotlinGradlePluginApi
     override val wasmBinaryConfigurationName: String
         get() = super.wasmBinaryConfigurationName
@@ -393,5 +414,6 @@ class LibraryWasm(
     private fun optimizeTaskName(): String =
         "${linkTaskName}Optimize"
 }
+
 
 internal const val COMPILE_SYNC = "compileSync"

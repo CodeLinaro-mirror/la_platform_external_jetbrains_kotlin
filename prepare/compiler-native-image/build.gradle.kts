@@ -1,28 +1,66 @@
+import TestCompilePaths.KOTLIN_COMPILER_EMBEDDABLE_CLASSPATH
+import TestCompilePaths.KOTLIN_NATIVE_IMAGE_DIST_PATH
+import TestCompilePaths.KOTLIN_NATIVE_IMAGE_PLUGINS_CLASSPATH
+import TestCompilePaths.KOTLIN_NATIVE_IMAGE_PLUGINS_RUNTIME
+import TestCompilePaths.KOTLIN_NATIVE_IMAGE_RESOURCES_PATH
 import org.gradle.api.file.DuplicatesStrategy
+import org.gradle.crypto.checksum.Checksum
 import org.gradle.internal.os.OperatingSystem
-import org.gradle.kotlin.dsl.javaToolchains
-import org.gradle.kotlin.dsl.register
 import java.util.regex.Pattern.quote
-import kotlin.io.path.exists
 
 description = "Kotlin Compiler (Native Image)"
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("java-test-fixtures")
-    id("project-tests-convention")
-    id("test-inputs-check-v2")
+    id("test-inputs-check")
+    alias(libs.plugins.gradle.crypto.checksum)
 }
 
-val nativeImageClasspath by configurations.creating {
+val nativeImageClasspath = configurations.create("nativeImageClasspath") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val pluginsBuildClasspath = configurations.create("pluginsBuildClasspath") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+val pluginsRuntime = configurations.create("pluginsRuntime") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
 
 dependencies {
     nativeImageClasspath(project(":kotlin-compiler-embeddable", configuration = "runtimeElements"))
+    // Bundled plugins
+    nativeImageClasspath(project(":kotlin-scripting-compiler-embeddable"))
+    nativeImageClasspath(project(":kotlinx-serialization-compiler-plugin.embeddable"))
+    nativeImageClasspath(project(":kotlin-allopen-compiler-plugin.embeddable"))
+    nativeImageClasspath(project(":kotlin-noarg-compiler-plugin.embeddable"))
+    nativeImageClasspath(project(":kotlin-sam-with-receiver-compiler-plugin.embeddable"))
+    nativeImageClasspath(project(":kotlin-assignment-compiler-plugin.embeddable"))
+    nativeImageClasspath(project(":kotlin-lombok-compiler-plugin.embeddable"))
+    nativeImageClasspath(project(":kotlin-power-assert-compiler-plugin.embeddable"))
+    nativeImageClasspath(project(":plugins:compose-compiler-plugin:compiler"))
+
+    // Tests
+    pluginsBuildClasspath(project(":kotlin-dataframe-compiler-plugin.embeddable"))
+
+    pluginsRuntime(libs.kotlinx.serialization.core)
+    pluginsRuntime(composeRuntime())
+    pluginsRuntime(composeRuntimeDesktop())
+    pluginsRuntime(composeRuntimeAnnotations())
+    pluginsRuntime(composeRuntimeAnnotationsJs())
+    pluginsRuntime(composeRuntimeAnnotationsJvm())
+    pluginsRuntime(libs.androidx.collections)
+    pluginsRuntime(libs.dataframe.core.dev)
 
     testFixturesApi(libs.junit.jupiter.api)
+    testImplementation(libs.junit.jupiter.params)
     testFixturesApi(testFixtures(project(":compiler:test-infrastructure")))
     testFixturesApi(testFixtures(project(":compiler:tests-common-new")))
     testFixturesApi(testFixtures(project(":generators:test-generator")))
@@ -31,31 +69,27 @@ dependencies {
 }
 
 sourceSets {
-    "main" { none() }
+    "main" { projectDefault() }
     "test" { projectDefault() }
     "testFixtures" { projectDefault() }
 }
 
-val graalLauncher = javaToolchains.launcherFor {
-    languageVersion.set(JavaLanguageVersion.of(JdkMajorVersion.JDK_25_0.targetName))
-    vendor.set(JvmVendorSpec.GRAAL_VM)
-}
+val dynamicPluginsEnabled = kotlinBuildProperties
+    .booleanProperty("kotlin.build.native-image.dynamic-plugins", false)
+    .get()
+
+val graalLauncher = getNativeImageToolchainLauncherFor(JdkMajorVersion.JDK_25_0)
 
 projectTests {
     testData(project(":compiler").isolated, "testData/codegen")
+    testData(project.isolated, "testData/projects/box")
+    testData(project.isolated, "testData/projects/dynamicPlugins")
+    testData(project.isolated, "testData/projects/scripting")
 
     testGenerator(
         "org.jetbrains.kotlin.compiler.nativeimage.GenerateNativeImageTestsKt",
         generateTestsInBuildDirectory = true,
     )
-
-    nativeImageTestTask("nativeImageBoxTest") {
-        description = "Compares native-image kotlinc against default kotlinc on " +
-                "compiler/testData/codegen/box."
-        exclude("**/*ReachabilityMetadataTest*.class")
-        exclude("**/*SmokeTest*.class")
-        useNativeImageDist()
-    }
 
     nativeImageTestTask("nativeImageSmokeTest") {
         description = "Smoke test: compiles a hello-world with the native-image kotlinc " +
@@ -66,22 +100,40 @@ projectTests {
 
     nativeImageTestTask("generateReachabilityMetadataSmoke") {
         description = "Quick reachability metadata regen: runs JVM kotlinc with the " +
-                "native-image-agent on the smoke test."
+                "reachability metadata collector agent on the smoke test."
         include("**/ReachabilityMetadataSmokeTest.class")
         useReachabilityMetadataResources()
+        @OptIn(KotlinCompilerDistUsage::class)
+        withDist()
+    }
+
+    nativeImageTestTask("nativeImageBoxTest") {
+        description = "Runs native-image kotlinc against default kotlinc on box tests"
+        include("**/NativeImageBoxTestGenerated.class")
+        include("**/NativeImagePluginBoxTestGenerated.class")
+        include("**/NativeImageLegacyPluginBoxTestGenerated.class")
+        if (dynamicPluginsEnabled) {
+            include("**/NativeImageDynamicPluginBoxTestGenerated.class")
+            include("**/NativeImageDynamicLegacyPluginBoxTestGenerated.class")
+            include("**/NativeImageScriptingTestGenerated.class")
+        }
+        useNativeImageDist()
+        usePlugins()
+        withJunit5ParallelExecution(4)
     }
 
     nativeImageTestTask("generateReachabilityMetadataBox") {
-        description = "Runs JVM kotlinc with reachability metadata collector agent on " +
-                "compiler/testData/codegen/box."
-        exclude("**/*BoxTest*.class")
-        exclude("**/*SmokeTest*.class")
+        description = "Runs JVM kotlinc with reachability metadata collector agent on box tests"
+        include("**/ReachabilityMetadataBoxTestGenerated.class")
+        include("**/ReachabilityMetadataPluginBoxTestGenerated.class")
+        include("**/ReachabilityMetadataLegacyPluginBoxTestGenerated.class")
         // We can't run in parallel because of the tracing agent
         systemProperty(
             "junit.jupiter.execution.parallel.enabled",
             "false",
         )
         useReachabilityMetadataResources()
+        usePlugins()
     }
 
     withJvmStdlibAndReflect()
@@ -89,16 +141,56 @@ projectTests {
     withMockJdkRuntime()
 }
 
+// Disable default test task to not interfere with compiler tests
+tasks.test {
+    enabled = false
+}
+
+val currentOs = OperatingSystem.current()
+
 val kotlincNativeImageTask = tasks.register<Exec>("kotlincNativeImage") {
     description = "Build a native image of the kotlin-compiler-embeddable"
 
+    val launcher = graalLauncher
     val resources = layout.projectDirectory.dir("resources")
+    val preservedPackagesFile = layout.projectDirectory.file("preserved-packages.txt")
     val classpathFiles = files(nativeImageClasspath, resources)
-    inputs.files(nativeImageClasspath, resources)
+
+    val basicNativeArgs = listOf(
+        "-Os",
+        "-H:+AddAllCharsets",
+        "-H:+UnlockExperimentalVMOptions",
+        "-H:+AllowJRTFileSystem",
+        "--enable-native-access=ALL-UNNAMED",
+        "--sun-misc-unsafe-memory-access=allow",
+        "--add-opens", "java.base/java.lang=ALL-UNNAMED",
+        "--add-opens", "java.base/java.io=ALL-UNNAMED",
+        "--add-opens", "java.base/java.nio=ALL-UNNAMED",
+        "--add-opens", "java.base/sun.nio.ch=ALL-UNNAMED",
+        "--add-opens", "java.desktop/javax.swing=ALL-UNNAMED",
+    )
+
+    val dynamicPluginsNativeArgs = if (dynamicPluginsEnabled) listOf(
+        "-H:+RuntimeClassLoading",
+        *providers.fileContents(preservedPackagesFile)
+            .asText.get()
+            .trim()
+            .lineSequence()
+            .filterNot { it.isBlank() || it.startsWith("#") }
+            .map { "-H:Preserve=package=$it" }
+            .toList().toTypedArray(),
+    ) else emptyList()
+
+    val nativeArgs = basicNativeArgs + dynamicPluginsNativeArgs
+
+    inputs.files(nativeImageClasspath, resources, launcher.map { it.metadata.installationPath.asFile })
         .withNormalizer(ClasspathNormalizer::class)
         .withPropertyName("nativeImageClasspath")
 
-    val isWindows = OperatingSystem.current().isWindows
+    inputs.property("nativeArgs", nativeArgs)
+    inputs.property("os", currentOs.name)
+
+    val isWindows = currentOs.isWindows
     val mainClass = "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler"
     val outputFile = layout.buildDirectory.file("bin/kotlinc-native-image")
     // Graal will automatically append .exe extension to the `outputFile`, but we need
@@ -107,26 +199,12 @@ val kotlincNativeImageTask = tasks.register<Exec>("kotlincNativeImage") {
     val executableFile = layout.buildDirectory.file("bin/kotlinc-native-image$executableExtension")
     outputs.file(executableFile)
 
-    val launcher = graalLauncher
     doFirst {
-        val javaHome = launcher.get().executablePath.asFile.toPath().parent.parent
-
-        val nativeImageName = if (isWindows) "native-image.exe" else "native-image"
-        val nativeImageBin = javaHome.resolve("lib/svm/bin/$nativeImageName")
-        if (!nativeImageBin.exists()) {
-            throw GradleException("native-image not found at ${nativeImageBin.toAbsolutePath()} (JAVA_HOME=${javaHome.toAbsolutePath()})")
-        }
+        val nativeImageExecutable = launcher.get().resolveNativeImageExecutable(isWindows)
         val fullClasspath = classpathFiles.joinToString(File.pathSeparator) { it.absolutePath }
         commandLine(
-            nativeImageBin,
-            "--add-opens", "java.base/java.lang=ALL-UNNAMED",
-            "--add-opens", "java.base/java.io=ALL-UNNAMED",
-            "--add-opens", "java.base/java.nio=ALL-UNNAMED",
-            "--add-opens", "java.base/sun.nio.ch=ALL-UNNAMED",
-            "--add-opens", "java.desktop/javax.swing=ALL-UNNAMED",
-            "-H:+AddAllCharsets",
-            "-H:+UnlockExperimentalVMOptions",
-            "-H:+AllowJRTFileSystem",
+            nativeImageExecutable,
+            *nativeArgs.toTypedArray(),
             "-cp", fullClasspath,
             "-o", outputFile.get().asFile.absolutePath,
             mainClass,
@@ -134,12 +212,18 @@ val kotlincNativeImageTask = tasks.register<Exec>("kotlincNativeImage") {
     }
 }
 
+val nativeImageDistSbomTask = configureSbom(
+    target = "NativeImageDist",
+    documentName = "Kotlin Compiler Native Image Distribution",
+    gradleConfigurations = setOf(nativeImageClasspath.name),
+)
+
 val kotlincNativeImageDist = tasks.register<Copy>("kotlincNativeImageDist") {
     description = "Build the kotlin-compiler-embeddable native distribution"
     duplicatesStrategy = DuplicatesStrategy.FAIL
     rename(quote("-${version}"), "")
     rename(quote("-${bootstrapKotlinVersion}"), "")
-    destinationDir = layout.buildDirectory.dir("dist/kotlinc-native-image").get().asFile
+    destinationDir = layout.buildDirectory.dir("dist").get().asFile
     val wrapperScriptFiles = files("bin/kotlinc-native-image.sh", "bin/kotlinc-native-image.bat")
     into("bin") {
         from(kotlincNativeImageTask)
@@ -166,8 +250,63 @@ val kotlincNativeImageDist = tasks.register<Copy>("kotlincNativeImageDist") {
     }
 }
 
+val nativeImageArchiveBaseName = run {
+    val osName = when {
+        currentOs.isWindows -> "windows"
+        currentOs.isMacOsX -> "macos"
+        else -> "linux"
+    }
+    val arch = when (val osArch = providers.systemProperty("os.arch").get()) {
+        "aarch64", "arm64" -> "aarch64"
+        "x86_64", "amd64" -> "x86_64"
+        else -> error("Unsupported native-image host architecture: $osArch")
+    }
+    "kotlin-compiler-graalvm-native-image-$osName-$arch-${project.version}"
+}
+val nativeImageArchiveExtension = if (currentOs.isWindows) "zip" else "tar.gz"
+
+fun AbstractArchiveTask.configureNativeImageArchive() {
+    description = "Packs the native image distribution into the publishable release archive"
+    from(kotlincNativeImageDist) {
+        into(nativeImageArchiveBaseName)
+    }
+    archiveFileName.set("$nativeImageArchiveBaseName.$nativeImageArchiveExtension")
+    destinationDirectory.set(layout.buildDirectory.map { it.dir("archives") })
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
+val kotlincNativeImageArchive = when {
+    currentOs.isWindows -> tasks.register<Zip>("kotlincNativeImageArchive") {
+        configureNativeImageArchive()
+    }
+    else -> tasks.register<Tar>("kotlincNativeImageArchive") {
+        compression = Compression.GZIP
+        configureNativeImageArchive()
+    }
+}
+
+val kotlincNativeImageChecksum = tasks.register<Checksum>("kotlincNativeImageChecksum") {
+    description = "Writes the SHA-256 checksum of the native image archive"
+    inputFiles.setFrom(kotlincNativeImageArchive.map { it.archiveFile })
+    outputDirectory.set(layout.buildDirectory.map { it.dir("checksum") })
+    checksumAlgorithm.set(Checksum.Algorithm.SHA256)
+}
+
+tasks.register<Sync>("kotlincNativeImageArtifacts") {
+    description = "Assembles artifacts for the native image distribution"
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    val archiveBaseName = nativeImageArchiveBaseName
+    from(kotlincNativeImageArchive)
+    from(kotlincNativeImageChecksum)
+    from(nativeImageDistSbomTask) {
+        rename { "$archiveBaseName.spdx.json" }
+    }
+    into(layout.buildDirectory.dir("artifacts"))
+}
+
 fun ProjectTestsExtension.nativeImageTestTask(name: String, body: Test.() -> Unit): TaskProvider<out Task> =
-    testTask(taskName = name, jUnitMode = JUnitMode.JUnit5, skipInLocalBuild = false) {
+    testTask(taskName = name, skipInLocalBuild = false) {
         javaLauncher.set(graalLauncher)
         body()
     }
@@ -175,19 +314,30 @@ fun ProjectTestsExtension.nativeImageTestTask(name: String, body: Test.() -> Uni
 fun Test.useNativeImageDist() {
     addClasspathProperty(
         kotlincNativeImageDist.map { layout.files(it.destinationDir) },
-        "kotlin.native-image.dist.path",
+        KOTLIN_NATIVE_IMAGE_DIST_PATH,
     )
 }
 
 @OptIn(KotlinCompilerDistUsage::class)
-fun Test.useReachabilityMetadataResources() {
+fun Test.usePlugins() {
     withDist()
     addClasspathProperty(
+        pluginsRuntime,
+        KOTLIN_NATIVE_IMAGE_PLUGINS_RUNTIME,
+    )
+    addClasspathProperty(
+        pluginsBuildClasspath,
+        KOTLIN_NATIVE_IMAGE_PLUGINS_CLASSPATH,
+    )
+}
+
+fun Test.useReachabilityMetadataResources() {
+    addClasspathProperty(
         nativeImageClasspath,
-        "kotlin.compiler-embeddable.classpath",
+        KOTLIN_COMPILER_EMBEDDABLE_CLASSPATH,
     )
     addDirectoryProperty(
         layout.projectDirectory.dir("resources").asFile,
-        "kotlin.native-image.resources.path",
+        KOTLIN_NATIVE_IMAGE_RESOURCES_PATH,
     )
 }

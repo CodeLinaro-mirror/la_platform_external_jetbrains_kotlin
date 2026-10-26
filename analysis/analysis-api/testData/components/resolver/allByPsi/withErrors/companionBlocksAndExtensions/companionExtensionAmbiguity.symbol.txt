@@ -7,7 +7,8 @@ KtPackageDirective(32,44): 'package test'
 KtNameReferenceExpression(40,44): 'test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test
     ]
@@ -24,7 +25,8 @@ KtDotQualifiedExpression(53,58): 'a.foo'
 KtNameReferenceExpression(53,54): 'a'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       a
     ]
@@ -32,7 +34,8 @@ KtNameReferenceExpression(53,54): 'a'
 KtNameReferenceExpression(55,58): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       a/foo(<extension receiver>: test.C): kotlin.Unit
     ]
@@ -46,7 +49,8 @@ KtDotQualifiedExpression(66,71): 'b.foo'
 KtNameReferenceExpression(66,67): 'b'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b
     ]
@@ -54,7 +58,8 @@ KtNameReferenceExpression(66,67): 'b'
 KtNameReferenceExpression(68,71): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/foo(<extension receiver>: test.C): kotlin.Unit
     ]
@@ -72,7 +77,7 @@ KtBlockExpression(94,109): '{'
   null
 
 KtDotQualifiedExpression(100,107): 'C.foo()'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       a/foo(<extension receiver>: test.C): kotlin.Unit,
       b/foo(<extension receiver>: test.C): kotlin.Unit
@@ -84,13 +89,14 @@ KtDotQualifiedExpression(100,107): 'C.foo()'
 KtNameReferenceExpression(100,101): 'C'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/C
     ]
 
 KtCallExpression(102,107): 'foo()'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       a/foo(<extension receiver>: test.C): kotlin.Unit,
       b/foo(<extension receiver>: test.C): kotlin.Unit
@@ -102,7 +108,8 @@ KtCallExpression(102,107): 'foo()'
 KtNameReferenceExpression(102,105): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       a/foo(<extension receiver>: test.C): kotlin.Unit,
       b/foo(<extension receiver>: test.C): kotlin.Unit

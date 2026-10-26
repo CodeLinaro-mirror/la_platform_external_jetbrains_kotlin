@@ -38,13 +38,13 @@ KtParameter(164,180): 'problem: Problem'
   null
 
 KtTypeReference(173,180): 'Problem'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem
     ]
 
 KtUserType(173,180): 'Problem'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem
     ]
@@ -52,19 +52,20 @@ KtUserType(173,180): 'Problem'
 KtNameReferenceExpression(173,180): 'Problem'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem
     ]
 
 KtTypeReference(183,189): 'String'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
 
 KtUserType(183,189): 'String'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
@@ -72,7 +73,8 @@ KtUserType(183,189): 'String'
 KtNameReferenceExpression(183,189): 'String'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
@@ -83,7 +85,8 @@ KtWhenExpression(192,332): 'when (problem) {'
 KtNameReferenceExpression(198,205): 'problem'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       problem: Problem
     ]
@@ -97,7 +100,8 @@ KtWhenConditionWithExpression(213,223): 'CONNECTION'
 KtNameReferenceExpression(213,223): 'CONNECTION'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem.CONNECTION
     ]
@@ -117,7 +121,8 @@ KtWhenConditionWithExpression(244,258): 'AUTHENTICATION'
 KtNameReferenceExpression(244,258): 'AUTHENTICATION'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem.AUTHENTICATION
     ]
@@ -137,7 +142,8 @@ KtWhenConditionWithExpression(283,291): 'DATABASE'
 KtNameReferenceExpression(283,291): 'DATABASE'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem.DATABASE
     ]
@@ -157,7 +163,8 @@ KtWhenConditionWithExpression(310,317): 'UNKNOWN'
 KtNameReferenceExpression(310,317): 'UNKNOWN'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem.UNKNOWN
     ]
@@ -178,13 +185,13 @@ KtParameter(350,359): 'x: String'
   null
 
 KtTypeReference(353,359): 'String'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
 
 KtUserType(353,359): 'String'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
@@ -192,19 +199,20 @@ KtUserType(353,359): 'String'
 KtNameReferenceExpression(353,359): 'String'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/String
     ]
 
 KtTypeReference(362,369): 'Problem'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem
     ]
 
 KtUserType(362,369): 'Problem'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem
     ]
@@ -212,7 +220,8 @@ KtUserType(362,369): 'Problem'
 KtNameReferenceExpression(362,369): 'Problem'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem
     ]
@@ -223,7 +232,8 @@ KtWhenExpression(372,501): 'when (x) {'
 KtNameReferenceExpression(378,379): 'x'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       x: kotlin.String
     ]
@@ -243,7 +253,8 @@ KtLiteralStringTemplateEntry(388,398): 'connection'
 KtNameReferenceExpression(403,413): 'CONNECTION'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem.CONNECTION
     ]
@@ -263,7 +274,8 @@ KtLiteralStringTemplateEntry(419,433): 'authentication'
 KtNameReferenceExpression(438,452): 'AUTHENTICATION'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem.AUTHENTICATION
     ]
@@ -283,7 +295,8 @@ KtLiteralStringTemplateEntry(458,466): 'database'
 KtNameReferenceExpression(471,479): 'DATABASE'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem.DATABASE
     ]
@@ -294,7 +307,8 @@ KtWhenEntry(484,499): 'else -> UNKNOWN'
 KtNameReferenceExpression(492,499): 'UNKNOWN'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Problem.UNKNOWN
     ]

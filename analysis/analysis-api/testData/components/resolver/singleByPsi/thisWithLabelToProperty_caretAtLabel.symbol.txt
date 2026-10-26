@@ -1,7 +1,8 @@
 KtLabelReferenceExpression(68,72): '@foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val foo: kotlin.Any
     ]

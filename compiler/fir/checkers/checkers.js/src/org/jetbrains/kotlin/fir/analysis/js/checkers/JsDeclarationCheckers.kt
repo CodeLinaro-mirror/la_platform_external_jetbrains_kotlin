@@ -33,8 +33,12 @@ object JsDeclarationCheckers : DeclarationCheckers() {
             FirJsBuiltinNameClashChecker,
             FirJsNameCharsChecker,
             FirJsStaticChecker,
-            FirJsNoRuntimeDeclarationChecker
+            FirJsNoRuntimeDeclarationChecker,
         )
+
+    override val regularClassCheckers: Set<FirRegularClassChecker> = setOf(
+        FirDataClassNonExportableConstructorChecker
+    )
 
     override val classCheckers: Set<FirClassChecker>
         get() = setOf(
@@ -58,7 +62,9 @@ object JsDeclarationCheckers : DeclarationCheckers() {
 
     override val propertyCheckers: Set<FirPropertyChecker>
         get() = setOf(
-            FirJsPropertyDelegationByDynamicChecker
+            FirJsPropertyDelegationByDynamicChecker,
+            FirJsEagerInitializationChecker,
+            FirJsVarInJsModuleFileChecker,
         )
 
     override val fileCheckers: Set<FirFileChecker>

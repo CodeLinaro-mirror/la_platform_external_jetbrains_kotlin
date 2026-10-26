@@ -83,6 +83,9 @@ object JsStandardClassIds {
         val JsExternalArgument = "JsExternalArgument".jsId()
 
         @JvmField
+        val EagerInitialization = "EagerInitialization".jsId()
+
+        @JvmField
         val JsExportIgnore = JsExport.createNestedClassId(Name.identifier("Ignore"))
 
         @JvmField
@@ -108,6 +111,9 @@ object JsStandardClassIds {
 
         @JvmField
         val JsNoRuntime = "JsNoRuntime".jsId()
+
+        @JvmField
+        val JsFileName = "JsFileName".jsId()
     }
 
     object Callables {

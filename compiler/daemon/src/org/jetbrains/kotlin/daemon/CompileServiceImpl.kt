@@ -9,6 +9,7 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.impl.ZipHandler
 import com.intellij.openapi.vfs.impl.jar.CoreJarFileSystem
+import org.jetbrains.kotlin.CoreEnvironmentDeprecation
 import org.jetbrains.kotlin.build.DEFAULT_KOTLIN_SOURCE_FILES_EXTENSIONS
 import org.jetbrains.kotlin.build.report.DoNothingBuildReporter
 import org.jetbrains.kotlin.build.report.RemoteBuildReporter
@@ -63,6 +64,7 @@ import java.util.concurrent.ConcurrentSkipListSet
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -111,20 +113,30 @@ abstract class CompileServiceImplBase(
         CompilerSystemProperties.KOTLIN_COMPILER_ENVIRONMENT_KEEPALIVE_PROPERTY.value = "true"
     }
 
+    protected class OneShotDisposable(disposable: Disposable?) {
+        val disposableReference = AtomicReference<Disposable?>(disposable)
+
+        fun dispose() {
+            val disposable = disposableReference.getAndSet(null)
+            disposable?.let {
+                Disposer.dispose(it)
+            }
+        }
+    }
+
+    protected fun Disposable.asOneShot(): OneShotDisposable = OneShotDisposable(this)
+
     // wrapped in a class to encapsulate alive check logic
-    protected class ClientOrSessionProxy<out T : Any>(
+    protected data class ClientOrSessionProxy<out T : Any>(
         val aliveFlagPath: String?,
         val data: T? = null,
-        private var disposable: Disposable? = null,
+        private val disposable: OneShotDisposable? = null,
     ) {
         val isAlive: Boolean
             get() = aliveFlagPath?.let { File(it).exists() } ?: true // assuming that if no file was given, the client is alive
 
         fun dispose() {
-            disposable?.let {
-                Disposer.dispose(it)
-                disposable = null
-            }
+            disposable?.dispose()
         }
     }
 
@@ -265,7 +277,7 @@ abstract class CompileServiceImplBase(
         if (state.sessions.isEmpty()) {
             // TODO: and some goes here
         }
-        timer.schedule(0) {
+        val _ = timer.schedule(0) {
             periodicAndAfterSessionCheck()
         }
         return CompileService.CallResult.Ok()
@@ -435,13 +447,13 @@ abstract class CompileServiceImplBase(
             CompilerMode.INCREMENTAL_COMPILER -> {
                 val gradleIncrementalArgs = compilationOptions as IncrementalCompilationOptions
                 val gradleIncrementalServicesFacade = servicesFacade
+                val lookupTracker = if (ReportCategory.COMPILER_LOOKUP.code in compilationOptions.reportCategories) {
+                    RemoteLookupTracker(servicesFacade)
+                } else null
 
                 when (targetPlatform) {
                     CompileService.TargetPlatform.JVM -> withIncrementalCompilation(k2PlatformArgs) {
                         doCompile(sessionId, daemonReporter, tracer = null, compilationId = compilationId) { _, _, compilationCanceled ->
-                            val lookupTracker = if (ReportCategory.COMPILER_LOOKUP.code in compilationOptions.reportCategories) {
-                                RemoteLookupTracker(servicesFacade)
-                            } else null
                             execIncrementalCompiler(
                                 k2PlatformArgs as K2JVMCompilerArguments,
                                 gradleIncrementalArgs,
@@ -468,6 +480,7 @@ abstract class CompileServiceImplBase(
                                     compilationResults!!,
                                     gradleIncrementalArgs
                                 ),
+                                lookupTracker,
                                 gradleIncrementalArgs.configurationInputs
                             )
                         }
@@ -482,7 +495,9 @@ abstract class CompileServiceImplBase(
                                     gradleIncrementalServicesFacade,
                                     compilationResults!!,
                                     gradleIncrementalArgs
-                                )
+                                ),
+                                lookupTracker,
+                                gradleIncrementalArgs.configurationInputs
                             )
                         }
                     }
@@ -617,17 +632,17 @@ abstract class CompileServiceImplBase(
     //    }
 
     fun startDaemonElections() {
-        timer.schedule(10) {
+        val _ = timer.schedule(10) {
             exceptionLoggingTimerThread { initiateElections() }
         }
     }
 
     fun configurePeriodicActivities() {
         log.info("Periodic liveness check activities configured")
-        timer.schedule(delay = DAEMON_PERIODIC_CHECK_INTERVAL_MS, period = DAEMON_PERIODIC_CHECK_INTERVAL_MS) {
+        val _ = timer.schedule(delay = DAEMON_PERIODIC_CHECK_INTERVAL_MS, period = DAEMON_PERIODIC_CHECK_INTERVAL_MS) {
             exceptionLoggingTimerThread { periodicAndAfterSessionCheck() }
         }
-        timer.schedule(delay = DAEMON_PERIODIC_SELDOM_CHECK_INTERVAL_MS + 100, period = DAEMON_PERIODIC_SELDOM_CHECK_INTERVAL_MS) {
+        val _ = timer.schedule(delay = DAEMON_PERIODIC_SELDOM_CHECK_INTERVAL_MS + 100, period = DAEMON_PERIODIC_SELDOM_CHECK_INTERVAL_MS) {
             exceptionLoggingTimerThread { periodicSeldomCheck() }
         }
     }
@@ -683,6 +698,7 @@ abstract class CompileServiceImplBase(
         incrementalCompilationOptions: IncrementalCompilationOptions,
         compilerMessageCollector: MessageCollector,
         reporter: RemoteBuildReporter<BuildTimeMetric, BuildPerformanceMetric>,
+        lookupTracker: LookupTracker? = null,
         configurationInputs: ConfigurationInputs? = null,
     ): ExitCode {
         reporter.startMeasureGc()
@@ -711,6 +727,7 @@ abstract class CompileServiceImplBase(
             scopeExpansion = CompileScopeExpansionMode.ALWAYS,
             modulesApiHistory = modulesApiHistory,
             icFeatures = incrementalCompilationOptions.icFeatures,
+            lookupTrackerDelegate = lookupTracker ?: LookupTracker.DO_NOTHING,
         )
         return try {
             compiler.compile(
@@ -878,7 +895,7 @@ class CompileServiceImpl(
                     override fun dispose() {
                         runningCompilations.cancelAll()
                     }
-                })
+                }.asOneShot())
             }).apply {
                 log.info("leased a new session $this, session alive file: $aliveFlagPath")
             })
@@ -994,11 +1011,11 @@ class CompileServiceImpl(
         if (facade.hasEnumWhenTracker()) {
             builder.register(EnumWhenTracker::class.java, RemoteEnumWhenTracker(facade, rpcProfiler))
         }
-        if (facade.hasIncrementalResultsConsumer()) {
-            builder.register(IncrementalResultsConsumer::class.java, RemoteIncrementalResultsConsumer(facade, rpcProfiler))
+        if (facade.hasImportTracker()) {
+            builder.register(ImportTracker::class.java, RemoteImportTracker(facade, rpcProfiler))
         }
-        if (facade.hasIncrementalDataProvider()) {
-            builder.register(IncrementalDataProvider::class.java, RemoteIncrementalDataProvider(facade, rpcProfiler))
+        if (facade.hasICFileMappingTracker()) {
+            builder.register(ICFileMappingTracker::class.java, RemoteICFileMappingTracker(facade, rpcProfiler))
         }
 
         return builder.build()
@@ -1021,7 +1038,7 @@ class CompileServiceImpl(
                 disposable, port, compilerId, templateClasspath, templateClassName,
                 messageCollector, null
             )
-            val sessionId = state.sessions.leaseSession(ClientOrSessionProxy(aliveFlagPath, repl, disposable))
+            val sessionId = state.sessions.leaseSession(ClientOrSessionProxy(aliveFlagPath, repl, disposable.asOneShot()))
 
             CompileService.CallResult.Good(sessionId)
         }
@@ -1218,7 +1235,7 @@ class CompileServiceImpl(
         val currentSessionId = state.sessions.lastSessionId
         val currentCompilationsCount = compilationsCounter.get()
         log.info("Delayed shutdown in ${daemonOptions.shutdownDelayMilliseconds}ms")
-        timer.schedule(daemonOptions.shutdownDelayMilliseconds) {
+        val _ = timer.schedule(daemonOptions.shutdownDelayMilliseconds) {
             state.delayedShutdownQueued.set(false)
             if (currentClientsCount == state.clientsCounter &&
                 currentCompilationsCount == compilationsCounter.get() &&
@@ -1258,7 +1275,7 @@ class CompileServiceImpl(
         if (!onAnotherThread) {
             shutdownIfIdle()
         } else {
-            timer.schedule(1) {
+            val _ = timer.schedule(1) {
                 shutdownIfIdle()
             }
         }
@@ -1285,6 +1302,7 @@ class CompileServiceImpl(
 
     override fun clearJarCache() {
         ZipHandler.clearFileAccessorCache()
+        @OptIn(CoreEnvironmentDeprecation::class)
         KotlinCoreEnvironment.applicationEnvironment?.apply {
             (jarFileSystem as? CoreJarFileSystem)?.clearHandlersCache()
             (jrtFileSystem as? CoreJrtFileSystem)?.clearRoots()

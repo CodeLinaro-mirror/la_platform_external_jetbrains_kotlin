@@ -6,15 +6,19 @@
 package org.jetbrains.kotlin.gradle
 
 import org.gradle.api.provider.Provider
+import org.gradle.kotlin.dsl.kotlin
 import org.gradle.kotlin.dsl.withType
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.util.GradleVersion
 import org.jetbrains.kotlin.gradle.dsl.JsSourceMapEmbedMode
+import org.jetbrains.kotlin.gradle.plugin.diagnostics.KotlinToolingDiagnostics
 import org.jetbrains.kotlin.gradle.targets.js.dsl.Distribution
+import org.jetbrains.kotlin.gradle.targets.js.ir.WASM_INCLUDED_MODULE_ONLY
 import org.jetbrains.kotlin.gradle.targets.js.npm.NpmProject
 import org.jetbrains.kotlin.gradle.targets.js.npm.fromSrcPackageJson
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpack
 import org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig
+import org.jetbrains.kotlin.gradle.targets.wasm.WasmCompilationMode
 import org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenEnvSpec
 import org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenExec
 import org.jetbrains.kotlin.gradle.targets.wasm.binaryen.BinaryenPlugin
@@ -25,8 +29,9 @@ import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsPlugin
 import org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnPlugin
 import org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnRootEnvSpec
 import org.jetbrains.kotlin.gradle.testbase.*
-import org.jetbrains.kotlin.gradle.testbase.build
+import org.jetbrains.kotlin.gradle.uklibs.applyMultiplatform
 import org.jetbrains.kotlin.gradle.util.replaceText
+import org.jetbrains.kotlin.test.TestMetadata
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.condition.OS
 import java.io.File
@@ -37,10 +42,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
-    override val defaultBuildOptions: BuildOptions
-        get() = super.defaultBuildOptions.copy(
-            wasmOptions = BuildOptions.WasmOptions(perModule = false)
-        )
 
     @DisplayName("Check js target with browser")
     @GradleTest
@@ -48,7 +49,6 @@ class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
         jsTargetWithBrowser(gradleVersion, 1)
     }
 
-    @OptIn(ExperimentalWasmDsl::class)
     @DisplayName("Check js target with binaryen per-module closed world")
     @GradleTest
     fun jsTargetWithBinaryenPerModuleClosedWorld(gradleVersion: GradleVersion) {
@@ -59,15 +59,21 @@ class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
 
             buildScriptInjection {
                 kotlinMultiplatform.wasmJs {
-                    binaries.executable().forEach {
-                        it.linkTask.configure {
-                            compilerOptions.freeCompilerArgs.add("-Xwasm-generate-closed-world-multimodule")
-                        }
-                    }
+                    binaries.executable()
                 }
             }
 
-            build("assemble") {
+            build(
+                "assemble",
+                buildOptions = defaultBuildOptions.copy(
+                    wasmOptions = BuildOptions.WasmOptions(compilationMode = WasmCompilationMode.MULTIMODULE_CLOSED_WORLD)
+                ),
+            ) {
+                assertHasDiagnostic(
+                    KotlinToolingDiagnostics.ExperimentalFeatureWarning,
+                    "Wasm compilation mode selecting"
+                )
+
                 assertTasksExecuted(":compileProductionExecutableKotlinWasmJs")
                 assertTasksExecuted(":compileProductionExecutableKotlinWasmJsOptimize")
 
@@ -89,7 +95,17 @@ class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
                     }
             }
 
-            build(":wasmJsD8ProductionRun") {
+            build(
+                ":wasmJsD8ProductionRun",
+                buildOptions = defaultBuildOptions.copy(
+                    wasmOptions = BuildOptions.WasmOptions(compilationMode = WasmCompilationMode.MULTIMODULE_CLOSED_WORLD)
+                )
+            ) {
+                assertHasDiagnostic(
+                    KotlinToolingDiagnostics.ExperimentalFeatureWarning,
+                    "Wasm compilation mode selecting"
+                )
+
                 assertTasksUpToDate(":compileProductionExecutableKotlinWasmJs")
                 assertTasksUpToDate(":compileProductionExecutableKotlinWasmJsOptimize")
                 assertTasksExecuted(":wasmJsD8ProductionRun")
@@ -102,10 +118,192 @@ class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
                 )
             }
 
-            build(":wasmJsD8ProductionRun") {
+            build(
+                ":wasmJsD8ProductionRun",
+                buildOptions = defaultBuildOptions.copy(
+                    wasmOptions = BuildOptions.WasmOptions(compilationMode = WasmCompilationMode.MULTIMODULE_CLOSED_WORLD)
+                )
+            ) {
                 assertTasksExecuted(":compileProductionExecutableKotlinWasmJs")
                 assertTasksExecuted(":compileProductionExecutableKotlinWasmJsOptimize")
                 assertTasksExecuted(":wasmJsD8ProductionRun")
+            }
+        }
+    }
+
+    @DisplayName("Check js target per-module closed world dev only")
+    @TestMetadata(value = "new-mpp-wasm-js")
+    @GradleTest
+    fun jsTargetClosedWorldDevOnly(gradleVersion: GradleVersion) {
+        project("new-mpp-wasm-js", gradleVersion) {
+            buildGradleKts.modify {
+                it.replace("<JsEngine>", "d8")
+            }
+
+            buildScriptInjection {
+                kotlinMultiplatform.wasmJs {
+                    binaries.executable()
+                }
+            }
+
+            build(
+                "assemble",
+                buildOptions = defaultBuildOptions.copy(
+                    wasmOptions = BuildOptions.WasmOptions(compilationMode = WasmCompilationMode.MULTIMODULE_CLOSED_WORLD_ONLY_IN_DEV)
+                ),
+            ) {
+                assertHasDiagnostic(
+                    KotlinToolingDiagnostics.ExperimentalFeatureWarning,
+                    "Wasm compilation mode selecting"
+                )
+
+                assertTasksExecuted(":compileProductionExecutableKotlinWasmJs")
+                assertTasksExecuted(":compileProductionExecutableKotlinWasmJsOptimize")
+
+                assertOutputDoesNotContain(WASM_INCLUDED_MODULE_ONLY)
+
+                val original =
+                    projectPath.resolve("build/compileSync/wasmJs/main/productionExecutable/kotlin")
+                val optimized =
+                    projectPath.resolve("build/compileSync/wasmJs/main/productionExecutable/optimized")
+
+                val originalWasm = original.resolve("redefined-wasm-module-name.wasm")
+                val optimizedWasm = optimized.resolve("redefined-wasm-module-name.wasm")
+
+                assertTrue {
+                    Files.size(originalWasm) > Files.size(optimizedWasm)
+                }
+
+                original.listDirectoryEntries("*.wasm")
+                    .also {
+                        assertTrue {
+                            it.size == 1
+                        }
+                    }
+            }
+
+            build(
+                ":wasmJsD8DevelopmentRun",
+                buildOptions = defaultBuildOptions.copy(
+                    wasmOptions = BuildOptions.WasmOptions(compilationMode = WasmCompilationMode.MULTIMODULE_CLOSED_WORLD_ONLY_IN_DEV)
+                )
+            ) {
+                assertHasDiagnostic(
+                    KotlinToolingDiagnostics.ExperimentalFeatureWarning,
+                    "Wasm compilation mode selecting"
+                )
+
+                assertTasksExecuted(":compileDevelopmentExecutableKotlinWasmJs")
+
+                val original =
+                    projectPath.resolve("build/compileSync/wasmJs/main/developmentExecutable/kotlin")
+
+                original.listDirectoryEntries("*.wasm")
+                    .also {
+                        assertTrue {
+                            it.size > 1
+                        }
+                    }
+            }
+        }
+    }
+
+    @DisplayName("Check js target with per-module closed world incremental build with rerun tasks")
+    @GradleTest
+    fun jsTargetPerModuleClosedWorldWithRerunTasks(gradleVersion: GradleVersion) {
+        project("new-mpp-wasm-js", gradleVersion) {
+            buildGradleKts.modify {
+                it.replace("<JsEngine>", "d8")
+            }
+
+            buildScriptInjection {
+                kotlinMultiplatform.wasmJs {
+                    binaries.executable()
+                }
+            }
+
+            build(
+                ":compileDevelopmentExecutableKotlinWasmJs",
+                buildOptions = defaultBuildOptions.copy(
+                    wasmOptions = BuildOptions.WasmOptions(compilationMode = WasmCompilationMode.MULTIMODULE_CLOSED_WORLD)
+                ),
+            ) {
+                assertHasDiagnostic(
+                    KotlinToolingDiagnostics.ExperimentalFeatureWarning,
+                    "Wasm compilation mode selecting"
+                )
+
+                assertTasksExecuted(":compileDevelopmentExecutableKotlinWasmJs")
+
+                assertFileInProjectExists("build/compileSync/wasmJs/main/developmentExecutable/kotlin/redefined-wasm-module-name.wasm")
+                assertFileInProjectExists("build/compileSync/wasmJs/main/developmentExecutable/kotlin/kotlin-kotlin-stdlib.wasm")
+            }
+
+            build(
+                ":compileDevelopmentExecutableKotlinWasmJs",
+                *rerunTask(":compileDevelopmentExecutableKotlinWasmJs"),
+                buildOptions = defaultBuildOptions.copy(
+                    wasmOptions = BuildOptions.WasmOptions(compilationMode = WasmCompilationMode.MULTIMODULE_CLOSED_WORLD)
+                )
+            ) {
+                assertHasDiagnostic(
+                    KotlinToolingDiagnostics.ExperimentalFeatureWarning,
+                    "Wasm compilation mode selecting"
+                )
+
+                assertTasksExecuted(":compileDevelopmentExecutableKotlinWasmJs")
+
+                // Incremental build should not remove unchanged files
+                assertFileInProjectExists("build/compileSync/wasmJs/main/developmentExecutable/kotlin/redefined-wasm-module-name.wasm")
+                assertFileInProjectExists("build/compileSync/wasmJs/main/developmentExecutable/kotlin/kotlin-kotlin-stdlib.wasm")
+            }
+        }
+    }
+
+    @DisplayName("Check wasm target compiles when switch compilation mode with IC enabled")
+    @GradleTest
+    fun jsTargetIncrementalMonolithToPerModuleClosedWorld(gradleVersion: GradleVersion) {
+        project("new-mpp-wasm-js", gradleVersion) {
+            buildGradleKts.modify {
+                it.replace("<JsEngine>", "d8")
+            }
+
+            buildScriptInjection {
+                kotlinMultiplatform.wasmJs {
+                    binaries.executable()
+                }
+            }
+
+            build(
+                ":compileDevelopmentExecutableKotlinWasmJs",
+                buildOptions = defaultBuildOptions.copy(
+                    wasmOptions = BuildOptions.WasmOptions(compilationMode = WasmCompilationMode.MONOLITH)
+                ),
+            ) {
+                assertHasDiagnostic(
+                    KotlinToolingDiagnostics.ExperimentalFeatureWarning,
+                    "Wasm compilation mode selecting"
+                )
+
+                assertTasksExecuted(":compileDevelopmentExecutableKotlinWasmJs")
+                assertFileInProjectExists("build/compileSync/wasmJs/main/developmentExecutable/kotlin/redefined-wasm-module-name.wasm")
+            }
+
+            build(
+                ":compileDevelopmentExecutableKotlinWasmJs",
+                buildOptions = defaultBuildOptions.copy(
+                    wasmOptions = BuildOptions.WasmOptions(compilationMode = WasmCompilationMode.MULTIMODULE_CLOSED_WORLD)
+                ),
+            ) {
+                assertHasDiagnostic(
+                    KotlinToolingDiagnostics.ExperimentalFeatureWarning,
+                    "Wasm compilation mode selecting"
+                )
+
+                assertTasksExecuted(":compileDevelopmentExecutableKotlinWasmJs")
+
+                assertFileInProjectExists("build/compileSync/wasmJs/main/developmentExecutable/kotlin/redefined-wasm-module-name.wasm")
+                assertFileInProjectExists("build/compileSync/wasmJs/main/developmentExecutable/kotlin/kotlin-kotlin-stdlib.wasm")
             }
         }
     }
@@ -123,7 +321,6 @@ class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
     fun jsTargetWithBinaryenCustomPerFileArgumentPerModuleClosedWorld(gradleVersion: GradleVersion) {
         project("new-mpp-wasm-js", gradleVersion) {
             buildScriptInjection {
-                @OptIn(ExperimentalWasmDsl::class)
                 kotlinMultiplatform.wasmJs {
                     binaries.executable().forEach {
                         it.linkTask.configure {
@@ -166,12 +363,16 @@ class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
                     }
                 }
 
-                @OptIn(ExperimentalWasmDsl::class)
                 it.perFileBinaryenArguments.putAll(perFileArguments)
             }
         }
 
         build("compileProductionExecutableKotlinWasmJsOptimize") {
+            assertNoDiagnostic(
+                KotlinToolingDiagnostics.ExperimentalFeatureWarning,
+                "Wasm compilation mode selecting"
+            )
+
             assertTasksExecuted(":compileProductionExecutableKotlinWasmJs")
             assertTasksExecuted(":compileProductionExecutableKotlinWasmJsOptimize")
 
@@ -212,7 +413,6 @@ class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
         }
     }
 
-    @OptIn(ExperimentalWasmDsl::class)
     @DisplayName("Check that wasm-js optimizer is executed if a dependent .wasm file is changed")
     @GradleTest
     fun dependencyChangeTriggersOptimizerWasmJsPerModuleClosedWorld(gradleVersion: GradleVersion) {
@@ -247,7 +447,6 @@ class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
         }
     }
 
-    @OptIn(ExperimentalWasmDsl::class)
     @GradleTest
     @DisplayName("Changing lib triggers transitive recompilation through mid to app in per-module closed-world mode")
     fun libChangeTriggersTransitiveRecompileWasmJsPerModuleClosedWorld(gradleVersion: GradleVersion) {
@@ -310,7 +509,6 @@ class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
         }
     }
 
-    @OptIn(ExperimentalWasmDsl::class)
     @GradleTest
     @DisplayName("Diamond dependency: lib.wasm appears exactly once despite two dependency paths")
     fun diamondDependencyWasmJsPerModuleClosedWorld(gradleVersion: GradleVersion) {
@@ -357,7 +555,6 @@ class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
         }
     }
 
-    @OptIn(ExperimentalWasmDsl::class)
     @GradleTest
     @DisplayName("Third-party lib of a dependent module produces a separate .wasm in per-module closed world")
     fun thirdPartyDependencyWasmJsPerModuleClosedWorld(gradleVersion: GradleVersion) {
@@ -394,12 +591,18 @@ class KotlinWasmGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
             }
         }
     }
+
+    @DisplayName("Change in a dependency should invalidate up-to-date check")
+    @GradleTest
+    fun testMultiModuleWasmDist(gradleVersion: GradleVersion) {
+        testMultiModuleWasmDistDoTest(gradleVersion, "foo")
+    }
 }
 
 class KotlinWasmPerModuleGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
     override val defaultBuildOptions: BuildOptions
         get() = super.defaultBuildOptions.copy(
-            wasmOptions = BuildOptions.WasmOptions(perModule = true)
+            wasmOptions = BuildOptions.WasmOptions(compilationMode = WasmCompilationMode.MULTIMODULE_OPEN_WORLD)
         )
 
     @DisplayName("Check js target with browser")
@@ -419,6 +622,11 @@ class KotlinWasmPerModuleGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
             val developmentSize: MutableMap<String, Long> = mutableMapOf()
 
             build("wasmJsDevelopmentExecutableCompileSync") {
+                assertHasDiagnostic(
+                    KotlinToolingDiagnostics.ExperimentalFeatureWarning,
+                    "Wasm compilation mode selecting"
+                )
+
                 assertTasksExecuted(":compileDevelopmentExecutableKotlinWasmJs")
 
                 projectPath.resolve("build/wasm/packages/redefined-wasm-module-name/kotlin").listDirectoryEntries()
@@ -439,6 +647,12 @@ class KotlinWasmPerModuleGradlePluginIT : AbstractKotlinWasmGradlePluginIT() {
             }
         }
     }
+
+    @DisplayName("Change in a dependency should invalidate up-to-date check")
+    @GradleTest
+    fun testMultiModuleWasmDist(gradleVersion: GradleVersion) {
+        testMultiModuleWasmDistDoTest(gradleVersion, "bar")
+    }
 }
 
 @MppGradlePluginTests
@@ -452,41 +666,53 @@ abstract class AbstractKotlinWasmGradlePluginIT : KGPBaseTest() {
     @GradleTest
     fun wasiTarget(gradleVersion: GradleVersion) {
         project("new-mpp-wasm-wasi-test", gradleVersion) {
-            build(":wasmWasiTest") {
-                assertTasksExecuted(":kotlinWasmNodeJsSetup")
-                assertTasksExecuted(":compileKotlinWasmWasi")
-                assertTasksExecuted(":wasmWasiNodeTest")
-            }
+            wasmWasiTest("Node", "NodeJs")
+        }
+    }
 
-            build(":wasmWasiTest") {
-                assertTasksUpToDate(":kotlinWasmNodeJsSetup", ":compileKotlinWasmWasi", ":wasmWasiNodeTest")
-            }
+    @DisplayName("Check wasi target with wasmtime")
+    @GradleTest
+    fun wasiWasmtimeTarget(gradleVersion: GradleVersion) {
+        project("wasm-wasmtime-test", gradleVersion) {
+            wasmWasiTest("Wasmtime")
+        }
+    }
 
-            projectPath.resolve("src/wasmWasiTest/kotlin/Test.kt").modify {
-                it.replace(
-                    "fun test2() = assertEquals(foo(), 2)",
-                    """
+    private fun TestProject.wasmWasiTest(engine: String, engineSetup: String = engine) {
+        build(":wasmWasiTest") {
+            assertTasksExecuted(":kotlinWasm${engineSetup}Setup")
+            assertTasksExecuted(":compileKotlinWasmWasi")
+            assertTasksExecuted(":wasmWasi${engine}Test")
+        }
+
+        build(":wasmWasiTest") {
+            assertTasksUpToDate(":kotlinWasm${engineSetup}Setup", ":compileKotlinWasmWasi", ":wasmWasi${engine}Test")
+        }
+
+        projectPath.resolve("src/wasmWasiTest/kotlin/Test.kt").modify {
+            it.replace(
+                "fun test2() = assertEquals(foo(), 2)",
+                """
                     |fun test2() = assertEquals(foo(), 2)
                     |
                     |@Test
                     |fun test3() = assertEquals(foo(), 3)
                     |""".trimMargin()
-                )
-            }
+            )
+        }
 
-            buildAndFail(":wasmWasiTest") {
-                assertTasksUpToDate(":compileKotlinWasmWasi")
-                assertTasksFailed(":wasmWasiNodeTest")
-            }
+        buildAndFail(":wasmWasiTest") {
+            assertTasksUpToDate(":compileKotlinWasmWasi")
+            assertTasksFailed(":wasmWasi${engine}Test")
+        }
 
-            build(":wasmWasiNodeProductionRun") {
-                assertTasksExecuted(":compileProductionExecutableKotlinWasmWasi")
-                assertTasksExecuted(":compileProductionExecutableKotlinWasmWasiOptimize")
+        build(":wasmWasi${engine}ProductionRun") {
+            assertTasksExecuted(":compileProductionExecutableKotlinWasmWasi")
+            assertTasksExecuted(":compileProductionExecutableKotlinWasmWasiOptimize")
 
-                assertTasksAreNotInTaskGraph(":kotlinWasmToolingSetup")
+            assertTasksAreNotInTaskGraph(":kotlinWasmToolingSetup")
 
-                assertNoBuildWarnings()
-            }
+            assertNoBuildWarnings()
         }
     }
 
@@ -630,7 +856,6 @@ abstract class AbstractKotlinWasmGradlePluginIT : KGPBaseTest() {
             }
 
             buildScriptInjection {
-                @OptIn(ExperimentalWasmDsl::class)
                 kotlinMultiplatform.wasmJs {
                     compilerOptions {
                         sourceMap.set(false)
@@ -774,7 +999,11 @@ abstract class AbstractKotlinWasmGradlePluginIT : KGPBaseTest() {
     fun testBrowserNullPrint(gradleVersion: GradleVersion) {
         project("kt-63230", gradleVersion) {
             build("check", "-Pkotlin.tests.individualTaskReports=true") {
-                assertTestResults(projectPath.resolve("TEST-wasm.xml"), "wasmJsBrowserTest")
+                assertTestResults(
+                    projectPath.resolve("TEST-wasm.xml"),
+                    "wasmJsBrowserTest",
+                    stripBrowserVersionInfoFromTestCaseNames = true,
+                )
             }
         }
     }
@@ -957,7 +1186,6 @@ abstract class AbstractKotlinWasmGradlePluginIT : KGPBaseTest() {
         }
     }
 
-    @OptIn(ExperimentalWasmDsl::class)
     @DisplayName("Different binaryen versions per project")
     @GradleTest
     fun testDifferentBinaryenVersions(gradleVersion: GradleVersion) {
@@ -1035,7 +1263,6 @@ abstract class AbstractKotlinWasmGradlePluginIT : KGPBaseTest() {
                 )
             }
 
-            @OptIn(ExperimentalWasmDsl::class)
             buildScriptInjection {
                 kotlinMultiplatform.wasmJs {
                     browser {
@@ -1100,8 +1327,6 @@ abstract class AbstractKotlinWasmGradlePluginIT : KGPBaseTest() {
         project(
             "wasm-composite-build",
             gradleVersion,
-            // `:compileKotlinWasmJs` task is not compatible with CC on Gradle 7
-            buildOptions = defaultBuildOptions.disableConfigurationCacheForGradle7(gradleVersion),
         ) {
             fun BuildResult.moduleVersion(rootModulePath: String, moduleName: String): String =
                 projectPath.resolve(rootModulePath).toFile()
@@ -1170,13 +1395,7 @@ abstract class AbstractKotlinWasmGradlePluginIT : KGPBaseTest() {
     @DisplayName("when project has FAIL_ON_PROJECT_REPOS, expect Kotlin/Wasm tools are downloaded correctly")
     @GradleTest
     fun testFailOnProjectReposUsingCustomRepo(gradleVersion: GradleVersion) {
-        // Gradle versions below 8.1 do not correctly support repository mode
-        val dependencyManagement =
-            if (gradleVersion <= GradleVersion.version("8.1")) {
-                DependencyManagement.DisabledDependencyManagement
-            } else {
-                DependencyManagement.DefaultDependencyManagement()
-            }
+        val dependencyManagement = DependencyManagement.DefaultDependencyManagement()
 
         project(
             "wasm-project-repos",
@@ -1254,13 +1473,7 @@ abstract class AbstractKotlinWasmGradlePluginIT : KGPBaseTest() {
     @DisplayName("when project has FAIL_ON_PROJECT_REPOS without downloading tools, expect KGP does not download tools")
     @GradleTest
     fun testFailOnProjectReposNoDownload(gradleVersion: GradleVersion) {
-        // Gradle versions below 8.1 do not correctly support repository mode
-        val dependencyManagement =
-            if (gradleVersion <= GradleVersion.version("8.1")) {
-                DependencyManagement.DisabledDependencyManagement
-            } else {
-                DependencyManagement.DefaultDependencyManagement()
-            }
+        val dependencyManagement = DependencyManagement.DefaultDependencyManagement()
 
         project(
             "wasm-project-repos",
@@ -1291,6 +1504,132 @@ abstract class AbstractKotlinWasmGradlePluginIT : KGPBaseTest() {
                 assertTasksSkipped(":kotlinWasmYarnSetup")
                 assertTasksSkipped(":kotlinWasmBinaryenSetup")
                 assertTasksSkipped(":kotlinWasmD8Setup")
+            }
+        }
+    }
+
+    @DisplayName("Webpack.config.d content should be in the end of webpack.config.js")
+    @GradleTest
+    fun testWebpackConfigDInTheEnd(gradleVersion: GradleVersion) {
+        val testProject = project("empty", gradleVersion) {
+            plugins {
+                kotlin("multiplatform")
+            }
+
+            buildScriptInjection {
+                project.applyMultiplatform {
+                    wasmJs {
+                        browser()
+                        binaries.executable()
+                    }
+                }
+            }
+        }
+
+        testProject.projectPath.resolve("src/wasmJsMain/kotlin/main.kt")
+            .also {
+                it.parent.createDirectories()
+            }
+            .writeText(
+                """
+                fun main() {
+                    println("Hello, world")
+                }
+                """.trimIndent()
+            )
+
+        val webpackConfigDMarker = "// HELLO FROM WEBPACK.CONFIG.D"
+        testProject.projectPath.resolve("webpack.config.d").createDirectories()
+            .resolve("foo.js")
+            .writeText(webpackConfigDMarker)
+
+        testProject.build("assemble") {
+            assertFileContains(
+                testProject.projectPath.resolve("build/wasm/packages/empty/webpack.config.js"),
+                """
+                    // foo.js
+                    $webpackConfigDMarker
+
+
+                    module.exports = config
+                """.trimIndent()
+            )
+        }
+    }
+
+    @DisplayName("Check css support API")
+    @GradleTest
+    @TestMetadata("kotlin-wasm-js-css-browser-project")
+    fun testWebpackCssSupport(gradleVersion: GradleVersion) {
+        project("kotlin-wasm-js-css-browser-project", gradleVersion) {
+
+            build("wasmJsBrowserProductionWebpack")
+        }
+    }
+
+    @DisplayName("webpack-config-d directory created during the build is not ignored")
+    @GradleTest
+    fun testDynamicWebpackConfigD(gradleVersion: GradleVersion) {
+        project("wasm-js-dynamic-webpack-config-d", gradleVersion) {
+            build("build") {
+                assertDirectoryInProjectExists("build/wasm/packages/wasm-js-dynamic-webpack-config-d")
+                assertFileInProjectContains(
+                    "build/wasm/packages/wasm-js-dynamic-webpack-config-d/webpack.config.js",
+                    "// hello from patch.js"
+                )
+            }
+        }
+    }
+
+    protected fun testMultiModuleWasmDistDoTest(gradleVersion: GradleVersion, subProjectName: String) {
+        project("wasm-browser-several-modules", gradleVersion) {
+            subProject("foo").let {
+                it.projectPath.resolve("src/wasmJsMain/kotlin/A.kt")
+                    .replaceText(
+                        "\"Hello, world\"",
+                        "bar()"
+                    )
+
+                it.buildScriptInjection {
+                    kotlinMultiplatform.sourceSets.getByName("wasmJsMain").dependencies {
+                        implementation(project(":bar"))
+                    }
+                }
+            }
+
+            val compiledWasm =
+                projectPath.resolve("build/wasm/packages/wasm-browser-several-modules-foo/kotlin/wasm-browser-several-modules-$subProjectName.wasm")
+
+            build(":foo:wasmJsBrowserDistribution") {
+                assertTasksExecuted(
+                    ":foo:wasmJsBrowserProductionWebpack",
+                    ":foo:wasmJsBrowserDistribution",
+                )
+                assertFileContains(
+                    compiledWasm,
+                    "Hello from bar"
+                )
+            }
+
+            subProject("bar").projectPath.resolve("src/wasmJsMain/kotlin/A.kt")
+                .replaceText(
+                    "Hello from bar",
+                    "Hello again from bar"
+                )
+
+            build(":foo:wasmJsBrowserDistribution") {
+                assertTasksExecuted(
+                    ":foo:wasmJsBrowserProductionWebpack",
+                    ":foo:wasmJsBrowserDistribution",
+                )
+                assertFileDoesNotContain(
+                    compiledWasm,
+                    "Hello from bar"
+                )
+                assertFileContains(
+                    compiledWasm,
+                    "Hello again from bar"
+                )
             }
         }
     }

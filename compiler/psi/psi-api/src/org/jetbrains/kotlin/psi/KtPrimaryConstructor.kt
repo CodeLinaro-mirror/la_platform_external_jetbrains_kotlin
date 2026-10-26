@@ -8,6 +8,7 @@
 package org.jetbrains.kotlin.psi
 
 import com.intellij.lang.ASTNode
+import org.jetbrains.kotlin.KtNodeTypes
 import org.jetbrains.kotlin.KtStubBasedElementTypes
 import org.jetbrains.kotlin.lexer.KtModifierKeywordToken
 import org.jetbrains.kotlin.psi.stubs.KotlinConstructorStub
@@ -22,47 +23,56 @@ import org.jetbrains.kotlin.psi.stubs.KotlinConstructorStub
  * //           ^___________________________^
  * ```
  */
+@OptIn(KtImplementationDetail::class)
 class KtPrimaryConstructor : KtConstructor<KtPrimaryConstructor> {
+    @KtImplementationDetail
     constructor(node: ASTNode) : super(node)
-    constructor(stub: KotlinConstructorStub<KtPrimaryConstructor>) : super(stub, KtStubBasedElementTypes.PRIMARY_CONSTRUCTOR)
+
+    @KtImplementationDetail
+    constructor(stub: KotlinConstructorStub<KtPrimaryConstructor>) : super(stub, KtNodeTypes.PRIMARY_CONSTRUCTOR)
 
     override fun <R, D> accept(visitor: KtVisitor<R, D>, data: D) = visitor.visitPrimaryConstructor(this, data)
 
     override fun getContainingClassOrObject() = parent as KtClassOrObject
 
     @Deprecated(
-        "Use removeRedundantConstructorKeyword() instead",
-        ReplaceWith(
+        message = "Use removeRedundantConstructorKeyword() instead",
+        replaceWith = ReplaceWith(
             "this.removeRedundantConstructorKeyword()",
             "org.jetbrains.kotlin.idea.base.psi.removeRedundantConstructorKeyword",
         ),
+        level = DeprecationLevel.ERROR,
     )
     fun removeRedundantConstructorKeywordAndSpace() {
         KtPsiMutationService.getInstance().removeRedundantConstructorKeyword(this)
     }
 
     @Deprecated(
-        "Use addModifierKeyword(modifier) instead",
-        ReplaceWith("this.addModifierKeyword(modifier)", "org.jetbrains.kotlin.idea.base.psi.addModifierKeyword"),
+        message = "Use addModifierKeyword(modifier) instead",
+        replaceWith = ReplaceWith("this.addModifierKeyword(modifier)", "org.jetbrains.kotlin.idea.base.psi.addModifierKeyword"),
+        level = DeprecationLevel.ERROR,
     )
     override fun addModifier(modifier: KtModifierKeywordToken) {
         KtPsiMutationService.getInstance().addModifierKeyword(this, modifier)
     }
 
     @Deprecated(
-        "Use removeModifierKeyword(modifier) instead",
-        ReplaceWith("this.removeModifierKeyword(modifier)", "org.jetbrains.kotlin.idea.base.psi.removeModifierKeyword"),
+        message = "Use removeModifierKeyword(modifier) instead",
+        replaceWith = ReplaceWith("this.removeModifierKeyword(modifier)", "org.jetbrains.kotlin.idea.base.psi.removeModifierKeyword"),
+        level = DeprecationLevel.ERROR,
     )
     override fun removeModifier(modifier: KtModifierKeywordToken) {
         KtPsiMutationService.getInstance().removeModifierKeyword(this, modifier)
     }
 
     @Deprecated(
-        "Use addAnnotation(annotationEntry) instead",
-        ReplaceWith("this.addAnnotation(annotationEntry)", "org.jetbrains.kotlin.idea.base.psi.addAnnotation"),
+        message = "Use addAnnotation(annotationEntry) instead",
+        replaceWith = ReplaceWith("this.addAnnotation(annotationEntry)", "org.jetbrains.kotlin.idea.base.psi.addAnnotation"),
+        level = DeprecationLevel.ERROR,
     )
     override fun addAnnotationEntry(annotationEntry: KtAnnotationEntry): KtAnnotationEntry =
         KtPsiMutationService.getInstance().addAnnotation(this, annotationEntry)
 
+    /** Always `false`: a primary constructor has no body and therefore never carries a contract. */
     override fun mayHaveContract(): Boolean = false
 }

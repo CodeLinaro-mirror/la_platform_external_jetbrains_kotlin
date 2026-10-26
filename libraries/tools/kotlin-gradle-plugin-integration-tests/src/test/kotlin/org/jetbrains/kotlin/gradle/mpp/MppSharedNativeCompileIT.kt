@@ -7,10 +7,8 @@ package org.jetbrains.kotlin.gradle.mpp
 
 import org.gradle.util.GradleVersion
 import org.jetbrains.kotlin.gradle.testbase.*
-import org.jetbrains.kotlin.konan.properties.hasProperty
 import org.jetbrains.kotlin.library.KLIB_PROPERTY_DEPENDS
 import org.jetbrains.kotlin.library.loader.KlibLoader
-import org.jetbrains.kotlin.library.unresolvedDependencies
 import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.fail
@@ -31,11 +29,7 @@ class MppSharedNativeCompileIT : KGPBaseTest() {
 
                 val libraryFile = KlibLoader { libraryPaths(nativeMainKlib) }.load().librariesStdlibFirst.single()
 
-                if (libraryFile.unresolvedDependencies.isNotEmpty()) {
-                    fail("Expected metadata klib to not list dependencies. Found ${libraryFile.unresolvedDependencies}")
-                }
-
-                if (libraryFile.manifestProperties.hasProperty(KLIB_PROPERTY_DEPENDS)) {
+                if (KLIB_PROPERTY_DEPENDS in libraryFile.manifestProperties) {
                     fail(
                         "Expected metadata klib to not contain $KLIB_PROPERTY_DEPENDS. " +
                                 "Value: ${libraryFile.manifestProperties.getProperty(KLIB_PROPERTY_DEPENDS)}"

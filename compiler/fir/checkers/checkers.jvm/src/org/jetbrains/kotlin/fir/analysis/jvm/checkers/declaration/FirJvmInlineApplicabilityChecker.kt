@@ -13,7 +13,6 @@ import org.jetbrains.kotlin.fir.analysis.checkers.MppCheckerKind
 import org.jetbrains.kotlin.fir.analysis.checkers.context.CheckerContext
 import org.jetbrains.kotlin.fir.analysis.checkers.declaration.FirRegularClassChecker
 import org.jetbrains.kotlin.fir.analysis.checkers.getModifier
-import org.jetbrains.kotlin.fir.analysis.diagnostics.FirErrors
 import org.jetbrains.kotlin.fir.analysis.diagnostics.jvm.FirJvmErrors
 import org.jetbrains.kotlin.fir.declarations.FirRegularClass
 import org.jetbrains.kotlin.fir.declarations.getAnnotationByClassId
@@ -33,8 +32,11 @@ object FirJvmInlineApplicabilityChecker : FirRegularClassChecker(MppCheckerKind.
     context(context: CheckerContext, reporter: DiagnosticReporter)
     override fun check(declaration: FirRegularClass) {
         val annotation = declaration.getAnnotationByClassId(JVM_INLINE_ANNOTATION_CLASS_ID, context.session)
-        if (annotation != null && !declaration.isValue) {
-            // only report if value keyword does not exist, this includes the deprecated inline class syntax
+        val isValueObject = declaration.classKind == ClassKind.OBJECT && LanguageFeature.FullValueClasses.isEnabled()
+        if (annotation != null && (!declaration.isValue || isValueObject)) {
+            // '@JvmInline' is only applicable to value *classes*, not to non-value declarations (this includes the
+            // deprecated inline class syntax) nor to value objects, which are full value classes rather than inline
+            // single-field classes. For other wrong targets 'WRONG_MODIFIER_TARGET' is reported instead.
             reporter.reportOn(annotation.source, FirJvmErrors.JVM_INLINE_WITHOUT_VALUE_CLASS)
         } else if (annotation == null && declaration.isValue && !declaration.isExpect) {
             // do not report anything for non-class declarations, WRONG_MODIFIER will be reported anyway
@@ -44,27 +46,14 @@ object FirJvmInlineApplicabilityChecker : FirRegularClassChecker(MppCheckerKind.
                 // only report if value keyword exists, this ignores the deprecated inline class syntax
                 val keyword = declaration.getModifier(KtTokens.VALUE_KEYWORD)!!.source
                 val primaryConstructorParameterCount = declaration.primaryConstructorIfAny(context.session)?.valueParameterSymbols?.size
-                val jvmInlineMultiFieldValueClassesEnabled = LanguageFeature.JvmInlineMultiFieldValueClasses.isEnabled()
-                when {
-                    // should not advise switching to Full Value Classes, that would NOT help
-                    primaryConstructorParameterCount == null || primaryConstructorParameterCount == 0 -> {
-                        reporter.reportOn(keyword, FirJvmErrors.VALUE_CLASS_WITHOUT_JVM_INLINE_ANNOTATION)
-                    }
+                when (primaryConstructorParameterCount) {
+                    // should not advise enabling Full Value Classes or adding @JvmInline, that would NOT help
+                    null, 0 -> {}
+                    1 -> reporter.reportOn(keyword, FirJvmErrors.VALUE_CLASS_WITHOUT_JVM_INLINE_ANNOTATION)
 
-                    // should advise switching to Full Value Classes, that would help
-                    // However, if the parameter number exceeds 1 and jvmInlineMultiFieldValueClassesEnabled is off,
+                    // should advise enabling Full Value Classes, that would help
+                    // However, if the parameter number exceeds 1,
                     // [FirValueClassDeclarationChecker] will report the diagnostic in multi-platform way itself.
-                    primaryConstructorParameterCount == 1 || jvmInlineMultiFieldValueClassesEnabled -> {
-                        reporter.reportOn(
-                            keyword,
-                            FirErrors.UNSUPPORTED_FEATURE,
-                            LanguageFeature.FullValueClasses to context.languageVersionSettings
-                        )
-                    }
-
-                    // The complexity appears because in this left case there are both reasons to advise switching to full value classes:
-                    // - Missing @JvmInline
-                    // - Multiple parameters, having no [LanguageFeature.JvmInlineMultiFieldValueClasses]
                 }
             }
         }

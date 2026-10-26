@@ -1,7 +1,8 @@
 KtOperationReferenceExpression(138,140): '--'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyClass.dec(<dispatch receiver>: MyClass): MyClass
     ]

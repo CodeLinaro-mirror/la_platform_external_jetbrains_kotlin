@@ -5,38 +5,37 @@ import org.jetbrains.kotlin.testFederation.TemporaryTestFederationApi
 import org.jetbrains.kotlin.testFederation.smokeTestConfig
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("android-sdk-provisioner")
-    id("project-tests-convention")
     id("test-inputs-check")
 }
 
 dependencies {
-    testImplementation(project(":core:descriptors"))
     testImplementation(project(":core:descriptors.jvm"))
     testImplementation(project(":compiler:util"))
     testImplementation(project(":compiler:cli"))
+    testImplementation(project(":compiler:cli-jvm"))
     testImplementation(project(":compiler:frontend"))
     testImplementation(project(":compiler:backend"))
-    testImplementation(project(":compiler:incremental-compilation-impl"))
-    testImplementation(project(":compiler:frontend.java"))
 
-    testImplementation(kotlinStdlib())
     testImplementation(testFixtures(project(":compiler:tests-common")))
-    testImplementation(libs.junit4)
+
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter.api)
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
+
     testImplementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.kotlinx.coroutines.core.jvm)
     testImplementation(testFixtures(project(":compiler:test-infrastructure")))
     testImplementation(testFixtures(project(":compiler:test-infrastructure-utils")))
-    testImplementation(testFixtures(project(":compiler:tests-compiler-utils")))
     testImplementation(testFixtures(project(":compiler:tests-common-new")))
 
-    testImplementation(jpsModel())
 
     testRuntimeOnly(intellijCore())
     testRuntimeOnly(commonDependency("org.jetbrains.intellij.deps.jna:jna"))
-
-    testImplementation(libs.junit.platform.launcher)
 }
 
 sourceSets {
@@ -59,7 +58,7 @@ abstract class JdkHomeArgumentProvider : CommandLineArgumentProvider {
 }
 
 projectTests {
-    testTask(jUnitMode = JUnitMode.JUnit4) {
+    testTask(javaLauncher = JdkMajorVersion.JDK_17_0) {
         develocity {
             testRetry.maxRetries.set(0)
         }
@@ -75,12 +74,18 @@ projectTests {
         jdkHomeProvider.javaLauncher.set(project.getToolchainLauncherFor(JdkMajorVersion.JDK_17_0))
         jvmArgumentProviders.add(jdkHomeProvider)
 
-        if (project.hasProperty("teamcity") || project.hasProperty("kotlin.test.android.teamcity")) {
+        if (project.kotlinBuildProperties.isTeamcityBuild.get() || project.providers.gradleProperty("kotlin.test.android.teamcity").isPresent) {
             systemProperty("kotlin.test.android.teamcity", true)
         }
 
-        project.findProperty("kotlin.test.android.path.filter")?.let {
-            systemProperty("kotlin.test.android.path.filter", it.toString())
+        for (propertyName in listOf(
+            "kotlin.test.android.path.filter",
+            "kotlin.test.android.compilation.parallelism",
+            "kotlin.test.android.avd.systemImage",
+        )) {
+            project.providers.gradleProperty(propertyName).orNull?.let {
+                systemProperty(propertyName, it)
+            }
         }
 
         androidSdkProvisioner {
@@ -90,20 +95,15 @@ projectTests {
         @OptIn(TemporaryTestFederationApi::class)
         smokeTestConfig = SmokeTestConfig.Disabled
 
-        testInputsCheck {
-            with(extraPermissions) {
-                add("permission java.util.PropertyPermission \"kotlin.test.android.path.filter\", \"read,write\";")
-            }
-        }
 
         testData(project(":compiler").isolated, "testData/codegen/box")
         testData(project(":compiler").isolated, "testData/codegen/boxJvm")
         testData(project(":compiler").isolated, "testData/codegen/boxInline")
 
         addDirectoryProperty(project.layout.projectDirectory.dir("android-module").asFile, "kotlin.test.android.androidModule")
-        addDirectoryProperty(rootProject.layout.projectDirectory.dir("gradle/wrapper").asFile, "kotlin.test.android.gradleWrapper")
-        addFileProperty(rootProject.layout.projectDirectory.file("gradlew"), "kotlin.test.android.gradlew")
-        addFileProperty(rootProject.layout.projectDirectory.file("gradlew.bat"), "kotlin.test.android.gradlewBat")
+        addDirectoryProperty(rootProject.isolated.projectDirectory.dir("gradle/wrapper").asFile, "kotlin.test.android.gradleWrapper")
+        addFileProperty(rootProject.isolated.projectDirectory.file("gradlew"), "kotlin.test.android.gradlew")
+        addFileProperty(rootProject.isolated.projectDirectory.file("gradlew.bat"), "kotlin.test.android.gradlewBat")
     }
 
     withJvmStdlibAndReflect()
@@ -117,5 +117,6 @@ val generateAndroidTests by generator(
     "org.jetbrains.kotlin.android.tests.CodegenTestsOnAndroidGenerator",
     testSourceSet,
     inputKind = GeneratorInputKind.RuntimeClasspath,
+    registerInAggregateGenerateSources = false,
 ) {
 }

@@ -22,6 +22,7 @@ import org.jetbrains.kotlin.fir.resolve.fqName
 import org.jetbrains.kotlin.fir.resolve.fullyExpandedType
 import org.jetbrains.kotlin.fir.resolve.toRegularClassSymbol
 import org.jetbrains.kotlin.fir.resolve.toSymbol
+import org.jetbrains.kotlin.fir.resolve.typeParameterSymbol
 import org.jetbrains.kotlin.fir.scopes.collectAllProperties
 import org.jetbrains.kotlin.fir.scopes.getProperties
 import org.jetbrains.kotlin.fir.scopes.impl.declaredMemberScope
@@ -35,8 +36,9 @@ import org.jetbrains.kotlin.utils.addToStdlib.runIf
 import org.jetbrains.kotlinx.dataframe.annotations.HasSchema
 import org.jetbrains.kotlinx.dataframe.columns.ColumnPath
 import org.jetbrains.kotlinx.dataframe.plugin.extensions.CallShapeData
-import org.jetbrains.kotlinx.dataframe.plugin.extensions.KotlinTypeFacade
 import org.jetbrains.kotlinx.dataframe.plugin.extensions.ColumnType
+import org.jetbrains.kotlinx.dataframe.plugin.extensions.KotlinTypeFacade
+import org.jetbrains.kotlinx.dataframe.plugin.extensions.approximateIntersections
 import org.jetbrains.kotlinx.dataframe.plugin.extensions.callShapeData
 import org.jetbrains.kotlinx.dataframe.plugin.impl.*
 import org.jetbrains.kotlinx.dataframe.plugin.impl.api.ColumnsResolver
@@ -74,8 +76,7 @@ fun <T> KotlinTypeFacade.interpret(
                 firTypeProjection.toConeTypeProjection()
             } else {
                 val type = firTypeProjection.toConeTypeProjection().type ?: session.builtinTypes.nullableAnyType.coneType
-                if (type is ConeIntersectionType) return@forEachIndexed
-                ColumnType(type)
+                ColumnType(type.approximateIntersections())
             }
             put(key, Interpreter.Success(value))
         }
@@ -168,7 +169,7 @@ fun <T> KotlinTypeFacade.interpret(
 
                 fun schemaArg(i: Int): PluginDataFrameSchema =
                     resolvedType.typeArguments.getOrNull(i)
-                        ?.let { pluginDataFrameSchema(it) }
+                        ?.pluginDataFrameSchema()
                         ?: PluginDataFrameSchema.EMPTY
 
                 val [keys, groups] = when (resolvedType.classId) {
@@ -322,19 +323,14 @@ interface InterpretationErrorReporter {
 }
 
 context(sessionHolder: SessionHolder)
-fun pluginDataFrameSchema(schemaTypeArg: ConeTypeProjection): PluginDataFrameSchema {
-    val schema = if (schemaTypeArg.isStarProjection) {
-        PluginDataFrameSchema.EMPTY
-    } else {
-        val coneClassLikeType = schemaTypeArg.type as? ConeClassLikeType ?: return PluginDataFrameSchema.EMPTY
-        pluginDataFrameSchema(coneClassLikeType)
-    }
-    return schema
+fun ConeTypeProjection.pluginDataFrameSchema(): PluginDataFrameSchema = when (val t = type) {
+    is ConeClassLikeType -> t.pluginDataFrameSchema()
+    else -> PluginDataFrameSchema.EMPTY
 }
 
 context(sessionHolder: SessionHolder)
-fun pluginDataFrameSchema(coneClassLikeType: ConeClassLikeType): PluginDataFrameSchema {
-    val symbol = coneClassLikeType.toRegularClassSymbol() ?: return PluginDataFrameSchema.EMPTY
+fun ConeClassLikeType.pluginDataFrameSchema(): PluginDataFrameSchema {
+    val symbol = toRegularClassSymbol() ?: return PluginDataFrameSchema.EMPTY
     val callShapeData = symbol.callShapeData
     val declarationSymbols = if (callShapeData is CallShapeData.RefinedType) {
         val rootSchemaSymbol = callShapeData.schemaSymbol
@@ -347,7 +343,7 @@ fun pluginDataFrameSchema(coneClassLikeType: ConeClassLikeType): PluginDataFrame
     }
 
     val mapping = symbol.typeParameterSymbols
-        .mapIndexed { i, symbol -> symbol to coneClassLikeType.typeArguments[i] }
+        .mapIndexed { i, symbol -> symbol to typeArguments[i] }
         .toMap()
 
     val propertySymbols = declarationSymbols
@@ -391,7 +387,7 @@ private fun KotlinTypeFacade.columnWithPathApproximations(propertyAccess: FirPro
             Names.COLUM_GROUP_CLASS_ID -> {
                 val arg = it.typeArguments.single()
                 val name = propertyAccess.columnName()
-                SimpleColumnGroup(name, pluginDataFrameSchema(arg).columns())
+                SimpleColumnGroup(name, arg.pluginDataFrameSchema().columns())
             }
             else -> null
         }
@@ -559,7 +555,6 @@ context(sessionHolder: SessionHolder)
 internal fun ObjectWithSchema.getSchema(): PluginDataFrameSchema {
     val arg = schemaArg
     val schemaTypeArg = (annotatedType as ConeClassLikeType).typeArguments[arg]
-    val schema = pluginDataFrameSchema(schemaTypeArg)
+    val schema = schemaTypeArg.pluginDataFrameSchema()
     return schema
 }
-

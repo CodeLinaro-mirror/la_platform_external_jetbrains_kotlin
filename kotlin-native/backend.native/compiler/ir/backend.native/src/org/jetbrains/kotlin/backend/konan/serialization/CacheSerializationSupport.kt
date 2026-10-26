@@ -14,7 +14,6 @@ import org.jetbrains.kotlin.backend.common.serialization.proto.IdSignature as Pr
 import org.jetbrains.kotlin.backend.konan.*
 import org.jetbrains.kotlin.backend.konan.ir.ClassLayoutBuilder
 import org.jetbrains.kotlin.ir.IrBuiltIns
-import org.jetbrains.kotlin.ir.ObsoleteDescriptorBasedAPI
 import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.IrBody
 import org.jetbrains.kotlin.ir.symbols.IrClassSymbol
@@ -30,7 +29,6 @@ import org.jetbrains.kotlin.library.KotlinLibrary
 import org.jetbrains.kotlin.library.encodings.WobblyTF8
 import org.jetbrains.kotlin.library.impl.IrArrayReader
 import org.jetbrains.kotlin.library.impl.IrArrayWriter
-import org.jetbrains.kotlin.library.impl.IrStringWriter
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import java.io.Reader
@@ -97,7 +95,7 @@ internal class InlineFunctionDeserializer(
 ) {
     private val inlineFunctionReferences: Map<IdSignature, SerializedInlineFunctionReference> by lazy {
         val cache = cachedLibraries.getLibraryCache(deserializer.klib, allowIncomplete = true)
-                ?: error("No cache for ${deserializer.klib.location}")
+                ?: error("No cache for ${deserializer.klib.path}")
         cache.serializedInlineFunctionBodies.associateBy {
             with(deserializer) {
                 val symbolDeserializer = it.file.deserializationState.declarationDeserializer.symbolDeserializer
@@ -106,7 +104,6 @@ internal class InlineFunctionDeserializer(
         }
     }
 
-    @OptIn(ObsoleteDescriptorBasedAPI::class)
     fun deserializeInlineFunction(function: IrFunction) {
         val packageFragment = function.getPackageFragment()
         if (function.parents.any { (it as? IrFunction)?.isInline == true }) {
@@ -115,7 +112,6 @@ internal class InlineFunctionDeserializer(
         }
 
         val signature = function.symbol.signature
-                ?: deserializer.getIdSignature(function.descriptor)
                 ?: error("No signature for ${function.render()}")
         val inlineFunctionReference = inlineFunctionReferences[signature]
                 ?: error("No inline function reference for ${function.render()}, sig = ${signature.render()}")
@@ -161,7 +157,7 @@ internal class CachedEagerInitializedFiles(
 ) {
     val eagerInitializedFiles: List<IrFile> by lazy {
         val cache = cachedLibraries.getLibraryCache(klib, allowIncomplete = true)
-                ?: error("No cache for ${klib.location}") // KT-54668
+                ?: error("No cache for ${klib.path}") // KT-54668
         cache.serializedEagerInitializedFiles
                 .map { with(deserializer) { it.file.deserializationState.file } }
                 .distinct()
@@ -314,7 +310,7 @@ internal class ClassFieldsDeserializer(
 
     private val classesFields by lazy {
         val cache = cachedLibraries.getLibraryCache(deserializer.klib, allowIncomplete = true)
-                ?: error("No cache for ${deserializer.klib.location}")
+                ?: error("No cache for ${deserializer.klib.path}")
         cache.serializedClassFields.associateBy {
             it.classSignature
         }
@@ -412,27 +408,16 @@ internal abstract class IdSignatureAwareSerializer<T : FileAwareSerializedData> 
     ): T
 
     fun serialize(items: List<T>): ByteArray {
-        val protoStringMap = hashMapOf<String, Int>()
-        val protoStringArray = arrayListOf<String>()
-        val protoIdSignatureMap = mutableMapOf<IdSignature, Int>()
-        val protoIdSignatureArray = arrayListOf<ProtoIdSignature>()
+        val stringSerializer = IrStringSerializer()
 
-        fun serializeString(value: String): Int = protoStringMap.getOrPut(value) {
-            protoStringArray.add(value)
-            protoStringArray.size - 1
-        }
-
-        val idSignatureSerializer = IdSignatureSerializer(
-            ::serializeString,
-            ::serializeString,
-            protoIdSignatureMap,
-            protoIdSignatureArray,
-            serializeForKlibAbi_2_3 = false,
+        val signatureSerializer = IdSignatureSerializer(
+            stringSerializer = stringSerializer,
+            debugInfoSerializer = stringSerializer,
         )
-        items.forEach { idSignatureSerializer.protoIdSignature(signatureOf(it)) }
+        items.forEach { signatureSerializer.protoIdSignature(signatureOf(it)) }
 
-        val signatures = IrArrayWriter(protoIdSignatureArray.map { it.toByteArray() }, false).writeIntoMemory()
-        val signatureStrings = IrStringWriter(protoStringArray, false).writeIntoMemory()
+        val signatures = signatureSerializer.toIrArrayWriter(useVarIntInDataArrays = false).writeIntoMemory()
+        val signatureStrings = stringSerializer.toIrStringWriter(false).writeIntoMemory()
         val stringTable = buildStringTable {
             items.forEach { writeStrings(it, this) }
         }
@@ -443,7 +428,7 @@ internal abstract class IdSignatureAwareSerializer<T : FileAwareSerializedData> 
             val file = item.file
             stream.writeInt(stringTable.indices[file.fqName]!!)
             stream.writeInt(stringTable.indices[file.path]!!)
-            stream.writeInt(protoIdSignatureMap[signatureOf(item)]!!)
+            stream.writeInt(signatureSerializer[signatureOf(item)]!!)
             stream.writeExtraPayload(stringTable, item)
         }
         return IrArrayWriter(listOf(signatures, signatureStrings, stream.buf), false).writeIntoMemory()
@@ -540,6 +525,105 @@ internal object ClassFieldsSerializer : IdSignatureAwareSerializer<SerializedCla
 
 class SerializedEagerInitializedFile(val file: SerializedFileReference)
 
+/**
+ * A `@BindReverseBridgeToMethod` bridge of a [SerializedObjCAdapter], described by everything
+ * the final binary needs to rebuild a `KotlinToObjCMethodAdapter` for it.
+ */
+class SerializedObjCReverseBridge(
+        val selector: String,
+        val impl: String,
+        val interfaceId: Int,
+        val itableSize: Int,
+        val itableIndex: Int,
+        val vtableIndex: Int,
+)
+
+/**
+ * A `@BindClassToObjCName` adapter of a cached library, described in full, so that the final binary can rebuild it
+ * without any of the IR it was computed from. See `emitBindClassToObjCNameAdaptersFromCaches`.
+ */
+class SerializedObjCAdapter(
+        file: SerializedFileReference,
+        val objCName: String,
+        val isInterface: Boolean,
+        val typeInfoSymbolName: String,
+        val vtableSize: Int,
+        val itableSize: Int,
+        val reverseBridges: List<SerializedObjCReverseBridge>,
+) : FileAwareSerializedData(file)
+
+internal object ObjCAdapterSerializer {
+    private const val FLAG_IS_INTERFACE = 1
+
+    private val SerializedObjCAdapter.payloadSize: Int
+        get() = Int.SIZE_BYTES * (8 + 6 * reverseBridges.size)
+
+    fun serialize(adapters: List<SerializedObjCAdapter>): ByteArray {
+        val stringTable = buildStringTable {
+            adapters.forEach {
+                +it.file.fqName
+                +it.file.path
+                +it.objCName
+                +it.typeInfoSymbolName
+                it.reverseBridges.forEach { bridge ->
+                    +bridge.selector
+                    +bridge.impl
+                }
+            }
+        }
+        val stream = ByteArrayStream(ByteArray(stringTable.sizeBytes + adapters.sumOf { it.payloadSize }))
+        stringTable.serialize(stream)
+        adapters.forEach { adapter ->
+            with(stream) {
+                writeInt(stringTable.indices[adapter.file.fqName]!!)
+                writeInt(stringTable.indices[adapter.file.path]!!)
+                writeInt(stringTable.indices[adapter.objCName]!!)
+                writeInt(if (adapter.isInterface) FLAG_IS_INTERFACE else 0)
+                writeInt(stringTable.indices[adapter.typeInfoSymbolName]!!)
+                writeInt(adapter.vtableSize)
+                writeInt(adapter.itableSize)
+                writeInt(adapter.reverseBridges.size)
+                adapter.reverseBridges.forEach { bridge ->
+                    writeInt(stringTable.indices[bridge.selector]!!)
+                    writeInt(stringTable.indices[bridge.impl]!!)
+                    writeInt(bridge.interfaceId)
+                    writeInt(bridge.itableSize)
+                    writeInt(bridge.itableIndex)
+                    writeInt(bridge.vtableIndex)
+                }
+            }
+        }
+        return stream.buf
+    }
+
+    fun deserializeTo(data: ByteArray, result: MutableList<SerializedObjCAdapter>) {
+        val stream = ByteArrayStream(data)
+        val stringTable = StringTable.deserialize(stream)
+        while (stream.hasData()) {
+            with(stream) {
+                result.add(SerializedObjCAdapter(
+                        file = SerializedFileReference(stringTable[readInt()], stringTable[readInt()]),
+                        objCName = stringTable[readInt()],
+                        isInterface = readInt() and FLAG_IS_INTERFACE != 0,
+                        typeInfoSymbolName = stringTable[readInt()],
+                        vtableSize = readInt(),
+                        itableSize = readInt(),
+                        reverseBridges = List(readInt()) {
+                            SerializedObjCReverseBridge(
+                                    selector = stringTable[readInt()],
+                                    impl = stringTable[readInt()],
+                                    interfaceId = readInt(),
+                                    itableSize = readInt(),
+                                    itableIndex = readInt(),
+                                    vtableIndex = readInt(),
+                            )
+                        },
+                ))
+            }
+        }
+    }
+}
+
 class SerializedTrivialGetter(
         file: SerializedFileReference, val getterSignature: IdSignature
 ) : FileAwareSerializedData(file)
@@ -560,7 +644,7 @@ internal class TrivialGettersDeserializer(
 ) {
     val trivialGetterSignatures: Set<IdSignature> by lazy {
         val cache = cachedLibraries.getLibraryCache(deserializer.klib, allowIncomplete = true)
-                ?: error("No cache for ${deserializer.klib.location}")
+                ?: error("No cache for ${deserializer.klib.path}")
         cache.serializedTrivialGetters.mapTo(hashSetOf()) { it.getterSignature }
     }
 }
@@ -600,6 +684,9 @@ class CacheMetadata(
         val target: KonanTarget,
         val compilerFingerprint: String,
         val runtimeFingerprint: String?, // only present in caches using the runtime (i.e. for stdlib)
+        // Combined fingerprint of the monolithically cached dependencies (auto-cached external libraries
+        // and IC'ed cinterop libraries) the cache was built against.
+        val dependenciesFingerprint: FingerprintHash?,
 )
 
 object CacheMetadataSerializer {
@@ -612,6 +699,7 @@ object CacheMetadataSerializer {
                 "target" to metadata.target.toString(),
                 "compilerFingerprint" to metadata.compilerFingerprint,
                 metadata.runtimeFingerprint?.let { "runtimeFingerprint" to it },
+                metadata.dependenciesFingerprint?.let { "dependenciesFingerprint" to it.toString() },
         ).forEach { [key, value] ->
             writer.appendLine("$key=$value")
         }
@@ -626,6 +714,7 @@ object CacheMetadataSerializer {
                     target = KonanTarget.predefinedTargets[this["target"] as String]!!,
                     compilerFingerprint = this["compilerFingerprint"] as String,
                     runtimeFingerprint = this["runtimeFingerprint"] as String?,
+                    dependenciesFingerprint = (this["dependenciesFingerprint"] as String?)?.let { FingerprintHash.fromString(it) },
             )
         }
     }

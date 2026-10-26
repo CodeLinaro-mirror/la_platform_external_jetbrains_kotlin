@@ -8,34 +8,33 @@ import org.gradle.api.attributes.Usage
 import org.gradle.api.file.Directory
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
-import org.gradle.api.tasks.*
-import org.gradle.kotlin.dsl.project
-import org.gradle.util.GradleVersion
+import org.gradle.api.tasks.TaskProvider
+import org.gradle.language.base.plugins.LifecycleBasePlugin
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.dsl.multiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinProjectSetupAction
 import org.jetbrains.kotlin.gradle.plugin.KotlinTarget
 import org.jetbrains.kotlin.gradle.plugin.PropertiesProvider.Companion.kotlinPropertiesProvider
-import org.jetbrains.kotlin.gradle.plugin.diagnostics.KotlinToolingDiagnostics
-import org.jetbrains.kotlin.gradle.plugin.diagnostics.reportDiagnostic
 import org.jetbrains.kotlin.gradle.plugin.ide.Idea222Api
 import org.jetbrains.kotlin.gradle.plugin.ide.prepareKotlinIdeaImportTask
 import org.jetbrains.kotlin.gradle.internal.isInIdeaSync
+import org.jetbrains.kotlin.gradle.plugin.KotlinPluginLifecycle
+import org.jetbrains.kotlin.gradle.plugin.await
 import org.jetbrains.kotlin.gradle.plugin.mpp.Framework
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.appleArchitecture
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.applePlatform
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.appleTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.sdk
+import org.jetbrains.kotlin.gradle.plugin.diagnostics.setupKotlinToolingDiagnosticsParameters
+import org.jetbrains.kotlin.gradle.plugin.launch
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.XcodebuildDefFileUtils.DUMP_FILE_ARGS_SEPARATOR
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.GenerateSyntheticLinkageImportProject.Companion.SYNTHETIC_IMPORT_TARGET_MAGIC_NAME
-import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.GenerateSyntheticLinkageImportProject.SyntheticProductType
-import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.SwiftPMDependency.Platform
 import org.jetbrains.kotlin.gradle.plugin.testTaskName
 import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest
 import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest
 import org.jetbrains.kotlin.gradle.tasks.CInteropProcess
 import org.jetbrains.kotlin.gradle.tasks.KotlinNativeLink
-import org.jetbrains.kotlin.konan.target.KonanTarget
 import org.jetbrains.kotlin.gradle.tasks.locateOrRegisterTask
 import org.jetbrains.kotlin.gradle.tasks.registerTask
 import org.jetbrains.kotlin.gradle.utils.addConfigurationMetrics
@@ -43,13 +42,11 @@ import org.jetbrains.kotlin.gradle.utils.getAttributeSafely
 import org.jetbrains.kotlin.gradle.utils.getFile
 import org.jetbrains.kotlin.gradle.utils.lowerCamelCaseName
 import org.jetbrains.kotlin.konan.target.HostManager
+import org.jetbrains.kotlin.konan.target.KonanTarget
 import org.jetbrains.kotlin.statistics.metrics.BooleanMetrics
 import org.jetbrains.kotlin.statistics.metrics.NumericalMetrics
 import java.io.File
 import java.io.ObjectInputStream
-import kotlin.io.readLines
-import kotlin.io.resolve
-
 
 internal val SwiftImportSetupAction = KotlinProjectSetupAction {
     if (project.kotlinPropertiesProvider.disableSwiftPMImport) return@KotlinProjectSetupAction
@@ -72,8 +69,8 @@ internal val SwiftImportSetupAction = KotlinProjectSetupAction {
 
     val syntheticImportProjectProductType = syntheticImportProjectProductTypeFromFrameworkTypes()
 
-    val transitiveSwiftPMDependenciesProvider = transitiveSwiftPMDependenciesProvider()
-    val transitiveLocalSwiftPMDependenciesProvider = transitiveSwiftPMDependenciesProvider.map {
+    val transitiveSwiftPMMetadataProvider = transitiveSwiftPMMetadataProvider()
+    val transitiveLocalSwiftPMMetadataProvider = transitiveSwiftPMMetadataProvider.map {
         it.metadataByDependencyIdentifier.values.flatMap { swiftPMDependencies ->
             swiftPMDependencies.dependencies.mapNotNull { dependency ->
                 when (dependency) {
@@ -83,11 +80,12 @@ internal val SwiftImportSetupAction = KotlinProjectSetupAction {
             }
         }
     }
+    val hasLocalSwiftPMDependencies = transitiveLocalSwiftPMMetadataProvider.map { it.isNotEmpty() }
 
     val syntheticImportProjectGenerationTaskForEmbedAndSignLinkage = locateOrRegisterRegenerateLinkageImportProjectTask()
     syntheticImportProjectGenerationTaskForEmbedAndSignLinkage.configure {
         it.configureWithExtension(swiftPMImportExtension)
-        it.dependencyIdentifierToImportedSwiftPMDependencies.set(transitiveSwiftPMDependenciesProvider)
+        it.transitiveSwiftPMMetadata.set(transitiveSwiftPMMetadataProvider)
         it.syntheticProductType.set(syntheticImportProjectProductType)
     }
 
@@ -96,7 +94,7 @@ internal val SwiftImportSetupAction = KotlinProjectSetupAction {
         swiftPMImportExtension = swiftPMImportExtension,
         projectPathProvider = projectPathProvider,
         syntheticImportProjectProductType = syntheticImportProjectProductType,
-        transitiveSwiftPMDependenciesProvider = transitiveSwiftPMDependenciesProvider,
+        transitiveSwiftPMMetadataProvider = transitiveSwiftPMMetadataProvider,
     )
     registerXcodeIntegrationTasks(
         projectPathProvider = projectPathProvider,
@@ -108,42 +106,69 @@ internal val SwiftImportSetupAction = KotlinProjectSetupAction {
     ) {
         it.onlyIf("SwiftPM import is only supported on macOS hosts") { isMacOSHost }
         it.localPackages.addAll(
-            transitiveLocalSwiftPMDependenciesProvider.map { deps ->
+            transitiveLocalSwiftPMMetadataProvider.map { deps ->
                 deps.map { dep -> dep.absolutePath }
             }
         )
     }
 
+
+    val directSwiftPMMetadataProvider = directSwiftPMMetadataProvider(swiftPMImportExtension)
+
+    val fingerprintSyntheticPackageTask = project.locateOrRegisterTask<FingerprintSyntheticPackage>(
+        FingerprintSyntheticPackage.TASK_NAME
+    ) {
+        it.transitiveSwiftPMMetadata.set(
+            transitiveSwiftPMMetadataProvider
+        )
+        it.directSwiftPMMetadata.set(
+            directSwiftPMMetadataProvider
+        )
+    }
+
+
+    val validateLocalSwiftPMDependencies = project.locateOrRegisterTask<ValidateLocalSwiftPMDependencies>(
+        ValidateLocalSwiftPMDependencies.TASK_NAME,
+    ) {
+        it.onlyIf("SwiftPM import is only supported on macOS hosts") { isMacOSHost }
+        it.setupKotlinToolingDiagnosticsParameters(project)
+        it.projectDir.set(project.projectDir)
+        it.localDependencies.addAll(transitiveLocalSwiftPMMetadataProvider)
+    }
+
+    computeLocalPackageDependencyInputFiles.configure {
+        it.dependsOn(validateLocalSwiftPMDependencies)
+    }
+
     val syntheticImportProjectGenerationTaskForCinteropsAndLdDump = project.locateOrRegisterTask<GenerateSyntheticLinkageImportProject>(
         GenerateSyntheticLinkageImportProject.syntheticImportProjectGenerationTaskName,
-    ) {
-        it.configureWithExtension(swiftPMImportExtension)
-        it.dependencyIdentifierToImportedSwiftPMDependencies.set(transitiveSwiftPMDependenciesProvider)
+    ) { generateTask ->
+        generateTask.configureWithExtension(swiftPMImportExtension)
+        generateTask.transitiveSwiftPMMetadata.set(transitiveSwiftPMMetadataProvider)
         /**
          * The reason we always use dynamic here is to force LD dump to happen at the same time as CC dump.
          *
          * FIXME: KT-84798 This might not be not what we actually want. Having dynamic linkage here might erroneously fail def file creation
          * if the linkage type is incompatible with consumed targets. Probably we want to do LD dump in a separate step and only if necessary
          */
-        it.syntheticProductType.set(SyntheticProductType.DYNAMIC)
+        generateTask.syntheticProductType.set(GenerateSyntheticLinkageImportProject.Companion.SyntheticProductType.DYNAMIC)
     }
 
-    val syncPersistedPackageResolvedToSyntheticSwiftPMPackage = project.locateOrRegisterTask<SyncPackageResolvedTask>(
-        SyncPackageResolvedTask.SYNC_PERSISTED_PACKAGE_RESOLVED_TO_SYNTHETIC_TASK_NAME
-    )
-
     val hasDirectOrTransitiveSwiftPMDependencies = hasDirectOrTransitiveSwiftPMDependencies()
-    val fetchSyntheticImportProjectPackages = project.locateOrRegisterTask<FetchSyntheticImportProjectPackages>(
-        FetchSyntheticImportProjectPackages.TASK_NAME,
-    ) {
+    val fetchSyntheticImportProjectPackages = project.locateOrRegisterSwiftPMImportFetchTask()
+    fetchSyntheticImportProjectPackages.configure {
         it.onlyIf("SwiftPM import is only supported on macOS hosts") { isMacOSHost }
         it.onlyIf { hasDirectOrTransitiveSwiftPMDependencies.get() }
         it.ideaSyncEnabled.set(ideaSyncEnabled)
+        it.testExecutionHooks.set(swiftPMImportExtension.testExecutionHooks)
+        it.testExecutionService.set(swiftPMImportExtension.testExecutionService)
         it.dependsOn(hasDirectOrTransitiveSwiftPMDependencies)
-        it.dependsOn(syncPersistedPackageResolvedToSyntheticSwiftPMPackage)
         it.dependsOn(syntheticImportProjectGenerationTaskForCinteropsAndLdDump)
+        it.dependsOn(hasLocalSwiftPMDependencies.map { hasLocal ->
+            if (hasLocal) listOf(validateLocalSwiftPMDependencies) else emptyList()
+        })
         it.localPackageManifests.from(
-            transitiveLocalSwiftPMDependenciesProvider.map { localPackageDependencyProvider ->
+            transitiveLocalSwiftPMMetadataProvider.map { localPackageDependencyProvider ->
                 localPackageDependencyProvider.map { localPackageDependency ->
                     localPackageDependency.absolutePath.resolve("Package.swift")
                 }
@@ -152,31 +177,48 @@ internal val SwiftImportSetupAction = KotlinProjectSetupAction {
         it.syntheticImportProjectRoot.set(syntheticImportProjectGenerationTaskForCinteropsAndLdDump.map { it.syntheticImportProjectRoot.get() })
     }
 
-    syncPersistedPackageResolvedToSyntheticSwiftPMPackage.configure { syncTaskProvider ->
-        // dest files is fixed to synthetic package
-        syncTaskProvider.destinationFile.set(
-            fetchSyntheticImportProjectPackages.map {
-                it.syntheticLockFile.get()
-            }
-        )
-    }
-
-    val syncSyntheticPackageResolvedToPersisted = project.locateOrRegisterTask<SyncPackageResolvedTask>(
-        SyncPackageResolvedTask.SYNC_SYNTHETIC_PACKAGE_RESOLVED_TO_PERSISTED_TASK_NAME
+    val fingerprintCoordinationService = SwiftImportFingerprintedCoordinationService.registerIfAbsent(
+        this,
+        provideXcodeDumpsDir(),
+        provideCheckoutDir(),
+        provideSyntheticPackageDir(),
     )
 
-    project.afterEvaluate {
-        val persistedPackageResolved = providePersistedPackageResolved()
+    project.launch {
+        KotlinPluginLifecycle.Stage.AfterEvaluateBuildscript.await()
 
-        syncPersistedPackageResolvedToSyntheticSwiftPMPackage.configure { taskProvider ->
-            taskProvider.sourceFile.set(persistedPackageResolved)
+        fingerprintSyntheticPackageTask.configure {
+            it.packageResolvedSynchronizationFingerprint.set(
+                swiftPMImportExtension.packageResolvedSynchronization
+            )
         }
 
         when (val packageIdentifier = identifierSynchronizationOrNull()) {
             is PackageResolvedSynchronization.Identifier -> {
                 val packageResolvedSynchronizationIdentifier = packageIdentifier.identifier
-                kotlinExtension.targets.matching { it.supportsSwiftPMImport() }.all {
-                    val aggregationService = SwiftPMLockTaskAggregationBuildService.registerIfAbsent(this)
+                val cleanSwiftImportFingerprintArtifacts = locateOrRegisterCleanSwiftImportFingerprintArtifactsTask()
+                cleanSwiftImportFingerprintArtifacts.configure { cleanTaskProvider ->
+                    cleanTaskProvider.syntheticPackageFingerprint.set(
+                        fingerprintSyntheticPackageTask.map { it.syntheticPackageFingerprintFile.get() }
+                    )
+                    cleanTaskProvider.coordinationService.set(fingerprintCoordinationService)
+                }
+                tasks.named(LifecycleBasePlugin.CLEAN_TASK_NAME).configure {
+                    it.dependsOn(cleanSwiftImportFingerprintArtifacts)
+                }
+
+                enableFingerprintCoordination(
+                    fingerprintCoordinationService = fingerprintCoordinationService,
+                    generateSyntheticPackageTask = syntheticImportProjectGenerationTaskForCinteropsAndLdDump,
+                    fingerprintSyntheticPackageTask = fingerprintSyntheticPackageTask,
+                    transitiveSwiftPMMetadataProvider = transitiveSwiftPMMetadataProvider,
+                    directSwiftPMMetadata = directSwiftPMMetadataProvider,
+                    fetchSyntheticImportProjectPackages = fetchSyntheticImportProjectPackages,
+                )
+
+                if (multiplatformExtension.awaitTargets().any { it.supportsSwiftPMImport() }) {
+
+                    val aggregationService = SwiftPMLockTaskAggregationBuildService.registerIfAbsent(project)
 
                     val projectPath = project.path
 
@@ -200,33 +242,12 @@ internal val SwiftImportSetupAction = KotlinProjectSetupAction {
                         isMacOSHost = isMacOSHost,
                     )
 
-                    syncPersistedPackageResolvedToSyntheticSwiftPMPackage.configure {
+                    fetchSyntheticImportProjectPackages.configure {
                         it.dependsOn(actualFetchClaimer)
-                        it.onlyIf("Shared Package.resolved exists") {
-                            persistedPackageResolved.asFile.exists()
-                        }
                     }
                 }
             }
-            // If none, after resolution in synthetic we sync back to persisted location.
-            // With identifier, it would cause the umbrella package to be overridden
-            else -> {
-                syncSyntheticPackageResolvedToPersisted.configure { taskProvider ->
-                    taskProvider.sourceFile.set(
-                        fetchSyntheticImportProjectPackages.map { task ->
-                            task.syntheticLockFile.get()
-                        }
-                    )
-                    taskProvider.destinationFile.set(persistedPackageResolved)
-                    taskProvider.onlyIf("Synthetic Package.resolved exists") {
-                        taskProvider.sourceFile.get().asFile.exists()
-                    }
-                }
-
-                fetchSyntheticImportProjectPackages.configure {
-                    it.finalizedBy(syncSyntheticPackageResolvedToPersisted)
-                }
-            }
+            else -> Unit
         }
     }
 
@@ -248,7 +269,7 @@ internal val SwiftImportSetupAction = KotlinProjectSetupAction {
         it.dependsOn(project.swiftPMImportIdeModelProvider())
     }
 
-    kotlinExtension.targets.matching { it.supportsSwiftPMImport() }.all { target ->
+    kotlinExtension.swiftPMImportTargets().all { target ->
         target as KotlinNativeTarget
 
         tasks.withType(GenerateSyntheticLinkageImportProject::class.java).configureEach {
@@ -257,27 +278,99 @@ internal val SwiftImportSetupAction = KotlinProjectSetupAction {
 
         locateOrRegisterSwiftPMDependenciesMetadataTaskForLockFilesAndConsumableConfiguration(
             swiftPMImportExtension,
-            transitiveSwiftPMDependenciesProvider,
+            transitiveSwiftPMMetadataProvider,
             target.konanTarget,
         )
 
-        val cinteropName = "swiftPMImport"
+        val cinteropName = GenerateSyntheticLinkageImportProject.SWIFT_PM_IMPORT_CINTEROP_NAME
         val targetPlatform = target.konanTarget.applePlatform
         // use sdk for a more conventional name
         val targetSdk = target.konanTarget.appleTarget.sdk
 
         val defFilesAndLdDumpGenerationTask = registerConvertSyntheticSwiftPMImportProjectIntoDefFile(
-            fetchSyntheticImportProjectPackages = fetchSyntheticImportProjectPackages,
-            computeLocalPackageDependencyInputFiles = computeLocalPackageDependencyInputFiles,
-            syntheticImportProjectGenerationTaskForCinteropsAndLdDump = syntheticImportProjectGenerationTaskForCinteropsAndLdDump,
             discoverModulesImplicitly = swiftPMImportExtension.discoverClangModulesImplicitly,
-            hasDirectOrTransitiveSwiftPMDependencies = hasDirectOrTransitiveSwiftPMDependencies,
             isMacOSHost = isMacOSHost,
             targetSdk = targetSdk,
-            targetPlatform = targetPlatform,
         )
+
         defFilesAndLdDumpGenerationTask.configure {
             it.architectures.add(target.konanTarget.appleArchitecture)
+        }
+
+
+        val fingerprintXcode = project.locateOrRegisterTask<FingerprintXcodeBuild>(
+            lowerCamelCaseName(
+                FingerprintXcodeBuild.TASK_NAME,
+                targetSdk,
+            )
+        ) { fingerprintTask ->
+            fingerprintTask.onlyIf("SwiftPM import doesn't support non macOS hosts") { isMacOSHost }
+            fingerprintTask.syntheticPackageFingerprint.fingerprintFile.set(fingerprintSyntheticPackageTask.map { it.syntheticPackageFingerprintFile.get() })
+            fingerprintTask.xcodebuildSdk.set(targetSdk)
+        }
+
+        fingerprintXcode.configure {
+            it.architectures.add(target.konanTarget.appleArchitecture)
+
+        }
+
+        val xcodebuildDumpTaskName = lowerCamelCaseName(
+            DumpXcodeBuildArgs.TASK_NAME,
+            targetSdk,
+        )
+        val xcodebuildDumpTask = registerDumpXcodebuildArgsTask(
+            taskName = xcodebuildDumpTaskName,
+            computeLocalPackageDependencyInputFiles = computeLocalPackageDependencyInputFiles,
+            fetchSyntheticImportProjectPackages = fetchSyntheticImportProjectPackages,
+            hasDirectOrTransitiveSwiftPMDependencies = hasDirectOrTransitiveSwiftPMDependencies,
+            syntheticImportProjectGenerationTaskForCinteropsAndLdDump = syntheticImportProjectGenerationTaskForCinteropsAndLdDump,
+            targetSdk = targetSdk,
+            targetPlatform = targetPlatform,
+            isMacOSHost = isMacOSHost,
+        )
+
+        xcodebuildDumpTask.configure {
+            it.architectures.add(target.konanTarget.appleArchitecture)
+        }
+
+        defFilesAndLdDumpGenerationTask.configure { task ->
+            task.dependsOn(xcodebuildDumpTask)
+            task.localPackages
+                .filesToTrackFromLocalPackages
+                .set(computeLocalPackageDependencyInputFiles.map { it.filesToTrackFromLocalPackages.get() })
+        }
+
+        project.afterEvaluate {
+
+            fetchSyntheticImportProjectPackages.configure {
+                it.persistedPackageResolved.set(providePersistedPackageResolved())
+            }
+
+            when (identifierSynchronizationOrNull()) {
+                is PackageResolvedSynchronization.Identifier -> {
+                    xcodebuildDumpTask.configure {
+                        it.fingerprintCoordinationService.set(fingerprintCoordinationService)
+                        it.syntheticPackageFingerprint.fingerprintFile.set(
+                            fingerprintSyntheticPackageTask.map { it.syntheticPackageFingerprintFile.get() }
+                        )
+                        it.xcodebuildFingerprint.fingerprintFile.set(fingerprintXcode.map { it.xcodebuildFingerprintFile.get() })
+                    }
+
+                    val cleanSwiftImportFingerprintArtifacts = locateOrRegisterCleanSwiftImportFingerprintArtifactsTask()
+                    cleanSwiftImportFingerprintArtifacts.configure {
+                        it.xcodebuildFingerprints.from(
+                            fingerprintXcode.map { it.xcodebuildFingerprintFile.get() }
+                        )
+                    }
+
+                    defFilesAndLdDumpGenerationTask.configure { defFileTask ->
+                        defFileTask.xcodebuildFingerprint.fingerprintFile.set(
+                            xcodebuildDumpTask.map { it.xcodebuildFingerprint.fingerprintFile.get() }
+                        )
+                        defFileTask.fingerprintsXcodeDumpsDir.set(provideXcodeDumpsDir())
+                    }
+                }
+            }
         }
 
         tasks.configureEach { task ->
@@ -347,15 +440,16 @@ internal val SwiftImportSetupAction = KotlinProjectSetupAction {
 
             when (swiftPMDependency) {
                 is SwiftPMDependency.Local -> {
-                    if (checkLocalSwiftDependencyIsValid(swiftPMDependency)) {
-                        computeLocalPackageDependencyInputFiles.configure {
-                            it.localPackages.add(swiftPMDependency.absolutePath)
-                        }
-                        fetchSyntheticImportProjectPackages.configure {
-                            it.localPackageManifests.from(
-                                swiftPMDependency.absolutePath.resolve("Package.swift")
-                            )
-                        }
+                    validateLocalSwiftPMDependencies.configure {
+                        it.localDependencies.add(swiftPMDependency)
+                    }
+                    computeLocalPackageDependencyInputFiles.configure {
+                        it.localPackages.add(swiftPMDependency.absolutePath)
+                    }
+                    fetchSyntheticImportProjectPackages.configure {
+                        it.localPackageManifests.from(
+                            swiftPMDependency.absolutePath.resolve("Package.swift")
+                        )
                     }
                 }
                 is SwiftPMDependency.Remote -> Unit
@@ -389,9 +483,9 @@ internal fun Project.syntheticImportProjectProductTypeFromFrameworkTypes() = pro
      * FIXME: KT-83873 This linkage configuration is not correct in general
      */
     if (hasDynamicFrameworks) {
-        SyntheticProductType.DYNAMIC
+        GenerateSyntheticLinkageImportProject.Companion.SyntheticProductType.DYNAMIC
     } else {
-        SyntheticProductType.INFERRED
+        GenerateSyntheticLinkageImportProject.Companion.SyntheticProductType.INFERRED
     }
 }
 
@@ -427,7 +521,7 @@ private fun Project.getKonanTargetsForUmbrellaPackageProvider(): Provider<Set<Ko
     }
 
 
-private fun Project.getAggregatedTransitiveDependenciesProvider(): Provider<TransitiveSwiftPMDependencies> =
+private fun Project.getAggregatedTransitiveDependenciesProvider(): Provider<TransitiveSwiftPMMetadata> =
     getIdentifierLockFilesMetadataProvider().map { lockFilesMetadata ->
         val merged = linkedMapOf<SwiftPMDependencyIdentifier, SwiftPMImportMetadata>()
 
@@ -469,7 +563,7 @@ private fun Project.getAggregatedTransitiveDependenciesProvider(): Provider<Tran
                 deterministic[dependencyIdentifier] = metadata
             }
 
-        TransitiveSwiftPMDependencies(deterministic)
+        TransitiveSwiftPMMetadata(deterministic)
     }
 
 private fun Project.updateDependenciesWithAggregatedResults(
@@ -482,16 +576,56 @@ private fun Project.updateDependenciesWithAggregatedResults(
             aggregationService.get().buildAggregatedResultDependencies(
                 packageResolvedSynchronizationIdentifier
             ).map {
-                project.dependencies.project(path = it)
+                project.dependencies.project(mapOf("path" to it))
             }
         }
+    )
+}
+
+private fun enableFingerprintCoordination(
+    fingerprintCoordinationService: Provider<SwiftImportFingerprintedCoordinationService>,
+    generateSyntheticPackageTask: TaskProvider<GenerateSyntheticLinkageImportProject>,
+    fingerprintSyntheticPackageTask: TaskProvider<FingerprintSyntheticPackage>,
+    transitiveSwiftPMMetadataProvider: Provider<TransitiveSwiftPMMetadata>,
+    fetchSyntheticImportProjectPackages: TaskProvider<FetchSyntheticImportProjectPackages>,
+    directSwiftPMMetadata: Provider<SwiftPMImportMetadata>,
+) {
+    val fingerprintedSwiftPMDependencyGraph =
+        transitiveSwiftPMMetadataProvider.zip(directSwiftPMMetadata) { transitiveMetadata, directMetadata ->
+            fingerprintSwiftPMDependencyGraph(
+                directMetadata,
+                transitiveMetadata,
+                normalizeVersions = true,
+            )
+        }
+
+    generateSyntheticPackageTask.configure {
+        it.useOnlyTransitiveImportedDependencies()
+        it.coordinationService.set(fingerprintCoordinationService)
+        it.syntheticPackageFingerprint.fingerprintFile.set(
+            fingerprintSyntheticPackageTask.map { it.syntheticPackageFingerprintFile.get() }
+        )
+        it.transitiveSwiftPMMetadata.set(fingerprintedSwiftPMDependencyGraph)
+    }
+
+    fetchSyntheticImportProjectPackages.configure {
+        it.syntheticPackageFingerprint.fingerprintFile.set(
+            fingerprintSyntheticPackageTask.map { it.syntheticPackageFingerprintFile.get() }
+        )
+        it.coordinationService.set(fingerprintCoordinationService)
+    }
+}
+
+private fun Project.locateOrRegisterCleanSwiftImportFingerprintArtifactsTask(): TaskProvider<CleanSwiftImportFingerprintArtifacts> {
+    return locateOrRegisterTask<CleanSwiftImportFingerprintArtifacts>(
+        CleanSwiftImportFingerprintArtifacts.TASK_NAME,
     )
 }
 
 private fun Project.locateOrRegisterUmbrellaFetchTask(
     identifier: String,
     aggregationService: Provider<SwiftPMLockTaskAggregationBuildService>,
-    checkOutDir : Provider<Directory>,
+    checkOutDir: Provider<Directory>,
     actualGeneratedClaimer: String?,
     isMacOSHost: Boolean,
 ): String? {
@@ -557,9 +691,9 @@ private fun Project.locateOrRegisterUmbrellaPackageGenerateTask(
         task.onlyIf("SwiftPM import is only supported on macOS hosts") { isMacOSHost }
         task.onlyIf { aggregatedTransitiveDependenciesProvider.get().metadataByDependencyIdentifier.values.any { it.dependencies.isNotEmpty() } }
         task.useOnlyTransitiveImportedDependencies()
-        task.syntheticProductType.set(SyntheticProductType.INFERRED)
+        task.syntheticProductType.set(GenerateSyntheticLinkageImportProject.Companion.SyntheticProductType.INFERRED)
         task.syntheticImportProjectRoot.set(swiftPMRootPath)
-        task.dependencyIdentifierToImportedSwiftPMDependencies.set(
+        task.transitiveSwiftPMMetadata.set(
             aggregatedTransitiveDependenciesProvider
         )
         task.konanTargets.set(konanTargetsProvider)
@@ -567,26 +701,45 @@ private fun Project.locateOrRegisterUmbrellaPackageGenerateTask(
     return actualGeneratedClaimer
 }
 
+private fun Project.directSwiftPMMetadataProvider(
+    swiftPMImportExtension: SwiftPMImportExtension,
+): Provider<SwiftPMImportMetadata> = provider {
+    SwiftPMImportMetadata(
+        konanTargets = multiplatformExtension.swiftPMImportTargets()
+            .map { (it as KotlinNativeTarget).konanTarget.name }
+            .sorted()
+            .toSet(),
+        iosDeploymentVersion = swiftPMImportExtension.iosMinimumDeploymentTarget.orNull,
+        macosDeploymentVersion = swiftPMImportExtension.macosMinimumDeploymentTarget.orNull,
+        watchosDeploymentVersion = swiftPMImportExtension.watchosMinimumDeploymentTarget.orNull,
+        tvosDeploymentVersion = swiftPMImportExtension.tvosMinimumDeploymentTarget.orNull,
+        isModulesDiscoveryEnabled = swiftPMImportExtension.discoverClangModulesImplicitly.get(),
+        dependencies = swiftPMImportExtension.swiftPMDependencies.toSet(),
+    )
+}
+
 private fun KotlinTarget.supportsSwiftPMImport() = this is KotlinNativeTarget && this.konanTarget.family.isAppleFamily
 
-private fun KonanTarget.swiftPMPlatform(): SwiftPMDependency.Platform = when (this) {
+private fun KotlinMultiplatformExtension.swiftPMImportTargets() =
+    targets.matching { it.supportsSwiftPMImport() }
+
+internal fun KonanTarget.swiftPMPlatform(): SwiftPMDependency.Platform = when (this) {
     KonanTarget.IOS_ARM64,
     KonanTarget.IOS_SIMULATOR_ARM64,
     KonanTarget.IOS_X64,
-        -> Platform.iOS
+        -> SwiftPMDependency.Platform.iOS
     KonanTarget.MACOS_ARM64,
     KonanTarget.MACOS_X64,
-        -> Platform.macOS
+        -> SwiftPMDependency.Platform.macOS
     KonanTarget.TVOS_ARM64,
     KonanTarget.TVOS_SIMULATOR_ARM64,
     KonanTarget.TVOS_X64,
-        -> Platform.tvOS
-    KonanTarget.WATCHOS_ARM32,
+        -> SwiftPMDependency.Platform.tvOS
     KonanTarget.WATCHOS_ARM64,
     KonanTarget.WATCHOS_DEVICE_ARM64,
     KonanTarget.WATCHOS_SIMULATOR_ARM64,
     KonanTarget.WATCHOS_X64,
-        -> Platform.watchOS
+        -> SwiftPMDependency.Platform.watchOS
 
     KonanTarget.ANDROID_ARM32,
     KonanTarget.ANDROID_ARM64,
@@ -596,39 +749,8 @@ private fun KonanTarget.swiftPMPlatform(): SwiftPMDependency.Platform = when (th
     KonanTarget.LINUX_ARM64,
     KonanTarget.LINUX_X64,
     KonanTarget.MINGW_X64,
+    KonanTarget.WATCHOS_ARM32,
         -> error("unsupported targets")
-}
-
-private fun Project.checkLocalSwiftDependencyIsValid(swiftPMDependency: SwiftPMDependency.Local): Boolean {
-    val resolvedPath = swiftPMDependency.absolutePath
-    val originalPath = project.projectDir.toPath().relativize(resolvedPath.toPath()).toString()
-
-    // Validate at configuration time for direct dependencies using diagnostics
-    if (!resolvedPath.exists()) {
-        project.reportDiagnostic(
-            KotlinToolingDiagnostics.SwiftPMLocalPackageDirectoryNotFound(
-                resolvedPath.absolutePath,
-                originalPath
-            )
-        )
-        return false
-    }
-
-    if (!resolvedPath.resolve("Package.swift").exists()) {
-        project.reportDiagnostic(
-            KotlinToolingDiagnostics.SwiftPMLocalPackageMissingManifest(resolvedPath)
-        )
-        return false
-    }
-
-    if (swiftPMDependency.packageName.isBlank()) {
-        project.reportDiagnostic(
-            KotlinToolingDiagnostics.SwiftPMLocalPackageInvalidName(originalPath)
-        )
-        return false
-    }
-
-    return true
 }
 
 internal fun Project.identifierSynchronizationOrNull(): PackageResolvedSynchronization.Identifier? {
@@ -663,33 +785,18 @@ private fun configureTestTaskDyldSearchPaths(
         .split(DUMP_FILE_ARGS_SEPARATOR).filter { it.isNotEmpty() }
         .joinToString(":")
 
-    // lazyMapWithCC fails with ClassNotFound exception in Gradle 7.6.3
-    if (GradleVersion.current().baseVersion < GradleVersion.version("8.0")) {
-        task.doFirst {
-            it as KotlinNativeTest
-            it.processOptions.environment.put(
-                frameworksDyldEnv,
-                extractFrameworkSearchPaths()
-            )
-            it.processOptions.environment.put(
-                librariesDyldEnv,
-                extractLibrariesSearchPaths()
-            )
+    task.processOptions.environment.put(
+        frameworksDyldEnv,
+        syntheticImportProjectGenerationTaskForCinteropsAndLdDump.lazyMapWithCC {
+            extractFrameworkSearchPaths()
         }
-    } else {
-        task.processOptions.environment.put(
-            frameworksDyldEnv,
-            syntheticImportProjectGenerationTaskForCinteropsAndLdDump.lazyMapWithCC {
-                extractFrameworkSearchPaths()
-            }
-        )
-        task.processOptions.environment.put(
-            librariesDyldEnv,
-            syntheticImportProjectGenerationTaskForCinteropsAndLdDump.lazyMapWithCC {
-                extractLibrariesSearchPaths()
-            }
-        )
-    }
+    )
+    task.processOptions.environment.put(
+        librariesDyldEnv,
+        syntheticImportProjectGenerationTaskForCinteropsAndLdDump.lazyMapWithCC {
+            extractLibrariesSearchPaths()
+        }
+    )
 }
 
 internal fun Project.locateOrRegisterRegenerateLinkageImportProjectTask(): TaskProvider<GenerateSyntheticLinkageImportProject> {
@@ -719,14 +826,9 @@ internal fun Project.locateOrRegisterRegenerateLinkageImportProjectTask(): TaskP
 }
 
 private fun Project.registerConvertSyntheticSwiftPMImportProjectIntoDefFile(
-    computeLocalPackageDependencyInputFiles: TaskProvider<ComputeLocalPackageDependencyInputFiles>,
-    fetchSyntheticImportProjectPackages: TaskProvider<FetchSyntheticImportProjectPackages>,
-    syntheticImportProjectGenerationTaskForCinteropsAndLdDump: TaskProvider<GenerateSyntheticLinkageImportProject>,
     discoverModulesImplicitly: Provider<Boolean>,
-    hasDirectOrTransitiveSwiftPMDependencies: Provider<Boolean>,
     isMacOSHost: Boolean,
     targetSdk: String,
-    targetPlatform: String,
 ): TaskProvider<ConvertSyntheticSwiftPMImportProjectIntoDefFile> {
     return project.locateOrRegisterTask<ConvertSyntheticSwiftPMImportProjectIntoDefFile>(
         lowerCamelCaseName(
@@ -735,22 +837,44 @@ private fun Project.registerConvertSyntheticSwiftPMImportProjectIntoDefFile(
         )
     ) {
         it.onlyIf("SwiftPM import doesn't support non macOS hosts") { isMacOSHost }
-        it.dependsOn(fetchSyntheticImportProjectPackages)
-        it.dependsOn(computeLocalPackageDependencyInputFiles)
-        it.resolvedPackagesState.from(
-            fetchSyntheticImportProjectPackages.map { it.inputManifests },
-            fetchSyntheticImportProjectPackages.map { it.syntheticLockFile },
-        )
-        it.xcodebuildPlatform.set(targetPlatform)
         it.xcodebuildSdk.set(targetSdk)
-        it.swiftPMDependenciesCheckout.set(fetchSyntheticImportProjectPackages.map { it.swiftPMDependenciesCheckout.get() })
-        it.syntheticImportProjectRoot.set(syntheticImportProjectGenerationTaskForCinteropsAndLdDump.map { it.syntheticImportProjectRoot.get() })
         it.discoverModulesImplicitly.set(discoverModulesImplicitly)
-        it.filesToTrackFromLocalPackages.set(computeLocalPackageDependencyInputFiles.flatMap { it.filesToTrackFromLocalPackages })
-        it.hasSwiftPMDependencies.set(hasDirectOrTransitiveSwiftPMDependencies)
+        it.hasSwiftPMDependencies.set(hasDirectOrTransitiveSwiftPMDependencies())
         it.ideaSyncEnabled.set(project.isInIdeaSync)
     }
 }
+
+private fun Project.registerDumpXcodebuildArgsTask(
+    taskName: String,
+    computeLocalPackageDependencyInputFiles: TaskProvider<ComputeLocalPackageDependencyInputFiles>,
+    fetchSyntheticImportProjectPackages: TaskProvider<FetchSyntheticImportProjectPackages>,
+    syntheticImportProjectGenerationTaskForCinteropsAndLdDump: TaskProvider<GenerateSyntheticLinkageImportProject>,
+    hasDirectOrTransitiveSwiftPMDependencies: Provider<Boolean>,
+    targetSdk: String,
+    targetPlatform: String,
+    isMacOSHost: Boolean,
+): TaskProvider<DumpXcodeBuildArgs> {
+    return project.locateOrRegisterTask<DumpXcodeBuildArgs>(
+        taskName
+    ) { dumpTask ->
+        dumpTask.onlyIf("SwiftPM import doesn't support non macOS hosts") { isMacOSHost }
+        dumpTask.onlyIf("Project does not have any SwiftPM dependencies") { hasDirectOrTransitiveSwiftPMDependencies.get() }
+        dumpTask.dependsOn(hasDirectOrTransitiveSwiftPMDependencies)
+        dumpTask.testExecutionHooks.set(locateOrRegisterSwiftPMDependenciesExtension().testExecutionHooks)
+        dumpTask.testExecutionService.set(locateOrRegisterSwiftPMDependenciesExtension().testExecutionService)
+        dumpTask.resolvedPackagesState.from(
+            fetchSyntheticImportProjectPackages.map { it.inputManifests },
+            fetchSyntheticImportProjectPackages.map { it.syntheticLockFile },
+        )
+        dumpTask.xcodebuildPlatform.set(targetPlatform)
+        dumpTask.xcodebuildSdk.set(targetSdk)
+        dumpTask.swiftPMDependenciesCheckout.set(fetchSyntheticImportProjectPackages.map { it.swiftPMDependenciesCheckout.get() })
+        dumpTask.syntheticImportProjectRoot.set(syntheticImportProjectGenerationTaskForCinteropsAndLdDump.map { it.syntheticImportProjectRoot.get() })
+        dumpTask.localPackages.filesToTrackFromLocalPackages.set(computeLocalPackageDependencyInputFiles.map { it.filesToTrackFromLocalPackages.get() })
+        dumpTask.ideaSyncEnabled.set(project.isInIdeaSync)
+    }
+}
+
 
 internal const val PROJECT_PATH_ENV = "XCODEPROJ_PATH"
 internal fun searchForGradlew(path: File?): File? {
@@ -759,10 +883,14 @@ internal fun searchForGradlew(path: File?): File? {
     return searchForGradlew(path.parentFile)
 }
 
-internal fun Project.hasDirectOrTransitiveSwiftPMDependencies(): Provider<Boolean> {
+internal fun Project.directSwiftPMDependencies(): Provider<Set<SwiftPMDependency>> {
     val swiftPMImportExtension = locateOrRegisterSwiftPMDependenciesExtension()
-    val hasDirectSwiftPMDependencies = provider { swiftPMImportExtension.swiftPMDependencies.isNotEmpty() }
-    return transitiveSwiftPMDependenciesProvider().map { transitiveDependencies ->
+    return provider { swiftPMImportExtension.swiftPMDependencies }
+}
+
+internal fun Project.hasDirectOrTransitiveSwiftPMDependencies(): Provider<Boolean> {
+    val hasDirectSwiftPMDependencies = directSwiftPMDependencies().map { it.isNotEmpty() }
+    return transitiveSwiftPMMetadataProvider().map { transitiveDependencies ->
         hasDirectSwiftPMDependencies.get() || transitiveDependencies.metadataByDependencyIdentifier.values.any { it.dependencies.isNotEmpty() }
     }
 }
@@ -771,8 +899,8 @@ internal fun Project.registerPackageGeneration(
     suffix: String,
     swiftPMImportExtension: SwiftPMImportExtension,
     syntheticImportProjectRoot: Provider<File>,
-    syntheticImportProjectProductType: Provider<SyntheticProductType>,
-    transitiveSwiftPMDependenciesProvider: Provider<TransitiveSwiftPMDependencies>,
+    syntheticImportProjectProductType: Provider<GenerateSyntheticLinkageImportProject.Companion.SyntheticProductType>,
+    transitiveSwiftPMMetadataProvider: Provider<TransitiveSwiftPMMetadata>,
 ): TaskProvider<GenerateSyntheticLinkageImportProject> {
     return registerTask<GenerateSyntheticLinkageImportProject>(
         lowerCamelCaseName(
@@ -780,7 +908,7 @@ internal fun Project.registerPackageGeneration(
             suffix,
         ),
     ) {
-        it.dependencyIdentifierToImportedSwiftPMDependencies.set(transitiveSwiftPMDependenciesProvider)
+        it.transitiveSwiftPMMetadata.set(transitiveSwiftPMMetadataProvider)
         it.configureWithExtension(swiftPMImportExtension)
         it.syntheticImportProjectRoot.set(
             project.layout.dir(syntheticImportProjectRoot)
@@ -789,11 +917,46 @@ internal fun Project.registerPackageGeneration(
     }
 }
 
+internal fun Project.locateOrRegisterCoordinationService(): Provider<SwiftImportFingerprintedCoordinationService> =
+    SwiftImportFingerprintedCoordinationService.registerIfAbsent(
+        this,
+        provideXcodeDumpsDir(),
+        provideCheckoutDir(),
+        provideSyntheticPackageDir(),
+    )
+
+internal fun Project.locateOrRegisterSwiftPMImportFetchTask(): TaskProvider<FetchSyntheticImportProjectPackages> =
+    locateOrRegisterTask(FetchSyntheticImportProjectPackages.TASK_NAME)
+
+internal const val SHARED_XCODE_DUMP_DIR = "build/kotlin/swiftPMXcodeDumps"
+private fun Project.provideXcodeDumpsDir(): Provider<Directory> =
+    layout.dir(
+        provider {
+            rootProject.projectDir.resolve(SHARED_XCODE_DUMP_DIR)
+        }
+    )
+
+internal const val SHARED_SYNTHETIC_PACKAGE_DIR = "build/kotlin/swiftSyntheticPackages"
+private fun Project.provideSyntheticPackageDir(): Provider<Directory> =
+    layout.dir(
+        provider {
+            rootProject.projectDir.resolve(SHARED_SYNTHETIC_PACKAGE_DIR)
+        }
+    )
+
+internal const val SHARED_CHECKOUT_DIR = "build/kotlin/swiftPMCheckouts"
+private fun Project.provideCheckoutDir(): Provider<Directory> =
+    layout.dir(
+        provider {
+            rootProject.projectDir.resolve(SHARED_CHECKOUT_DIR)
+        }
+    )
+
 private fun Project.registerXcodeIntegrationLinkagePackageGeneration(
     swiftPMImportExtension: SwiftPMImportExtension,
     projectPathProvider: Provider<String>,
-    syntheticImportProjectProductType: Provider<SyntheticProductType>,
-    transitiveSwiftPMDependenciesProvider: Provider<TransitiveSwiftPMDependencies>,
+    syntheticImportProjectProductType: Provider<GenerateSyntheticLinkageImportProject.Companion.SyntheticProductType>,
+    transitiveSwiftPMMetadataProvider: Provider<TransitiveSwiftPMMetadata>,
 ): TaskProvider<GenerateSyntheticLinkageImportProject> = registerPackageGeneration(
     suffix = "forLinkageForCli",
     swiftPMImportExtension = swiftPMImportExtension,
@@ -809,7 +972,7 @@ private fun Project.registerXcodeIntegrationLinkagePackageGeneration(
             project.layout.buildDirectory.dir("tmp/swiftImport-unconfigured/$SYNTHETIC_IMPORT_TARGET_MAGIC_NAME").getFile()
         ),
     syntheticImportProjectProductType = syntheticImportProjectProductType,
-    transitiveSwiftPMDependenciesProvider = transitiveSwiftPMDependenciesProvider,
+    transitiveSwiftPMMetadataProvider = transitiveSwiftPMMetadataProvider,
 )
 
 private fun Project.registerXcodeIntegrationTasks(
@@ -862,7 +1025,7 @@ private fun Project.providerIdentifierRoot(identifier: String): Provider<Directo
 private fun Project.provideIdentifierPackageRoot(identifier: String): Provider<Directory> =
     providerIdentifierRoot(identifier).map { it.dir("swiftImport") }
 
-private fun Project.provideIdentifierCheckoutDir(identifier: String) : Provider<Directory> {
+private fun Project.provideIdentifierCheckoutDir(identifier: String): Provider<Directory> {
     return providerIdentifierRoot(identifier).map { it.dir("swiftPMCheckout") }
 }
 
@@ -873,5 +1036,28 @@ internal fun Project.swiftPMImportIdeModelProvider(): Provider<SwiftPMImportIdeM
             hasDirectOrTransitiveSwiftPMDependencies,
             ("${project.path}:${IntegrateLinkagePackageIntoXcodeProject.TASK_NAME}").replace("::", ":"),
             SYNTHETIC_IMPORT_TARGET_MAGIC_NAME,
+            project.directSwiftPMDependencies().map directSwiftPMDependencies@{ dependencies ->
+                val declaredDependencies = dependencies.map {
+                    when (it) {
+                        is SwiftPMDependency.Local -> LocalSwiftPMDependencyForIde(it.absolutePath)
+                        is SwiftPMDependency.Remote -> {
+                            RemoteSwiftPMDependencyForIde(
+                                when (val repository = it.repository) {
+                                    is SwiftPMDependency.Remote.Repository.Id -> repository.value
+                                    is SwiftPMDependency.Remote.Repository.Url -> repository.value
+                                }
+                            )
+                        }
+                    }
+                }
+                if (declaredDependencies.isEmpty()) return@directSwiftPMDependencies null
+
+                val fetchTask = tasks.getByName(FetchSyntheticImportProjectPackages.TASK_NAME) as FetchSyntheticImportProjectPackages
+                DeclaredSwiftPMDependencies(
+                    dependencies = declaredDependencies,
+                    checkoutPath = fetchTask.swiftPMDependenciesCheckout.getFile(),
+                    swiftPackageResolveTaskPath = fetchTask.path,
+                )
+            }.orNull
         )
     }

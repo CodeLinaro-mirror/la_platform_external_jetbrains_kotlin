@@ -1,4 +1,6 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("gradle-plugin-compiler-dependency-configuration")
     id("java-test-fixtures")
@@ -6,13 +8,14 @@ plugins {
 
 dependencies {
     api(project(":compiler:ir.tree"))
+    api(project(":kotlin-util-klib"))
     implementation(project(":compiler:serialization"))
     implementation(project(":compiler:resolution"))
     implementation(project(":core:descriptors"))
     implementation(project(":core:deserialization"))
     implementation(project(":core:deserialization.common"))
-    api(project(":kotlin-util-klib"))
     implementation(project(":kotlin-util-klib-metadata"))
+    implementation(project(":kotlin-tooling-core"))
     api(project(":compiler:util"))
     implementation(project(":compiler:fir:diagnostic-renderers"))
     implementation(project(":compiler:psi:psi-api"))
@@ -39,4 +42,3 @@ sourceSets {
     "testFixtures" { projectDefault() }
 }
 
-optInToK1Deprecation()

@@ -8,38 +8,31 @@ package org.jetbrains.kotlin.konan.test.klib
 import org.jetbrains.kotlin.buildtools.api.arguments.ExperimentalCompilerArgument
 import org.jetbrains.kotlin.buildtools.api.arguments.enums.VerifyIrMode
 import org.jetbrains.kotlin.cli.common.ExitCode
-import org.jetbrains.kotlin.cli.common.arguments.CommonCompilerArguments
 import org.jetbrains.kotlin.cli.common.arguments.K2NativeCompilerArguments
 import org.jetbrains.kotlin.cli.common.arguments.cliArgument
-import org.jetbrains.kotlin.config.LanguageFeature
+import org.jetbrains.kotlin.config.nativeBinaryOptions.BinaryOptions
+import org.jetbrains.kotlin.config.nativeBinaryOptions.RuntimeAssertsMode
 import org.jetbrains.kotlin.konan.config.konanTarget
 import org.jetbrains.kotlin.konan.test.blackbox.support.AssertionsMode
 import org.jetbrains.kotlin.konan.test.blackbox.support.TestDirectives.ASSERTIONS_MODE
 import org.jetbrains.kotlin.konan.test.blackbox.support.TestDirectives.FILECHECK_STAGE
 import org.jetbrains.kotlin.konan.test.blackbox.support.TestDirectives.FREE_COMPILER_ARGS
+import org.jetbrains.kotlin.konan.test.blackbox.support.group.collectToggledCheckers
 import org.jetbrains.kotlin.konan.test.blackbox.support.settings.CacheMode
 import org.jetbrains.kotlin.konan.test.blackbox.support.settings.KotlinNativeTargets
 import org.jetbrains.kotlin.konan.test.blackbox.support.settings.OptimizationMode
 import org.jetbrains.kotlin.konan.test.blackbox.support.settings.withPlatformLibs
 import org.jetbrains.kotlin.konan.test.blackbox.testRunSettings
 import org.jetbrains.kotlin.test.GroupingStageInputArtifact
-import org.jetbrains.kotlin.test.TestInfrastructureException
 import org.jetbrains.kotlin.test.checkTestInfrastructure
-import org.jetbrains.kotlin.test.directives.LanguageSettingsDirectives
 import org.jetbrains.kotlin.test.directives.NativeEnvironmentConfigurationDirectives.WITH_PLATFORM_LIBS
 import org.jetbrains.kotlin.test.klib.CustomKlibCompilerException
 import org.jetbrains.kotlin.test.klib.CustomKlibCompilerSecondStageFacade
 import org.jetbrains.kotlin.test.model.*
-import org.jetbrains.kotlin.test.services.CompilationStage
-import org.jetbrains.kotlin.test.services.TestServices
-import org.jetbrains.kotlin.test.services.artifactsProvider
-import org.jetbrains.kotlin.test.services.assertions
-import org.jetbrains.kotlin.test.services.compilerConfigurationProvider
+import org.jetbrains.kotlin.test.services.*
 import org.jetbrains.kotlin.test.services.configuration.NativeEnvironmentConfigurator
-import org.jetbrains.kotlin.test.services.moduleStructure
-import org.jetbrains.kotlin.test.services.temporaryDirectoryManager
-import org.jetbrains.kotlin.test.services.testInfo
 import org.jetbrains.kotlin.test.testInfraError
+import org.jetbrains.kotlin.utils.addToStdlib.ifNotEmpty
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
@@ -90,8 +83,7 @@ class NativeCompilerSecondStageFacade private constructor(
                 mainLibraries = listOf(mainLibrary),
                 enableAssertions = AssertionsMode.ALWAYS_DISABLE !in module.directives[ASSERTIONS_MODE],
                 withPlatformLibs = module.directives.contains(WITH_PLATFORM_LIBS),
-                customLanguageFeatures = module.directives[LanguageSettingsDirectives.LANGUAGE],
-                freeArgs = module.directives[FREE_COMPILER_ARGS] + customArgs,
+                freeArgs = module.directives[FREE_COMPILER_ARGS] + irCheckersArguments(module) + customArgs,
                 verifyIrMode = if (isCompatibilityTesting) VerifyIrMode.NONE else VerifyIrMode.ERROR,
             )
 
@@ -154,8 +146,7 @@ class NativeCompilerSecondStageFacade private constructor(
                 mainLibraries = mainLibraries,
                 enableAssertions = AssertionsMode.ALWAYS_DISABLE !in someModule.directives[ASSERTIONS_MODE],
                 withPlatformLibs = someModule.directives.contains(WITH_PLATFORM_LIBS),
-                customLanguageFeatures = someModule.directives[LanguageSettingsDirectives.LANGUAGE],
-                freeArgs = freeArgs + "-Xklib-duplicated-unique-name-strategy=allow-all-with-warning",
+                freeArgs = freeArgs + irCheckersArguments(someModule) + "-Xklib-duplicated-unique-name-strategy=allow-all-with-warning",
                 verifyIrMode = VerifyIrMode.ERROR,
             )
 
@@ -207,7 +198,6 @@ class NativeCompilerSecondStageFacade private constructor(
         mainLibraries: List<String>,
         enableAssertions: Boolean,
         withPlatformLibs: Boolean,
-        customLanguageFeatures: List<String>,
         freeArgs: List<String>,
         verifyIrMode: VerifyIrMode = VerifyIrMode.ERROR,
     ): CliRunResult {
@@ -220,34 +210,37 @@ class NativeCompilerSecondStageFacade private constructor(
             val friendModules = friendDependencies.joinToString(File.pathSeparator)
             customNativeCompilerSettings.compiler.callCompiler(
                 output = printStream,
-                listOfNotNull(
-                    K2NativeCompilerArguments::kotlinHome.cliArgument, nativeHome.absolutePath,
-                    optimizationArgument.cliArgument,
-                    K2NativeCompilerArguments::binaryOptions.cliArgument("runtimeAssertionsMode=panic"),
-                    K2NativeCompilerArguments::verifyIr.cliArgument(verifyIrMode.name),
-                    K2NativeCompilerArguments::llvmVariant.cliArgument("dev"),
-                    K2NativeCompilerArguments::produce.cliArgument, "program",
-                    K2NativeCompilerArguments::outputName.cliArgument, executableFile.path,
-                    K2NativeCompilerArguments::generateTestRunner.cliArgument,
-                    K2NativeCompilerArguments::testDumpOutputPath.cliArgument(executableFile.resolveSibling("${executableFile.name}.dump").path),
-                    *mainLibraries.map { mainLibrary ->
+                buildList {
+                    addAll(listOf(K2NativeCompilerArguments::kotlinHome.cliArgument, nativeHome.absolutePath))
+                    add(optimizationArgument.cliArgument)
+                    add(K2NativeCompilerArguments::binaryOptions.cliArgument("${BinaryOptions.runtimeAssertionsMode}=${RuntimeAssertsMode.PANIC}"))
+                    add(K2NativeCompilerArguments::verifyIr.cliArgument(verifyIrMode.name))
+                    add(K2NativeCompilerArguments::llvmVariant.cliArgument("dev"))
+                    addAll(listOf(K2NativeCompilerArguments::produce.cliArgument, "program"))
+                    addAll(listOf(K2NativeCompilerArguments::outputName.cliArgument, executableFile.path))
+                    add(K2NativeCompilerArguments::generateTestRunner.cliArgument)
+                    add(K2NativeCompilerArguments::testDumpOutputPath
+                        .cliArgument(executableFile.resolveSibling("${executableFile.name}.dump").path))
+                    addAll(mainLibraries.map { mainLibrary ->
                         K2NativeCompilerArguments::includes.cliArgument(mainLibrary)
-                    }.toTypedArray(),
-                    K2NativeCompilerArguments::autoCacheableFrom.cliArgument(nativeHome.resolve("klib").absolutePath)
-                        .takeIf { cacheMode.useStaticCacheForDistributionLibraries },
-                    K2NativeCompilerArguments::enableAssertions.cliArgument.takeIf { enableAssertions },
-                    K2NativeCompilerArguments::target.cliArgument, kotlinNativeTargets.testTarget.name, // consider getting it from compilerConfiguration
-                    K2NativeCompilerArguments::nodefaultlibs.cliArgument.takeIf {
-                        !(this.withPlatformLibs || withPlatformLibs)
-                    },
-                ),
+                    })
+                    if (cacheMode.useStaticCacheForDistributionLibraries) {
+                        add(K2NativeCompilerArguments::autoCacheableFrom.cliArgument(nativeHome.resolve("klib").absolutePath))
+                        add(K2NativeCompilerArguments::binaryOptions.cliArgument("${BinaryOptions.enableReleaseBinaryCache}=true"))
+                    }
+                    if (enableAssertions) {
+                        add(K2NativeCompilerArguments::enableAssertions.cliArgument)
+                    }
+                    addAll(listOf(K2NativeCompilerArguments::target.cliArgument, kotlinNativeTargets.testTarget.name)) // consider getting it from compilerConfiguration
+                    if (!(this@NativeCompilerSecondStageFacade.withPlatformLibs || withPlatformLibs)) {
+                        add(K2NativeCompilerArguments::nodefaultlibs.cliArgument)
+                    }
+                    addAll(customNativeCompilerSettings.provisionedXcodeArgs)
+                },
                 regularAndFriendDependencies.flatMap {
                     listOf(K2NativeCompilerArguments::libraries.cliArgument, it)
                 },
                 listOf(K2NativeCompilerArguments::friendModules.cliArgument, friendModules).takeIf { friendModules.isNotEmpty() },
-                customLanguageFeatures
-                    .filterNot { LanguageFeature.valueOf(it.removePrefix("+").removePrefix("-")).testOnly }
-                    .map { CommonCompilerArguments::manuallyConfiguredFeatures.cliArgument + ":$it" },
                 freeArgs,
                 fileCheckStage?.let {
                     listOf(
@@ -276,3 +269,10 @@ internal fun TestModule.fileCheckStage(): String? {
  * Constructs file check dump path for the given executable file and stage
  */
 internal fun File.fileCheckDump(fileCheckStage: String): File = this.resolveSibling("out.$fileCheckStage.ll")
+
+fun irCheckersArguments(module: TestModule): List<String> =
+    module.directives.collectToggledCheckers().let { [additional, disabled] ->
+        val additionalArgs = additional.ifNotEmpty { "-Xadditional-ir-checkers=" + additional.joinToString(",") }
+        val disabledArgs = disabled.ifNotEmpty { "-Xdisable-ir-checkers=" + disabled.joinToString(",") }
+        listOfNotNull(additionalArgs, disabledArgs)
+    }

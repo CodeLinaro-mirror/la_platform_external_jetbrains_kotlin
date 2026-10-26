@@ -1,7 +1,8 @@
 KtNameReferenceExpression(168,171): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       dependency/A.foo(<dispatch receiver>: dependency.A<T>): kotlin.String
     ]

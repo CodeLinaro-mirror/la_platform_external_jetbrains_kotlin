@@ -1,7 +1,8 @@
 KtNameReferenceExpression(31,37): 'SOURCE'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/annotation/AnnotationRetention.SOURCE
     ]

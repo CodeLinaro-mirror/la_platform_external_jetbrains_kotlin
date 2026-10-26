@@ -1,7 +1,8 @@
 KtNameReferenceExpression(69,78): 'Cloneable'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Cloneable
     ]

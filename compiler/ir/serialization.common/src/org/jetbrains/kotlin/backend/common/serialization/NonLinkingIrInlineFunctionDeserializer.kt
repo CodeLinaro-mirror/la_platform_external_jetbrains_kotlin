@@ -11,14 +11,11 @@ import org.jetbrains.kotlin.ir.IrBuiltIns
 import org.jetbrains.kotlin.ir.IrFileEntry
 import org.jetbrains.kotlin.ir.LineAndColumn
 import org.jetbrains.kotlin.ir.SourceRangeInfo
-import org.jetbrains.kotlin.ir.declarations.IrFile
-import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
-import org.jetbrains.kotlin.ir.declarations.IrPackageFragment
-import org.jetbrains.kotlin.ir.declarations.IrSimpleFunction
+import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.declarations.impl.IrFileImpl
-import org.jetbrains.kotlin.ir.declarations.impl.IrModuleFragmentImpl
 import org.jetbrains.kotlin.ir.overrides.isEffectivelyPrivate
 import org.jetbrains.kotlin.ir.symbols.impl.IrFileSymbolImpl
+import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.library.KotlinLibrary
 import org.jetbrains.kotlin.library.components.KlibIrComponent
@@ -29,6 +26,9 @@ import org.jetbrains.kotlin.protobuf.ExtensionRegistryLite
 import org.jetbrains.kotlin.utils.addToStdlib.runIf
 import org.jetbrains.kotlin.utils.addToStdlib.shouldNotBeCalled
 import org.jetbrains.kotlin.backend.common.serialization.proto.IrFile as ProtoFile
+
+@RequiresOptIn(level = RequiresOptIn.Level.ERROR)
+annotation class InternalIrInlineDeserializerAPI
 
 class NonLinkingIrInlineFunctionDeserializer(
     private val irBuiltIns: IrBuiltIns,
@@ -56,6 +56,9 @@ class NonLinkingIrInlineFunctionDeserializer(
 
         check(!function.isEffectivelyPrivate()) { "Deserialization of private inline functions is not supported: ${function.render()}" }
 
+        // We can deserialize only functions from other modules
+        if (function.getPackageFragment() !is IrExternalPackageFragment) return null
+
         val deserializedContainerSource = function.containerSource
         check(deserializedContainerSource is KlibDeserializedContainerSource) {
             "Cannot deserialize inline function from a non-Kotlin library: ${function.render()}\nFunction source: " +
@@ -69,28 +72,102 @@ class NonLinkingIrInlineFunctionDeserializer(
                     inlinableFunctionsIr = inlinableFunctionsIr,
                     detachedSymbolTable = detachedSymbolTable,
                     irInterner = irInterner,
-                    irBuiltIns = irBuiltIns,
+                    irFactory = irBuiltIns.irFactory,
+                    anyNType = irBuiltIns.anyNType,
+                    unitType = irBuiltIns.unitType,
+                    nothingType = irBuiltIns.nothingType,
                 )
             }
         } ?: return null
 
         val functionSignature: IdSignature = signatureComputer.computeSignature(function)
         // Inside the module deserializer "functionSignature" will be mapped to erased copy of inline function and this copy will be returned.
+        val originalFunctionModule = modules.getOrPut(library) { function.moduleFragment }
         val deserializedFunction: IrSimpleFunction =
-            moduleDeserializer.deserializeInlineFunction(functionSignature, function.getPackageFragment()) ?: return null
+            moduleDeserializer.deserializeInlineFunction(functionSignature, function.getPackageFragment(), originalFunctionModule)
+                ?: return null
         deserializedFunction.originalOfPreparedInlineFunctionCopy = function
-        (deserializedFunction.parent as IrFile).module = modules.getOrPut(library) { IrModuleFragmentImpl(function.module) }
         return deserializedFunction
     }
 
     class ModuleDeserializer(
         inlinableFunctionsIr: KlibIrComponent,
         detachedSymbolTable: SymbolTable,
-        private val irInterner: IrInterningService,
-        irBuiltIns: IrBuiltIns,
+        irInterner: IrInterningService,
+        irFactory: IrFactory,
+        anyNType: IrType,
+        unitType: IrType,
+        nothingType: IrType,
     ) {
-        private val fileReader = IrLibraryFileFromBytes(IrKlibBytesSource(inlinableFunctionsIr, 0))
+        private data class DeserializationInfo(val index: Int, val deserializer: FileDeserializer)
 
+        /**
+         * Deserialize declarations only on demand. Cache top-level declarations to avoid repetitive deserialization
+         * if the declaration happens to have multiple inline functions.
+         */
+        private val reversedSignatureIndex: Map<IdSignature, DeserializationInfo> = buildMap {
+            val fileEntryDeserializer = FileEntryDeserializer(irInterner)
+            val fileDeserializers = List(inlinableFunctionsIr.irFileCount) {
+                val fileReader = IrLibraryFileFromBytes(IrKlibBytesSource(inlinableFunctionsIr, it))
+                FileDeserializer(
+                    fileReader = fileReader,
+                    fileEntryDeserializer = fileEntryDeserializer,
+                    irInterner = irInterner,
+                    detachedSymbolTable = detachedSymbolTable,
+                    irFactory = irFactory,
+                    anyNType = anyNType,
+                    unitType = unitType,
+                    nothingType = nothingType
+                )
+            }
+
+            for ((index, deserializer = value) in fileDeserializers.withIndex()) {
+                val fileStream = inlinableFunctionsIr.irFile(index).codedInputStream
+                val fileProto = ProtoFile.parseFrom(fileStream, ExtensionRegistryLite.getEmptyRegistry())
+                for (idSigIndex in fileProto.declarationIdList) {
+                    val idSig = deserializer.symbolDeserializer.deserializeIdSignature(idSigIndex)
+                    put(idSig, DeserializationInfo(idSigIndex, deserializer))
+                }
+            }
+        }
+
+        private val deserializedFunctionCache = mutableMapOf<IdSignature, IrSimpleFunction?>()
+
+        internal fun deserializeInlineFunction(
+            signature: IdSignature,
+            originalFunctionPackage: IrPackageFragment,
+            originalFunctionModule: IrModuleFragment,
+        ): IrSimpleFunction? =
+            deserializedFunctionCache.getOrPut(signature) {
+                val (index, deserializer) = reversedSignatureIndex[signature] ?: return@getOrPut null
+                deserializer.deserializeInlineFunction(index, originalFunctionPackage, originalFunctionModule)
+            }
+
+        @InternalIrInlineDeserializerAPI
+        fun deserializeAllInlineFunctions(
+            originalFunctionPackage: IrPackageFragment,
+            originalFunctionModule: IrModuleFragment,
+        ): List<IrSimpleFunction> {
+            return buildList {
+                for ([val signature, val _] in reversedSignatureIndex) {
+                    val inlineFunction = deserializeInlineFunction(signature, originalFunctionPackage, originalFunctionModule) ?: continue
+                    add(inlineFunction)
+                }
+            }
+        }
+    }
+
+    private class FileDeserializer(
+        private val fileReader: IrLibraryFile,
+        private val fileEntryDeserializer: FileEntryDeserializer,
+        private val irInterner: IrInterningService,
+
+        detachedSymbolTable: SymbolTable,
+        irFactory: IrFactory,
+        anyNType: IrType,
+        unitType: IrType,
+        nothingType: IrType,
+    ) {
         private val dummyFileSymbol = IrFileImpl(
             fileEntry = object : IrFileEntry {
                 override val name: String get() = "<dummy>"
@@ -103,10 +180,11 @@ class NonLinkingIrInlineFunctionDeserializer(
                 override fun getLineAndColumnNumbers(offset: Int): LineAndColumn = shouldNotBeCalled()
             },
             symbol = IrFileSymbolImpl(),
-            packageFqName = FqName("<uninitialized>")
+            packageFqName = FqName("<uninitialized>"),
+            module = IrErrorModuleFragment
         ).symbol
 
-        private val symbolDeserializer = IrSymbolDeserializer(
+        val symbolDeserializer = IrSymbolDeserializer(
             detachedSymbolTable,
             fileReader,
             dummyFileSymbol,
@@ -122,17 +200,16 @@ class NonLinkingIrInlineFunctionDeserializer(
             }
         )
 
-        private val fileEntryDeserializer = FileEntryDeserializer(irInterner)
         private val declarationDeserializer = IrDeclarationDeserializer(
-            unitType = irBuiltIns.unitType,
-            nothingType = irBuiltIns.nothingType,
+            unitType = unitType,
+            nothingType = nothingType,
             symbolTable = detachedSymbolTable,
-            irFactory = irBuiltIns.irFactory,
+            irFactory = irFactory,
             libraryFile = fileReader,
             parent = dummyFileSymbol.owner,
             settings = IrDeserializationSettings(
                 deserializeFunctionBodies = DeserializeFunctionBodies.ONLY_INLINE,
-                nullableAnyAsAnnotationConstructorCallType = irBuiltIns.anyNType,
+                nullableAnyAsAnnotationConstructorCallType = anyNType,
             ),
             symbolDeserializer = symbolDeserializer,
             onDeserializedClass = { _, _ -> },
@@ -142,35 +219,27 @@ class NonLinkingIrInlineFunctionDeserializer(
             fileEntryDeserializer = fileEntryDeserializer,
         )
 
-        /**
-         * Deserialize declarations only on demand. Cache top-level declarations to avoid repetitive deserialization
-         * if the declaration happens to have multiple inline functions.
-         */
-        val reversedSignatureIndex: Map<IdSignature, Int> = run {
-            val fileStream = inlinableFunctionsIr.irFile(0).codedInputStream
-            val fileProto = ProtoFile.parseFrom(fileStream, ExtensionRegistryLite.getEmptyRegistry())
-            fileProto.declarationIdList.associateBy { symbolDeserializer.deserializeIdSignature(it) }
+        fun deserializeInlineFunction(
+            idSigIndex: Int,
+            originalFunctionPackage: IrPackageFragment,
+            originalFunctionModule: IrModuleFragment,
+        ): IrSimpleFunction {
+            val functionProto = fileReader.declaration(idSigIndex)
+
+            val fileEntry = fileEntryDeserializer.fileEntry(fileReader, functionProto.irFunction.preparedInlineFunctionFileEntryId)
+
+            val file = IrFileImpl(
+                symbol = IrFileSymbolImpl(with(originalFunctionPackage.symbol) { runIf(hasDescriptor) { descriptor } }),
+                packageFqName = originalFunctionPackage.packageFqName,
+                fileEntry = fileEntry,
+                module = originalFunctionModule
+            )
+
+            val function = declarationDeserializer.deserializeDeclaration(functionProto, file.startOffset) as IrSimpleFunction
+            function.parent = file
+            file.declarations += function
+
+            return function
         }
-
-        private val deserializedFunctionCache = mutableMapOf<IdSignature, IrSimpleFunction?>()
-
-        fun deserializeInlineFunction(signature: IdSignature, originalFunctionPackage: IrPackageFragment): IrSimpleFunction? =
-            deserializedFunctionCache.getOrPut(signature) {
-                val idSigIndex = reversedSignatureIndex[signature] ?: return@getOrPut null
-                val functionProto = fileReader.declaration(idSigIndex)
-
-                val fileEntry = fileEntryDeserializer.fileEntry(fileReader, functionProto.irFunction.preparedInlineFunctionFileEntryId)
-                val file = IrFileImpl(
-                    symbol = IrFileSymbolImpl(with(originalFunctionPackage.symbol) { runIf(hasDescriptor) { descriptor } }),
-                    packageFqName = originalFunctionPackage.packageFqName,
-                    fileEntry = fileEntry,
-                )
-
-                val function = declarationDeserializer.deserializeDeclaration(functionProto, file.startOffset) as IrSimpleFunction
-                function.parent = file
-                file.declarations += function
-
-                function
-            }
     }
 }

@@ -1,11 +1,13 @@
+import org.gradle.kotlin.dsl.testImplementation
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import kotlin.io.path.readLines
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     application
     kotlin("jvm")
-    id("project-tests-convention")
 }
 
 
@@ -17,6 +19,7 @@ dependencies {
 
     // runtime dependencies for IJ
     runtimeOnly(libs.intellij.fastutil)
+    runtimeOnly(libs.opentelemetry.api)
     runtimeOnly(commonDependency("org.codehaus.woodstox:stax2-api"))
     runtimeOnly(commonDependency("com.fasterxml:aalto-xml"))
 
@@ -28,7 +31,7 @@ dependencies {
 }
 
 projectTests {
-    testTask(jUnitMode = JUnitMode.JUnit5) {
+    testTask {
         workingDir = rootDir
     }
 }
@@ -37,8 +40,8 @@ application {
     mainClass.set("org.jetbrains.kotlin.ide.plugin.dependencies.validator.MainKt")
 }
 
-val projectsDependingOnStableStdlib: Array<String> by rootProject.extra
-val kotlinApiVersionForProjectsDependingOnStableStdlib: String by rootProject.extra
+val projectsDependingOnStableStdlib: Array<String> = CompilerModules.projectsDependingOnStableStdlib
+val kotlinApiVersionForProjectsDependingOnStableStdlib: String = project.providers.gradleProperty("kotlinApiVersionForProjectsDependingOnStableStdlib").get()
 
 tasks.withType<JavaExec> {
     notCompatibleWithConfigurationCache("Uses project in task action")

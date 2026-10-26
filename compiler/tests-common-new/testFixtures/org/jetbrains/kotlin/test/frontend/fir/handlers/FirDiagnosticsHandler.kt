@@ -58,15 +58,10 @@ import org.jetbrains.kotlin.psi.KtQualifiedExpression
 import org.jetbrains.kotlin.resolve.AnalyzingUtils
 import org.jetbrains.kotlin.test.FirParser
 import org.jetbrains.kotlin.test.backend.handlers.assertFileDoesntExist
-import org.jetbrains.kotlin.test.testInfraError
-import org.jetbrains.kotlin.test.directives.AdditionalFilesDirectives
+import org.jetbrains.kotlin.test.directives.*
 import org.jetbrains.kotlin.test.directives.ConfigurationDirectives.METADATA_ONLY_COMPILATION
 import org.jetbrains.kotlin.test.directives.ConfigurationDirectives.SEPARATE_KMP_COMPILATION
-import org.jetbrains.kotlin.test.directives.DiagnosticsDirectives
-import org.jetbrains.kotlin.test.directives.FirDiagnosticsDirectives
 import org.jetbrains.kotlin.test.directives.FirDiagnosticsDirectives.DISABLE_DOUBLE_CHECKING_COMMON_DIAGNOSTICS
-import org.jetbrains.kotlin.test.directives.FirDiagnosticsDirectives.USE_LATEST_LANGUAGE_VERSION
-import org.jetbrains.kotlin.test.directives.LanguageSettingsDirectives
 import org.jetbrains.kotlin.test.directives.model.DirectivesContainer
 import org.jetbrains.kotlin.test.directives.model.SimpleDirective
 import org.jetbrains.kotlin.test.directives.model.singleValue
@@ -76,6 +71,7 @@ import org.jetbrains.kotlin.test.frontend.fir.FirOutputPartForDependsOnModule
 import org.jetbrains.kotlin.test.model.TestFile
 import org.jetbrains.kotlin.test.model.TestModule
 import org.jetbrains.kotlin.test.services.*
+import org.jetbrains.kotlin.test.testInfraError
 import org.jetbrains.kotlin.test.utils.AbstractTwoAttributesMetaInfoProcessor
 import org.jetbrains.kotlin.test.utils.MultiModuleInfoDumper
 import org.jetbrains.kotlin.util.OperatorNameConventions
@@ -90,7 +86,7 @@ class FullDiagnosticsRenderer(private val directive: SimpleDirective) {
 
     fun assertCollectedDiagnostics(testServices: TestServices, expectedExtension: String) {
         val directives = testServices.moduleStructure.allDirectives
-        if (USE_LATEST_LANGUAGE_VERSION in directives) return
+        if (TestDumpDirectives.DUMP_CLASSIFIER in directives) return
 
         val testDataFile = testServices.moduleStructure.originalTestDataFiles.first()
         val expectedFile = testDataFile.parentFile.resolve("${testDataFile.nameWithoutExtension.removeSuffix(".fir")}$expectedExtension")
@@ -476,6 +472,7 @@ private class DebugDiagnosticConsumer(
             KtFakeSourceElementKind.DesugaredTimesAssign,
             KtFakeSourceElementKind.DesugaredDivAssign,
             KtFakeSourceElementKind.DesugaredRemAssign,
+            KtFakeSourceElementKind.FunctionTypeConversion,
         )
 
         private val KtSourceElementKind.isAllowedKindForDebugInfo: Boolean
@@ -501,22 +498,13 @@ private class DebugDiagnosticConsumer(
             return
         }
 
-        val diagnostic = when (sourceElement) {
-            is KtPsiSourceElement -> KtPsiSimpleDiagnostic(
-                sourceElement,
-                factory.severity,
-                factory,
-                factory.defaultPositioningStrategy,
-                DiagnosticContext.Default,
-            )
-            is KtLightSourceElement -> KtLightSimpleDiagnostic(
-                sourceElement,
-                factory.severity,
-                factory,
-                factory.defaultPositioningStrategy,
-                DiagnosticContext.Default,
-            )
-        }
+        val diagnostic = KtSimpleDiagnostic(
+            sourceElement,
+            factory.severity,
+            factory,
+            factory.defaultPositioningStrategy,
+            DiagnosticContext.Default,
+        )
 
         result.add(diagnostic)
     }
@@ -537,24 +525,14 @@ private class DebugDiagnosticConsumer(
             return
         }
 
-        val diagnostic = when (positionedElement) {
-            is KtPsiSourceElement -> KtPsiDiagnosticWithParameters1(
-                positionedElement,
-                argumentFactory(),
-                factory.severity,
-                factory,
-                factory.defaultPositioningStrategy,
-                DiagnosticContext.Default,
-            )
-            is KtLightSourceElement -> KtLightDiagnosticWithParameters1(
-                positionedElement,
-                argumentFactory(),
-                factory.severity,
-                factory,
-                factory.defaultPositioningStrategy,
-                DiagnosticContext.Default,
-            )
-        }
+        val diagnostic = KtDiagnosticWithParameters1(
+            positionedElement,
+            argumentFactory(),
+            factory.severity,
+            factory,
+            factory.defaultPositioningStrategy,
+            DiagnosticContext.Default,
+        )
 
         result.add(diagnostic)
     }
@@ -677,7 +655,7 @@ open class FirDiagnosticCollectorService(val testServices: TestServices) : TestS
 
     private val cache: MutableMap<FirOutputArtifact, DiagnosticsMap> = mutableMapOf()
 
-    open fun getFrontendDiagnosticsForModule(info: FirOutputArtifact): DiagnosticsMap {
+    fun getFrontendDiagnosticsForModule(info: FirOutputArtifact): DiagnosticsMap {
         return cache.getOrPut(info) { computeDiagnostics(info) }
     }
 
@@ -690,7 +668,7 @@ open class FirDiagnosticCollectorService(val testServices: TestServices) : TestS
         return getFrontendDiagnosticsForModule(info).values.any { it.diagnostic.severity == Severity.ERROR }
     }
 
-    private fun computeDiagnostics(info: FirOutputArtifact): ListMultimap<FirFile, DiagnosticWithKmpCompilationMode> {
+    protected open fun computeDiagnostics(info: FirOutputArtifact): DiagnosticsMap {
         val allFiles = info.partsForDependsOnModules.flatMap { it.firFilesByTestFile.values }
         val platformPart = info.partsForDependsOnModules.last()
         val lazyDeclarationResolver = platformPart.session.lazyDeclarationResolver

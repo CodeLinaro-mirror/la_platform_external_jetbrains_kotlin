@@ -23,13 +23,13 @@ KtParameter(31,41): 'val i: Int'
   null
 
 KtTypeReference(38,41): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(38,41): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -37,7 +37,8 @@ KtUserType(38,41): 'Int'
 KtNameReferenceExpression(38,41): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -52,25 +53,25 @@ KtInitializerList(54,57): '(1)'
   null
 
 KtSuperTypeCallEntry(54,57): '(1)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(i: kotlin.Int): EnumWithConstructor
     ]
 
 KtConstructorCalleeExpression(54,54): ''
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(i: kotlin.Int): EnumWithConstructor
     ]
 
 KtTypeReference(54,54): ''
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
 
 KtUserType(54,54): ''
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
@@ -78,7 +79,8 @@ KtUserType(54,54): ''
 KtEnumEntrySuperclassReferenceExpression(54,54): ''
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
@@ -99,25 +101,25 @@ KtInitializerList(76,79): '(2)'
   null
 
 KtSuperTypeCallEntry(76,79): '(2)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(i: kotlin.Int): EnumWithConstructor
     ]
 
 KtConstructorCalleeExpression(76,76): ''
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(i: kotlin.Int): EnumWithConstructor
     ]
 
 KtTypeReference(76,76): ''
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
 
 KtUserType(76,76): ''
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
@@ -125,7 +127,8 @@ KtUserType(76,76): ''
 KtEnumEntrySuperclassReferenceExpression(76,76): ''
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
@@ -154,7 +157,8 @@ KtBlockExpression(100,125): '{'
 KtNameReferenceExpression(114,115): 'i'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val i: kotlin.Int
     ]
@@ -187,13 +191,13 @@ KtBlockExpression(220,254): '{'
   null
 
 KtDotQualifiedExpression(234,244): 'this.baz()'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       baz(<dispatch receiver>: <anonymous>): kotlin.Unit
     ]
 
 KtThisExpression(234,238): 'this'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <anonymous>
     ]
@@ -201,13 +205,14 @@ KtThisExpression(234,238): 'this'
 KtNameReferenceExpression(234,238): 'this'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <anonymous>
     ]
 
 KtCallExpression(239,244): 'baz()'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       baz(<dispatch receiver>: <anonymous>): kotlin.Unit
     ]
@@ -215,7 +220,8 @@ KtCallExpression(239,244): 'baz()'
 KtNameReferenceExpression(239,242): 'baz'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       baz(<dispatch receiver>: <anonymous>): kotlin.Unit
     ]
@@ -233,13 +239,13 @@ KtParameter(274,299): 'with: EnumWithConstructor'
   null
 
 KtTypeReference(280,299): 'EnumWithConstructor'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
 
 KtUserType(280,299): 'EnumWithConstructor'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
@@ -247,7 +253,8 @@ KtUserType(280,299): 'EnumWithConstructor'
 KtNameReferenceExpression(280,299): 'EnumWithConstructor'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
@@ -256,7 +263,7 @@ KtBlockExpression(301,575): '{'
   null
 
 KtDotQualifiedExpression(307,319): 'with.ordinal'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val ordinal: kotlin.Int
     ]
@@ -264,7 +271,8 @@ KtDotQualifiedExpression(307,319): 'with.ordinal'
 KtNameReferenceExpression(307,311): 'with'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       with: EnumWithConstructor
     ]
@@ -272,13 +280,14 @@ KtNameReferenceExpression(307,311): 'with'
 KtNameReferenceExpression(312,319): 'ordinal'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val ordinal: kotlin.Int
     ]
 
 KtDotQualifiedExpression(325,350): 'EnumWithConstructor.Entry'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor.Entry
     ]
@@ -286,7 +295,8 @@ KtDotQualifiedExpression(325,350): 'EnumWithConstructor.Entry'
 KtNameReferenceExpression(325,344): 'EnumWithConstructor'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
@@ -294,19 +304,20 @@ KtNameReferenceExpression(325,344): 'EnumWithConstructor'
 KtNameReferenceExpression(345,350): 'Entry'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor.Entry
     ]
 
 KtDotQualifiedExpression(355,385): 'EnumWithConstructor.Entry.name'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val name: kotlin.String
     ]
 
 KtDotQualifiedExpression(355,380): 'EnumWithConstructor.Entry'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor.Entry
     ]
@@ -314,7 +325,8 @@ KtDotQualifiedExpression(355,380): 'EnumWithConstructor.Entry'
 KtNameReferenceExpression(355,374): 'EnumWithConstructor'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
@@ -322,7 +334,8 @@ KtNameReferenceExpression(355,374): 'EnumWithConstructor'
 KtNameReferenceExpression(375,380): 'Entry'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor.Entry
     ]
@@ -330,13 +343,14 @@ KtNameReferenceExpression(375,380): 'Entry'
 KtNameReferenceExpression(381,385): 'name'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val name: kotlin.String
     ]
 
 KtDotQualifiedExpression(390,423): 'EnumWithConstructor.EntryWithBody'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor.EntryWithBody
     ]
@@ -344,7 +358,8 @@ KtDotQualifiedExpression(390,423): 'EnumWithConstructor.EntryWithBody'
 KtNameReferenceExpression(390,409): 'EnumWithConstructor'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
@@ -352,19 +367,20 @@ KtNameReferenceExpression(390,409): 'EnumWithConstructor'
 KtNameReferenceExpression(410,423): 'EntryWithBody'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor.EntryWithBody
     ]
 
 KtDotQualifiedExpression(428,463): 'EnumWithConstructor.EntryWithBody.i'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val i: kotlin.Int
     ]
 
 KtDotQualifiedExpression(428,461): 'EnumWithConstructor.EntryWithBody'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor.EntryWithBody
     ]
@@ -372,7 +388,8 @@ KtDotQualifiedExpression(428,461): 'EnumWithConstructor.EntryWithBody'
 KtNameReferenceExpression(428,447): 'EnumWithConstructor'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]
@@ -380,7 +397,8 @@ KtNameReferenceExpression(428,447): 'EnumWithConstructor'
 KtNameReferenceExpression(448,461): 'EntryWithBody'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor.EntryWithBody
     ]
@@ -388,13 +406,14 @@ KtNameReferenceExpression(448,461): 'EntryWithBody'
 KtNameReferenceExpression(462,463): 'i'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val i: kotlin.Int
     ]
 
 KtDotQualifiedExpression(469,499): 'EnumWithoutConstructor.entries'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val entries: kotlin.enums.EnumEntries<EnumWithoutConstructor>
     ]
@@ -402,7 +421,8 @@ KtDotQualifiedExpression(469,499): 'EnumWithoutConstructor.entries'
 KtNameReferenceExpression(469,491): 'EnumWithoutConstructor'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithoutConstructor
     ]
@@ -410,13 +430,14 @@ KtNameReferenceExpression(469,491): 'EnumWithoutConstructor'
 KtNameReferenceExpression(492,499): 'entries'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val entries: kotlin.enums.EnumEntries<EnumWithoutConstructor>
     ]
 
 KtDotQualifiedExpression(504,532): 'EnumWithoutConstructor.Entry'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithoutConstructor.Entry
     ]
@@ -424,7 +445,8 @@ KtDotQualifiedExpression(504,532): 'EnumWithoutConstructor.Entry'
 KtNameReferenceExpression(504,526): 'EnumWithoutConstructor'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithoutConstructor
     ]
@@ -432,13 +454,14 @@ KtNameReferenceExpression(504,526): 'EnumWithoutConstructor'
 KtNameReferenceExpression(527,532): 'Entry'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithoutConstructor.Entry
     ]
 
 KtDotQualifiedExpression(537,573): 'EnumWithoutConstructor.EntryWithBody'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithoutConstructor.EntryWithBody
     ]
@@ -446,7 +469,8 @@ KtDotQualifiedExpression(537,573): 'EnumWithoutConstructor.EntryWithBody'
 KtNameReferenceExpression(537,559): 'EnumWithoutConstructor'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithoutConstructor
     ]
@@ -454,7 +478,8 @@ KtNameReferenceExpression(537,559): 'EnumWithoutConstructor'
 KtNameReferenceExpression(560,573): 'EntryWithBody'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithoutConstructor.EntryWithBody
     ]

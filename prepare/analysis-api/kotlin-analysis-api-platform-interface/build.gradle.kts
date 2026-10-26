@@ -1,6 +1,8 @@
-import org.jetbrains.kotlin.build.foreign.CheckForeignClassUsageTask
+import org.jetbrains.kotlin.build.foreign.registerForeignClassUsageTasks
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     `java-library`
     id("kotlin-git.gradle-build-conventions.foreign-class-usage-checker")
     id("analysis-api-artifact")
@@ -14,11 +16,15 @@ dependencies {
 
     // Used by KotlinOpenTelemetryProvider
     api(libs.opentelemetry.api)
-
-    embedded(project(":analysis:analysis-api-platform-interface")) { isTransitive = false }
 }
 
-val checkForeignClassUsage by tasks.registering(CheckForeignClassUsageTask::class) {
+analysisApiArtifact {
+    content {
+        project(":analysis:analysis-api-platform-interface")
+    }
+}
+
+registerForeignClassUsageTasks {
     classes.from(tasks.jar)
     classpath.from(configurations.runtimeClasspath)
     missingClasspathEntriesOutputFile = file("api/analysis-api-platform-interface.classpath-issues")

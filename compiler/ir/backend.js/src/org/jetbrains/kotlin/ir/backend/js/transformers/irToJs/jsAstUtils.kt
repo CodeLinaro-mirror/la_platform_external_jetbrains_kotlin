@@ -13,17 +13,15 @@ import org.jetbrains.kotlin.backend.common.lower.BOUND_VALUE_PARAMETER
 import org.jetbrains.kotlin.ir.IrElement
 import org.jetbrains.kotlin.ir.IrFileEntry
 import org.jetbrains.kotlin.ir.UNDEFINED_OFFSET
+import org.jetbrains.kotlin.ir.backend.js.EffectsKind
 import org.jetbrains.kotlin.ir.backend.js.JsLoweredDeclarationOrigin
 import org.jetbrains.kotlin.ir.backend.js.JsStatementOrigins
 import org.jetbrains.kotlin.ir.backend.js.checkers.JsKlibErrors
+import org.jetbrains.kotlin.ir.backend.js.effects
 import org.jetbrains.kotlin.ir.backend.js.ir.isBridge
-import org.jetbrains.kotlin.ir.backend.js.lower.ENUM_ENTRIES_INITIALIZER_ORIGIN
-import org.jetbrains.kotlin.ir.backend.js.lower.SecondaryConstructorLowering
-import org.jetbrains.kotlin.ir.backend.js.lower.WebCallableReferenceLowering
+import org.jetbrains.kotlin.ir.backend.js.lower.*
 import org.jetbrains.kotlin.ir.backend.js.lower.coroutines.isProxyParameterWithDefaultForExportedSuspendFunction
 import org.jetbrains.kotlin.ir.backend.js.lower.coroutines.shouldBeCompiledAsGenerator
-import org.jetbrains.kotlin.ir.backend.js.lower.isBoxParameter
-import org.jetbrains.kotlin.ir.backend.js.lower.isEs6ConstructorReplacement
 import org.jetbrains.kotlin.ir.backend.js.sourceMapsInfo
 import org.jetbrains.kotlin.ir.backend.js.utils.*
 import org.jetbrains.kotlin.ir.declarations.*
@@ -32,7 +30,6 @@ import org.jetbrains.kotlin.ir.irAttribute
 import org.jetbrains.kotlin.ir.symbols.IrFunctionSymbol
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
 import org.jetbrains.kotlin.ir.util.*
-import org.jetbrains.kotlin.ir.util.isVararg
 import org.jetbrains.kotlin.ir.visitors.acceptChildrenVoid
 import org.jetbrains.kotlin.ir.visitors.acceptVoid
 import org.jetbrains.kotlin.js.backend.ast.*
@@ -43,13 +40,10 @@ import org.jetbrains.kotlin.js.common.isValidES5Identifier
 import org.jetbrains.kotlin.js.config.SourceMapNamesPolicy
 import org.jetbrains.kotlin.js.config.SourceMapSourceEmbedding
 import org.jetbrains.kotlin.js.config.compileLambdasAsEs6ArrowFunctions
-import org.jetbrains.kotlin.js.parser.sourcemaps.SourceMap
-import org.jetbrains.kotlin.js.parser.sourcemaps.SourceMapError
-import org.jetbrains.kotlin.js.parser.sourcemaps.SourceMapLocationRemapper
-import org.jetbrains.kotlin.js.parser.sourcemaps.SourceMapParser
-import org.jetbrains.kotlin.js.parser.sourcemaps.SourceMapSuccess
+import org.jetbrains.kotlin.js.parser.sourcemaps.*
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.JsStandardClassIds
+import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.util.OperatorNameConventions
 import org.jetbrains.kotlin.utils.addToStdlib.runIf
@@ -85,25 +79,25 @@ fun <T : JsNode> IrWhen.toJsNode(
         }
     }
 
-fun jsElementAccess(name: String, receiver: JsExpression?): JsExpression =
+fun jsElementAccess(name: String, receiver: JsExpression?): JsAssignableExpression =
     jsElementAccess(JsName(name, false), receiver)
 
 fun JsExpression.putIntoVariableWitName(name: JsName): JsVars {
     return JsVars(JsVars.Variant.Var, JsVars.JsVar(name, this))
 }
 
-fun jsElementAccess(name: JsName, computedName: JsExpression?, receiver: JsExpression?): JsExpression =
+fun jsElementAccess(name: JsName, computedName: JsExpression?, receiver: JsExpression?): JsAssignableExpression =
     computedName?.let { JsArrayAccess(receiver, it) }
         ?: jsElementAccess(name, receiver)
 
-fun jsElementAccess(name: JsName, receiver: JsExpression?): JsExpression =
+fun jsElementAccess(name: JsName, receiver: JsExpression?): JsAssignableExpression =
     if (receiver == null || name.ident.isValidES5Identifier()) {
         JsNameRef(name, receiver)
     } else {
         JsArrayAccess(receiver, JsStringLiteral(name.ident))
     }
 
-fun jsAssignment(left: JsExpression, right: JsExpression) = JsBinaryOperation(JsBinaryOperator.ASG, left, right)
+fun jsAssignment(left: JsAssignableExpression, right: JsExpression) = JsAssignmentOperation.Simple(left, right)
 
 fun prototypeOf(classNameRef: JsExpression, context: JsStaticContext) =
     JsInvocation(
@@ -151,9 +145,9 @@ fun IrFunction.getJsCode(): JsFunction? {
         return it
     }
 
-    parseJsFromAnnotation(this, JsStandardClassIds.Annotations.JsOutlinedFunction)
+    parseJsFromAnnotation(this, JsStandardClassIds.Annotations.JsOutlinedFunction, "jsFunctionExpression")
         ?.let { [annotation, parsedJsFunction] ->
-            val sourceMap = (annotation.arguments[1] as? IrConst)?.value as? String
+            val sourceMap = annotation.getConstArgument<String>("sourceMap")
             val parsedSourceMap = sourceMap?.let { parseSourceMap(it, fileOrNull, annotation) }
             if (parsedSourceMap != null) {
                 val remapper = SourceMapLocationRemapper(parsedSourceMap)
@@ -163,7 +157,7 @@ fun IrFunction.getJsCode(): JsFunction? {
             return parsedJsFunction
         }
 
-    parseJsFromAnnotation(this, JsStandardClassIds.Annotations.JsFun)
+    parseJsFromAnnotation(this, JsStandardClassIds.Annotations.JsFun, "code")
         ?.let { [_, parsedJsFunction] ->
             cachedOutlinedJsCode = parsedJsFunction
             return parsedJsFunction
@@ -171,10 +165,10 @@ fun IrFunction.getJsCode(): JsFunction? {
     return null
 }
 
-private fun parseJsFromAnnotation(declaration: IrDeclaration, annotationClassId: ClassId): Pair<IrConstructorCall, JsFunction>? {
+private fun parseJsFromAnnotation(declaration: IrDeclaration, annotationClassId: ClassId, annotationParam: String): Pair<IrAnnotation, JsFunction>? {
     val annotation = declaration.getAnnotation(annotationClassId.asSingleFqName())
         ?: return null
-    val jsCode = annotation.arguments[0]
+    val jsCode = annotation.argumentMapping[Name.identifier(annotationParam)]
         ?: compilationException("@${annotationClassId.shortClassName} annotation must contain the JS code argument", annotation)
     val statements = translateJsCodeIntoStatementList(jsCode, declaration)
         ?: compilationException("Could not parse JS code", annotation)
@@ -187,7 +181,7 @@ private fun parseJsFromAnnotation(declaration: IrDeclaration, annotationClassId:
 }
 
 context(reportingContext: ErrorReportingContext)
-private fun parseSourceMap(sourceMap: String, file: IrFile?, annotation: IrConstructorCall): SourceMap? {
+private fun parseSourceMap(sourceMap: String, file: IrFile?, annotation: IrAnnotation): SourceMap? {
     if (sourceMap.isEmpty()) return null
     return when (val result = SourceMapParser.parse(sourceMap)) {
         is SourceMapSuccess -> result.value
@@ -257,7 +251,17 @@ fun translateFunction(
 
     check(!declaration.isSuspend) { "All Suspend functions should be lowered" }
 
+    declaration.effects?.compute()?.let {
+        function.sideEffects = it.toJs()
+    }
+
     return function
+}
+
+fun EffectsKind.toJs() = when (this) {
+    EffectsKind.PURE -> SideEffectKind.PURE
+    EffectsKind.READ -> SideEffectKind.DEPENDS_ON_STATE
+    EffectsKind.WRITE -> SideEffectKind.AFFECTS_STATE
 }
 
 private fun isFunctionTypeInvoke(receiver: JsExpression?, call: IrCall): Boolean {
@@ -586,8 +590,8 @@ object JsAstUtils {
         return JsBinaryOperation(JsBinaryOperator.REF_EQ, arg1, arg2)
     }
 
-    fun assignment(left: JsExpression, right: JsExpression): JsBinaryOperation {
-        return JsBinaryOperation(JsBinaryOperator.ASG, left, right)
+    fun assignment(left: JsAssignableExpression, right: JsExpression): JsAssignmentOperation.Simple {
+        return JsAssignmentOperation.Simple(left, right)
     }
 
     fun sum(left: JsExpression, right: JsExpression): JsBinaryOperation {
@@ -635,8 +639,8 @@ private inline fun <T : JsNode> T.addSourceInfoIfNeed(
     val sourceMapsInfo = context.staticContext.backendContext.sourceMapsInfo ?: return
     val originalName = useNameOf?.originalNameForUseInSourceMap(sourceMapsInfo.namesPolicy)
     val location = context.getStartLocationForIrElement(node, originalName) ?: return
-    val isNodeFromCurrentModule = context.currentInlineFunction?.fileOrNull?.module?.descriptor?.let { moduleOfCurrentFunction ->
-        moduleOfCurrentFunction == context.staticContext.backendContext.module
+    val isNodeFromCurrentModule = context.currentInlineFunction?.fileOrNull?.module?.let { moduleOfCurrentFunction ->
+        moduleOfCurrentFunction == context.staticContext.backendContext.irModule
     } ?: true
 
     // TODO maybe it's better to fix in JsExpressionStatement
@@ -715,9 +719,18 @@ private fun IrDeclarationWithName.originalNameForUseInSourceMap(policy: SourceMa
             return it.owner.originalNameForUseInSourceMap(policy)
         }
 
-        is IrFunction -> if (policy == SourceMapNamesPolicy.FULLY_QUALIFIED_NAMES) {
-            fqNameWhenAvailable?.let {
-                return it.asString()
+        is IrFunction -> {
+            this.originalFqName?.let {
+                return if (policy == SourceMapNamesPolicy.FULLY_QUALIFIED_NAMES) {
+                    it.asString()
+                } else {
+                    it.shortNameOrSpecial().asString()
+                }
+            }
+            if (policy == SourceMapNamesPolicy.FULLY_QUALIFIED_NAMES) {
+                fqNameWhenAvailable?.let {
+                    return it.asString()
+                }
             }
         }
 
@@ -765,7 +778,7 @@ private val debugFriendlyOrigins: Set<IrDeclarationOrigin> = hashSetOf(
     AbstractSuspendFunctionsLowering.DECLARATION_ORIGIN_COROUTINE_IMPL_INVOKE,
     ENUM_ENTRIES_INITIALIZER_ORIGIN,
     SecondaryConstructorLowering.SECONDARY_CONSTRUCTOR_INIT_ORIGIN,
-    JsLoweredDeclarationOrigin.JS_SHADOWED_EXPORT
+    WebStaticInitializersDeclarationLowering.STATIC_CLASS_INITIALIZER
 )
 
 val IrDeclaration.isInlinedCode: Boolean

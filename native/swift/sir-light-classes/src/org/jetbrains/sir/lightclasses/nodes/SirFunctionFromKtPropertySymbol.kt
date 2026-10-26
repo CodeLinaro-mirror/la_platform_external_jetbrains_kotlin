@@ -16,10 +16,12 @@ import org.jetbrains.kotlin.sir.SirDeclarationParent
 import org.jetbrains.kotlin.sir.SirFixity
 import org.jetbrains.kotlin.sir.SirFunction
 import org.jetbrains.kotlin.sir.SirFunctionBody
+import org.jetbrains.kotlin.sir.SirGetterFunction
 import org.jetbrains.kotlin.sir.SirModality
 import org.jetbrains.kotlin.sir.SirModule
 import org.jetbrains.kotlin.sir.SirOrigin
 import org.jetbrains.kotlin.sir.SirParameter
+import org.jetbrains.kotlin.sir.SirSetterFunction
 import org.jetbrains.kotlin.sir.SirType
 import org.jetbrains.kotlin.sir.SirVisibility
 import org.jetbrains.kotlin.sir.providers.SirSession
@@ -35,15 +37,17 @@ import org.jetbrains.kotlin.sir.util.unavailableTypes
 import org.jetbrains.kotlin.sir.util.replaceOrAddPropagatedUnavailability
 import org.jetbrains.kotlin.utils.addToStdlib.ifTrue
 import org.jetbrains.sir.lightclasses.SirFromKtSymbol
-import org.jetbrains.sir.lightclasses.extensions.documentation
 import org.jetbrains.sir.lightclasses.extensions.lazyWithSessions
 import org.jetbrains.sir.lightclasses.extensions.sirModality
 import org.jetbrains.sir.lightclasses.extensions.withSessions
+import org.jetbrains.sir.lightclasses.utils.KDocElements
 import org.jetbrains.sir.lightclasses.utils.OverrideStatus
 import org.jetbrains.sir.lightclasses.utils.baseBridgeName
 import org.jetbrains.sir.lightclasses.utils.computeIsOverride
+import org.jetbrains.sir.lightclasses.utils.addDocumentationVisibility
 import org.jetbrains.sir.lightclasses.utils.selfType
 import org.jetbrains.sir.lightclasses.utils.translateContextParameters
+import org.jetbrains.sir.lightclasses.utils.translateDocumentation
 import org.jetbrains.sir.lightclasses.utils.translateExtensionParameter
 import org.jetbrains.sir.lightclasses.utils.translateParameters
 import org.jetbrains.sir.lightclasses.utils.translateReturnType
@@ -51,27 +55,45 @@ import org.jetbrains.sir.lightclasses.utils.translatedAttributes
 import kotlin.getValue
 import kotlin.lazy
 
+internal class SirGetterFunctionFromKtSymbol(
+    override val ktPropertySymbol: KaPropertySymbol,
+    override val ktSymbol: KaPropertyGetterSymbol,
+    override val sirSession: SirSession,
+) : SirFunctionFromKtPropertySymbol(), SirGetterFunction {
+    override val getter: SirGetterFunctionFromKtSymbol get() = this
+    override var setter: SirSetterFunctionFromKtSymbol? = null
+}
+
+internal class SirSetterFunctionFromKtSymbol(
+    override val ktPropertySymbol: KaPropertySymbol,
+    override val ktSymbol: KaPropertySetterSymbol,
+    override val sirSession: SirSession,
+    override val getter: SirGetterFunctionFromKtSymbol,
+) : SirFunctionFromKtPropertySymbol(), SirSetterFunction {
+    override val setter: SirSetterFunctionFromKtSymbol get() = this
+}
+
 /**
  * Kotlin extension property accessors in Swift
  */
-internal class SirFunctionFromKtPropertySymbol(
-    val ktPropertySymbol: KaPropertySymbol,
-    override val ktSymbol: KaPropertyAccessorSymbol,
-    override val sirSession: SirSession,
-) : SirFunction(), SirFromKtSymbol<KaPropertyAccessorSymbol> {
+internal sealed class SirFunctionFromKtPropertySymbol : SirFunction(), SirFromKtSymbol<KaPropertyAccessorSymbol> {
+    abstract val ktPropertySymbol: KaPropertySymbol
 
     override val visibility: SirVisibility = SirVisibility.PUBLIC
     override val origin: SirOrigin by lazy {
         KotlinPropertyAccessorOrigin(ktSymbol, ktPropertySymbol)
     }
-    override val name: String by lazyWithSessions {
+    val variableName: String by lazyWithSessions {
+        ktPropertySymbol.sirDeclarationName()
+    }
+    override val name: String by lazy {
         val prefix = when (ktSymbol) {
             is KaPropertyGetterSymbol -> "get"
             is KaPropertySetterSymbol -> "set"
         }
-        prefix + ktPropertySymbol.sirDeclarationName().replaceFirstChar { it.titlecase() }
+        prefix + variableName.replaceFirstChar { it.titlecase() }
     }
-    private val contextParameters: Pair<SirParameter, List<SirParameter>>? by lazy {
+    internal val contextParameters: Pair<SirParameter, List<SirParameter>>? by lazy {
         translateContextParameters()
     }
     override val contextParameter: SirParameter? get() = contextParameters?.first
@@ -84,8 +106,11 @@ internal class SirFunctionFromKtPropertySymbol(
     override val returnType: SirType by lazy {
         translateReturnType()
     }
+    private val kdocElements: KDocElements? by lazyWithSessions {
+        KDocElements(this)
+    }
     override val documentation: String? by lazyWithSessions {
-        ktPropertySymbol.documentation()
+        translateDocumentation(kdocElements)
     }
 
     override var parent: SirDeclarationParent
@@ -121,6 +146,7 @@ internal class SirFunctionFromKtPropertySymbol(
                     add(returnType)
                 }.flatMap { it.unavailableTypes }
             }
+            addDocumentationVisibility(kdocElements)
         }
     }
 

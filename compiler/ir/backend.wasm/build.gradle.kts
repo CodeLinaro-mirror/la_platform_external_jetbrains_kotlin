@@ -1,11 +1,12 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
 }
 
 dependencies {
     api(project(":compiler:cli-base"))
     api(project(":compiler:util"))
-    implementation(project(":compiler:frontend"))
     api(project(":compiler:ir.tree"))
     api(project(":compiler:ir.backend.common"))
     api(project(":compiler:ir.inline"))
@@ -15,6 +16,7 @@ dependencies {
     api(project(":compiler:backend.js"))
     api(project(":wasm:wasm.ir"))
 
+    implementation(project(":compiler:frontend.common-psi"))
     implementation(project(":wasm:wasm.frontend"))
     implementation(project(":wasm:wasm.config"))
     implementation(project(":core:compiler.common.wasm"))

@@ -366,7 +366,7 @@ private fun newTypeParameterList(parent: StubElement<*>, parameters: List<Pair<S
 }
 
 private fun createJavaFileStub(packageFqName: FqName, psiManager: PsiManager): PsiJavaFileStub {
-    val javaFileStub = PsiJavaFileStubImpl(packageFqName.asString(), /*compiled = */true)
+    val javaFileStub = PsiJavaFileStubImpl(/* file = */ null, /* languageLevel = */ null, /*compiled = */true)
     javaFileStub.psiFactory = ClsStubPsiFactory.INSTANCE
 
     val fakeFile = object : ClsFileImpl(DummyHolderViewProvider(psiManager)) {
@@ -391,11 +391,11 @@ private fun ConeKotlinType.mapToCanonicalString(session: FirSession): String {
     return when (this) {
         is ConeClassLikeType -> mapToCanonicalString(session)
         is ConeTypeVariableType, is ConeFlexibleType, is ConeCapturedType,
-        is ConeDefinitelyNotNullType, is ConeIntersectionType, is ConeStubType, is ConeIntegerLiteralType ->
+        is ConeDefinitelyNotNullType, is ConeIntersectionType, is ConeStubType, is ConeIntegerLiteralType, is ConeUnionType ->
             errorWithAttachment("Unexpected type: ${this::class.java}") {
                 withConeTypeEntry("type", this@mapToCanonicalString)
             }
-        is ConeLookupTagBasedType -> lookupTag.name.asString()
+        is ConeTypeParameterType -> lookupTag.name.asString()
     }
 }
 

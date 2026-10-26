@@ -16,7 +16,11 @@
 
 package org.jetbrains.kotlin.jvm.compiler
 
+import com.intellij.openapi.Disposable
+import org.jetbrains.kotlin.CoreEnvironmentDeprecation
 import org.jetbrains.kotlin.builtins.KotlinBuiltIns
+import org.jetbrains.kotlin.cli.jvm.compiler.EnvironmentConfigFiles
+import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
 import org.jetbrains.kotlin.descriptors.findClassAcrossModuleDependencies
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
@@ -27,24 +31,21 @@ import org.jetbrains.kotlin.resolve.scopes.findFirstFunction
 import org.jetbrains.kotlin.test.ConfigurationKind
 import org.jetbrains.kotlin.test.KotlinTestUtils
 import org.jetbrains.kotlin.test.TestJdkKind
-import org.jetbrains.kotlin.test.testFramework.KtUsefulTestCase
+import org.jetbrains.kotlin.test.testFramework.runWithDisposable
 import org.jetbrains.kotlin.test.util.KtTestUtil
 import org.jetbrains.kotlin.types.FlexibleType
 import org.jetbrains.kotlin.types.TypeConstructorSubstitution
 import org.jetbrains.kotlin.types.lowerIfFlexible
 import org.jetbrains.kotlin.types.typeUtil.asTypeProjection
 import org.jetbrains.kotlin.types.upperIfFlexible
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
-class MemoryOptimizationsTest : KtUsefulTestCase() {
-    fun testBasicFlexibleTypeCase() {
+class MemoryOptimizationsTest {
+    @Test
+    fun testBasicFlexibleTypeCase(): Unit = runWithDisposable { testRootDisposable ->
         @Suppress("DEPRECATION_ERROR")
-        val moduleDescriptor = JvmResolveUtil.analyze(
-            KotlinTestUtils.createEnvironmentWithJdkAndNullabilityAnnotationsFromIdea(
-                testRootDisposable,
-                ConfigurationKind.ALL,
-                TestJdkKind.FULL_JDK
-            )
-        ).moduleDescriptor
+        val moduleDescriptor = JvmResolveUtil.analyze(createEnvironment(testRootDisposable)).moduleDescriptor
 
         val appendableClass =
             moduleDescriptor.findClassAcrossModuleDependencies(ClassId.topLevel(FqName("java.lang.Appendable")))!!
@@ -63,7 +64,8 @@ class MemoryOptimizationsTest : KtUsefulTestCase() {
         assertTrue(parameterType.lowerIfFlexible() === upperBound.makeNullableAsSpecified(false))
     }
 
-    fun testSubstitutorDoNotRecreateUnchangedDescriptor() {
+    @Test
+    fun testSubstitutorDoNotRecreateUnchangedDescriptor(): Unit = runWithDisposable { testRootDisposable ->
         val text =
             """
                 |package test
@@ -72,11 +74,7 @@ class MemoryOptimizationsTest : KtUsefulTestCase() {
                 |}
                 """.trimMargin()
 
-        val environment =
-            KotlinTestUtils
-                .createEnvironmentWithJdkAndNullabilityAnnotationsFromIdea(
-                    testRootDisposable, ConfigurationKind.ALL, TestJdkKind.FULL_JDK
-                )
+        val environment = createEnvironment(testRootDisposable)
 
         @Suppress("DEPRECATION_ERROR")
         val moduleDescriptor =
@@ -106,4 +104,12 @@ class MemoryOptimizationsTest : KtUsefulTestCase() {
 
         assertTrue(foo.original !== foo)
     }
+
+    @OptIn(CoreEnvironmentDeprecation::class)
+    private fun createEnvironment(disposable: Disposable): KotlinCoreEnvironment =
+        KotlinCoreEnvironment.createForTests(
+            disposable,
+            KotlinTestUtils.newConfiguration(ConfigurationKind.ALL, TestJdkKind.FULL_JDK, KtTestUtil.getAnnotationsJar()),
+            EnvironmentConfigFiles.JVM_CONFIG_FILES,
+        )
 }

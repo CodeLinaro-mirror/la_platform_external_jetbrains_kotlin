@@ -1,11 +1,12 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
 }
 
 dependencies {
-    api(project(":core:metadata.jvm"))
-    api(project(":core:deserialization.common"))
     api(project(":core:deserialization.common.jvm"))
+    api(project(":compiler:frontend.common"))
     api(project(":compiler:psi:psi-api"))
     api(project(":core:compiler.common.jvm"))
     compileOnly(intellijCore())

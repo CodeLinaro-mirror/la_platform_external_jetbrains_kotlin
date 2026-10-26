@@ -13,7 +13,7 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.types.*
 import org.jetbrains.kotlin.name.StandardClassIds
 
-internal class SuperTypeApproximator {
+internal class SuperTypeApproximator(private val config: TypeScriptExportConfig) {
     private data class ClassWithAppliedArguments(val classSymbol: KaClassLikeSymbol, val appliedArguments: List<KaTypeProjection>)
 
     private val typeCaches = hashMapOf<ClassWithAppliedArguments, Set<KaType>>()
@@ -48,8 +48,8 @@ internal class SuperTypeApproximator {
         val klass = type.expandedSymbol ?: return
         val packageFqName = klass.classId?.packageFqName ?: return
         when {
-            type.isAnyType || packageFqName.startsWith(StandardClassIds.BASE_JS_PACKAGE) -> return
-            klass.isEffectivelyExported(includingImplicitExport = true) || klass.isExportableExternalClass -> add(type)
+            type.classId == KaStandardTypeClassIds.ANY || packageFqName.startsWith(StandardClassIds.BASE_JS_PACKAGE) -> return
+            klass.isEffectivelyExported(config, includingImplicitExport = true) || klass.isExportableExternalClass -> add(type)
             else -> collectSuperTypesTransitiveHierarchy(type)
         }
     }

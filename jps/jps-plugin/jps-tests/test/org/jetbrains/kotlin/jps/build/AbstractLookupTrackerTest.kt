@@ -6,7 +6,6 @@
 package org.jetbrains.kotlin.jps.build
 
 import com.intellij.testFramework.RunAll
-import com.intellij.testFramework.UsefulTestCase
 import com.intellij.util.ThrowableRunnable
 import org.jetbrains.kotlin.TestWithWorkingDir
 import org.jetbrains.kotlin.build.JvmSourceRoot
@@ -32,13 +31,18 @@ import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.test.TestDataAssertions
 import org.jetbrains.kotlin.test.kotlinPathsForDistDirectoryForTests
+import org.jetbrains.kotlin.test.testFramework.KtUsefulTestCase.assertSameLinesWithFile
 import org.jetbrains.kotlin.utils.PathUtil
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.BeforeEach
 import java.io.*
 
 abstract class AbstractJvmLookupTrackerTest : AbstractLookupTrackerTest() {
 
     private val sourceToOutputMapping = hashMapOf<File, MutableSet<File>>()
 
+    @BeforeEach
     override fun setUp() {
         super.setUp()
         sourceToOutputMapping.clear()
@@ -66,10 +70,6 @@ abstract class AbstractJvmLookupTrackerTest : AbstractLookupTrackerTest() {
         }
     }
 
-    open fun configureAdditionalArgs(args: K2JVMCompilerArguments) {
-        args.useFirLT = false
-    }
-
     override fun runCompiler(filesToCompile: Iterable<File>, env: JpsCompilerEnvironment): Any? {
         val moduleFile = makeModuleFile(
             name = "test",
@@ -86,8 +86,9 @@ abstract class AbstractJvmLookupTrackerTest : AbstractLookupTrackerTest() {
             disableDefaultScriptingPlugin = true
             buildFile = moduleFile.canonicalPath
             reportOutputFiles = true
+            @Suppress("DEPRECATION")
+            useFirLT = false
         }
-        configureAdditionalArgs(args)
         val argsArray = ArgumentUtils.convertArgumentsToStringList(args).toTypedArray()
 
         try {
@@ -118,6 +119,7 @@ abstract class AbstractLookupTrackerTest : TestWithWorkingDir() {
     protected open var filterBuiltins = false
     protected open var distinguishPackageAndClassLookups = true
 
+    @BeforeEach
     override fun setUp() {
         super.setUp()
         srcDir = File(workingDir, "src").apply { mkdirs() }
@@ -125,6 +127,7 @@ abstract class AbstractLookupTrackerTest : TestWithWorkingDir() {
         enableICFixture.setUp()
     }
 
+    @AfterEach
     override fun tearDown() {
         RunAll(
             ThrowableRunnable { enableICFixture.tearDown() },
@@ -139,7 +142,7 @@ abstract class AbstractLookupTrackerTest : TestWithWorkingDir() {
     protected open val buildLogFinder: BuildLogFinder
         get() = BuildLogFinder(isGradleEnabled = false)
 
-    fun doTest(path: String) {
+    fun runTest(path: String) {
         val sb = StringBuilder()
         fun StringBuilder.indentln(string: String) {
             appendLine("  $string")
@@ -196,7 +199,7 @@ abstract class AbstractLookupTrackerTest : TestWithWorkingDir() {
         }
 
         buildLogFinder.findBuildLog(testDir)?.let { expectedBuildLog ->
-            UsefulTestCase.assertSameLinesWithFile(expectedBuildLog.canonicalPath, sb.toString())
+            assertSameLinesWithFile(expectedBuildLog.canonicalPath, sb.toString())
         }
 
         assertEquals(steps.size + 1, filesToLookups.size)

@@ -5,9 +5,6 @@
 -dontprocesskotlinmetadata
 -dontpreverify
 
-# Sic! Remove after 'KT-84911' is fixed
--ignorewarnings
-
 # Keep everything — we only want the classpath completeness check
 -keep class ** { *; }
 
@@ -25,11 +22,18 @@
 -dontwarn gnu.trove.TObjectHashingStrategy
 -dontwarn kotlinx.coroutines.debug.DebugProbes
 
+# Section after upgrade to SDK 261
+# Some JDK 1.8 intellij modules illegally use List.removeLast()
+# com.intellij.java.syntax.parser.JavaDocParser was hijacked to fix exceptions in some CliTestGenerated
+# for the remaining two is not known, if the usages are dangerous
+# com.intellij.ide.plugins.PluginDescriptorLoader, com.intellij.platform.eel.path.ArrayListEelAbsolutePath
+-dontwarn java.util.List
+# Used by some intellij classes, e.g. by com.intellij.platform.syntax.extensions.impl.ExtensionRegistryHolderJvmKt
+# In fact we don't need this one in runtime
+-dontwarn fleet.util.multiplatform.Actual
+
 # Used in script compilation (refineCompilationConfiguration.kt), requires intellij-analysis
 -dontwarn com.intellij.openapi.vfs.LocalFileSystem
-
-# Used in REPL
--dontwarn org.jline.**
 
 # Warnings in Guava on broken 'MethodHandle's
 -dontwarn com.google.common.hash.Hashing$Crc32cMethodHandles
@@ -57,3 +61,9 @@
 
 # Other
 -dontwarn java.lang.invoke.MethodHandle
+-dontwarn kotlin.internal.ThrowNoWhenBranchMatchedExceptionKt # Warning: ...: can't find referenced class kotlin.internal.ThrowNoWhenBranchMatchedExceptionKt
+
+# Multiplatform parsing section
+# Is not supposed to be used in AA scenarios, so not important here
+-dontwarn fleet.com.intellij.multiplatform.util.fastutil.ints.**
+-dontwarn org.jetbrains.kotlin.kmp.parser.utils.**

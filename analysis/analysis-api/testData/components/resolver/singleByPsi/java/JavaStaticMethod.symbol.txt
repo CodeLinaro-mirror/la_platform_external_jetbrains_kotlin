@@ -1,7 +1,8 @@
-KtNameReferenceExpression(589,592): 'bar'
+KtNameReferenceExpression(522,525): 'bar'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       pkg/Foo.bar(): kotlin.Unit
     ]

@@ -7,7 +7,8 @@ KtPackageDirective(27,39): 'package main'
 KtNameReferenceExpression(35,39): 'main'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main
     ]
@@ -24,7 +25,8 @@ KtDotQualifiedExpression(48,63): 'test.expectsFoo'
 KtNameReferenceExpression(48,52): 'test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test
     ]
@@ -32,7 +34,8 @@ KtNameReferenceExpression(48,52): 'test'
 KtNameReferenceExpression(53,63): 'expectsFoo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/expectsFoo(foo: test.Foo): kotlin.Unit
     ]
@@ -49,7 +52,8 @@ KtDotQualifiedExpression(71,79): 'test.Foo'
 KtNameReferenceExpression(71,75): 'test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test
     ]
@@ -57,7 +61,8 @@ KtNameReferenceExpression(71,75): 'test'
 KtNameReferenceExpression(76,79): 'Foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo
     ]
@@ -65,7 +70,8 @@ KtNameReferenceExpression(76,79): 'Foo'
 KtNameReferenceExpression(80,83): 'BAR'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo.BAR
     ]
@@ -80,7 +86,7 @@ KtBlockExpression(97,129): '{'
   null
 
 KtCallExpression(103,127): 'expectsFoo(test.Foo.BAR)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/expectsFoo(foo: test.Foo): kotlin.Unit
     ]
@@ -88,7 +94,8 @@ KtCallExpression(103,127): 'expectsFoo(test.Foo.BAR)'
 KtNameReferenceExpression(103,113): 'expectsFoo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/expectsFoo(foo: test.Foo): kotlin.Unit
     ]
@@ -100,7 +107,7 @@ KtValueArgument(114,126): 'test.Foo.BAR'
   null
 
 KtDotQualifiedExpression(114,126): 'test.Foo.BAR'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo.BAR
     ]
@@ -111,7 +118,8 @@ KtDotQualifiedExpression(114,122): 'test.Foo'
 KtNameReferenceExpression(114,118): 'test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test
     ]
@@ -119,7 +127,8 @@ KtNameReferenceExpression(114,118): 'test'
 KtNameReferenceExpression(119,122): 'Foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo
     ]
@@ -127,7 +136,8 @@ KtNameReferenceExpression(119,122): 'Foo'
 KtNameReferenceExpression(123,126): 'BAR'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo.BAR
     ]

@@ -101,6 +101,7 @@ class StatsCalculator(val reportsData: ReportsData) {
         var irPreLoweringStats: Time = Time.ZERO
         var irSerializationStats: Time = Time.ZERO
         var klibWritingStats: Time = Time.ZERO
+        var klibMetadataWritingStats: Time = Time.ZERO
         var irLinkingStats: Time = Time.ZERO
         var irLoweringStats: Time = Time.ZERO
         var backendStats: Time = Time.ZERO
@@ -109,6 +110,7 @@ class StatsCalculator(val reportsData: ReportsData) {
         var findKotlinClassStats: SideStats = SideStats.EMPTY
         val gcStats = mutableMapOf<String, Pair<GarbageCollectionStats, Long>>()
         var jitTimeMillis: Long = 0
+        var measuredCpuAndUserTime = true
 
         for (moduleStats in this) {
             if (name == null) {
@@ -139,6 +141,7 @@ class StatsCalculator(val reportsData: ReportsData) {
             irPreLoweringStats += moduleStats.irPreLoweringStats
             irSerializationStats += moduleStats.irSerializationStats
             klibWritingStats += moduleStats.klibWritingStats
+            klibMetadataWritingStats += moduleStats.klibMetadataWritingStats
             irLinkingStats += moduleStats.irLinkingStats
             irLoweringStats += moduleStats.irLoweringStats
             backendStats += moduleStats.backendStats
@@ -158,6 +161,7 @@ class StatsCalculator(val reportsData: ReportsData) {
                     ) to count + 1
             }
             jitTimeMillis += moduleStats.jitTimeMillis ?: 0
+            measuredCpuAndUserTime = measuredCpuAndUserTime && moduleStats.measuredCpuAndUserTime
         }
 
         fun getStats(total: Boolean): UnitStats {
@@ -170,12 +174,14 @@ class StatsCalculator(val reportsData: ReportsData) {
                 hasErrors = hasErrors,
                 filesCount = filesCount.let { if (total) it else it / size }.toInt(),
                 linesCount = linesCount.let { if (total) it else it / size }.toInt(),
+                measuredCpuAndUserTime = measuredCpuAndUserTime,
                 initStats = initStats.let { if (total) it else it / size },
                 analysisStats = analysisStats.let { if (total) it else it / size },
                 translationToIrStats = translationToIrStats.let { if (total) it else it / size },
                 irPreLoweringStats = irPreLoweringStats.let { if (total) it else it / size },
                 irSerializationStats = irSerializationStats.let { if (total) it else it / size },
                 klibWritingStats = klibWritingStats.let { if (total) it else it / size },
+                klibMetadataWritingStats = klibMetadataWritingStats.let { if (total) it else it / size },
                 irLinkingStats = irLinkingStats.let { if (total) it else it / size },
                 irLoweringStats = irLoweringStats.let { if (total) it else it / size },
                 backendStats = backendStats.let { if (total) it else it / size },

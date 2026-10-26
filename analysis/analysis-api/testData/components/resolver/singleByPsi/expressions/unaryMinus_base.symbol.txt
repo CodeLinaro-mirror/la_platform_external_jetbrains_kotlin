@@ -1,7 +1,8 @@
 KtNameReferenceExpression(192,200): 'variable'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       var variable: MyClass
     ]

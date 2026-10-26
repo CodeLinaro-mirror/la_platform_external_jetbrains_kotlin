@@ -5,10 +5,10 @@
 
 package org.jetbrains.kotlin.incremental.classpathDiff
 
+import com.google.common.io.ByteStreams
 import org.jetbrains.kotlin.build.report.metrics.*
 import org.jetbrains.kotlin.buildtools.api.jvm.ClassSnapshotGranularity
 import org.jetbrains.kotlin.incremental.classpathDiff.impl.*
-import org.jetbrains.kotlin.konan.file.use
 import java.io.Closeable
 import java.io.File
 import java.util.zip.ZipFile
@@ -24,7 +24,8 @@ object ClasspathEntrySnapshotter {
 
     data class Settings(
         val granularity: ClassSnapshotGranularity,
-        val parseInlinedLocalClasses: Boolean
+        val parseInlinedLocalClasses: Boolean,
+        val expandTypeAliases: Boolean,
     )
 
     private val DEFAULT_CLASS_FILTER = { unixStyleRelativePath: String, isDirectory: Boolean ->
@@ -127,8 +128,14 @@ private class JarReader(jar: File) : DirectoryOrJarReader {
     }
 
     override fun readBytes(unixStyleRelativePath: String): ByteArray {
-        return zipFile.getInputStream(zipFile.getEntry(unixStyleRelativePath)).use {
-            it.readBytes()
+        val entry = zipFile.getEntry(unixStyleRelativePath)
+        return zipFile.getInputStream(entry).use { input ->
+            if (entry.size == -1L) { // Allowed by spec, only achieved synthetically
+                return@use input.readBytes()
+            }
+            val bytes = ByteArray(Math.toIntExact(entry.size))
+            ByteStreams.readFully(input, bytes)
+            bytes
         }
     }
 

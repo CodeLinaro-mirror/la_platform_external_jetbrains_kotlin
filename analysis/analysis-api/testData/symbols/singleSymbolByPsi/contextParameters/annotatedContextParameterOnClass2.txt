@@ -1,4 +1,5 @@
 KaContextParameterSymbol:
+  anchorPsi: KtParameter
   annotations: [
     Anno()
       psi: KtAnnotationEntry
@@ -6,6 +7,7 @@ KaContextParameterSymbol:
       psi: KtAnnotationEntry
   ]
   callableId: null
+  contextParameters: []
   contextReceivers: []
   isActual: false
   isCompanion: false
@@ -18,6 +20,8 @@ KaContextParameterSymbol:
   modality: FINAL
   name: parameter1
   origin: SOURCE
+  psi: KtParameter
+  realPsi: KtParameter
   receiverParameter: null
   returnType: KaUsualClassType:
     annotations: [
@@ -26,6 +30,7 @@ KaContextParameterSymbol:
     ]
     typeArguments: []
     type: @R|Anno|()  kotlin/String
+  typeParameters: []
   visibility: PUBLIC
   getContainingFileSymbol: KaFileSymbol(annotatedContextParameterOnClass2.kt)
   getContainingJvmClassName: null

@@ -4,16 +4,13 @@
  */
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
-    id("project-tests-convention")
     id("java-test-fixtures")
 }
 
-repositories {
-    mavenLocal()
-}
-
-val composeCompilerPlugin by configurations.creating
+val composeCompilerPlugin = configurations.create("composeCompilerPlugin")
 
 dependencies {
     testFixturesImplementation(intellijCore())
@@ -27,7 +24,6 @@ dependencies {
     testFixturesApi(project(":compiler:fir:resolve"))
     testFixturesApi(project(":compiler:fir:providers"))
     testFixturesApi(project(":compiler:fir:semantics"))
-    testFixturesApi(project(":compiler:fir:dump"))
     testFixturesApi(platform(libs.junit.bom))
     testFixturesApi(libs.junit.jupiter.api)
     testRuntimeOnly(libs.junit.jupiter.engine)
@@ -37,9 +33,10 @@ dependencies {
 
     composeCompilerPlugin(project(":plugins:compose-compiler-plugin:compiler-hosted")) { isTransitive = false }
 
-    val asyncProfilerClasspath = project.findProperty("fir.bench.async.profiler.classpath") as? String
-    if (asyncProfilerClasspath != null) {
-        testRuntimeOnly(files(*asyncProfilerClasspath.split(File.pathSeparatorChar).toTypedArray()))
+    // Used by modularized-tests
+    val asyncProfilerClasspath = project.providers.gradleProperty("fir.bench.async.profiler.classpath")
+    if (asyncProfilerClasspath.isPresent) {
+        testRuntimeOnly(files(*asyncProfilerClasspath.get().split(File.pathSeparatorChar).toTypedArray()))
     }
 }
 
@@ -56,20 +53,21 @@ optInToK1Deprecation()
 
 projectTests {
     testTask(
-        minHeapSizeMb = 8192,
-        maxHeapSizeMb = 8192,
-        reservedCodeCacheSizeMb = 512,
-        jUnitMode = JUnitMode.JUnit5,
-        javaLauncher = JdkMajorVersion.JDK_1_8
+        minHeapSize = testMaxHeapSizeHuge,
+        maxHeapSize = testMaxHeapSizeHuge,
+        reservedCodeCacheSize = 512.MiB,
+        javaLauncher = JdkMajorVersion.JDK_1_8,
+        garbageCollector = null // explicitly not selecting any GC as the 'fir.modularized.jvm.args' is expected to provide such settings
     ) {
         dependsOn(":dist", ":plugins:compose-compiler-plugin:compiler-hosted:jar")
         systemProperties(providers.gradlePropertiesPrefixedBy("fir.").get())
         this.workingDir = rootDir
         systemProperty("fir.bench.compose.plugin.classpath", composeCompilerPlugin.asPath)
-        val argsExt = this.project.findProperty("fir.modularized.jvm.args") as? String
-        if (argsExt != null) {
+        // Used by modularized-tests kotlin-compiler-modularized-tests-teamcity/files/mt2025/.teamcity/projects/infrastructure/ModularizedTestStep.kt
+        val modularizedJvmArgs = project.providers.gradleProperty("fir.modularized.jvm.args")
+        if (modularizedJvmArgs.isPresent) {
             val paramRegex = "([^\"]\\S*|\".+?\")\\s*".toRegex()
-            this.jvmArgs(paramRegex.findAll(argsExt).map<MatchResult, String> { it.groupValues[1] }.toList<String>())
+            this.jvmArgs(paramRegex.findAll(modularizedJvmArgs.get()).map<MatchResult, String> { it.groupValues[1] }.toList<String>())
         }
         systemProperties["junit.jupiter.execution.parallel.enabled"] = true
     }

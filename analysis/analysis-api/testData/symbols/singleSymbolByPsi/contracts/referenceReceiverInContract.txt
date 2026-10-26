@@ -1,4 +1,5 @@
 KaNamedFunctionSymbol:
+  anchorPsi: KtNamedFunction
   annotations: [
     kotlin/OptIn(markerClass = [kotlin.contracts.ExperimentalContracts::class])
       psi: KtAnnotationEntry
@@ -12,8 +13,10 @@ KaNamedFunctionSymbol:
         KaContractExplicitParameterValue:
           symbol:
             KaReceiverParameterSymbol:
+              anchorPsi: KtTypeReference
               annotations: []
               callableId: null
+              contextParameters: []
               contextReceivers: []
               isActual: false
               isCompanion: false
@@ -27,6 +30,8 @@ KaNamedFunctionSymbol:
               name: <receiver>
               origin: SOURCE
               owningCallableSymbol: KaNamedFunctionSymbol(/referenceReceiverInContract)
+              psi: KtTypeReference
+              realPsi: KtTypeReference
               receiverParameter: null
               returnType: KaFunctionType:
                 annotations: []
@@ -37,6 +42,7 @@ KaNamedFunctionSymbol:
                     type: kotlin/Unit
                 ]
                 type: () -> kotlin/Unit
+              typeParameters: []
               visibility: PUBLIC
               getContainingFileSymbol: KaFileSymbol(referenceReceiverInContract.kt)
               getContainingJvmClassName: ReferenceReceiverInContractKt
@@ -63,9 +69,13 @@ KaNamedFunctionSymbol:
   modality: FINAL
   name: referenceReceiverInContract
   origin: SOURCE
+  psi: KtNamedFunction
+  realPsi: KtNamedFunction
   receiverParameter: KaReceiverParameterSymbol:
+    anchorPsi: KtTypeReference
     annotations: []
     callableId: null
+    contextParameters: []
     contextReceivers: []
     isActual: false
     isCompanion: false
@@ -79,6 +89,8 @@ KaNamedFunctionSymbol:
     name: <receiver>
     origin: SOURCE
     owningCallableSymbol: KaNamedFunctionSymbol(/referenceReceiverInContract)
+    psi: KtTypeReference
+    realPsi: KtTypeReference
     receiverParameter: null
     returnType: KaFunctionType:
       annotations: []
@@ -89,6 +101,7 @@ KaNamedFunctionSymbol:
           type: kotlin/Unit
       ]
       type: () -> kotlin/Unit
+    typeParameters: []
     visibility: PUBLIC
     getContainingFileSymbol: KaFileSymbol(referenceReceiverInContract.kt)
     getContainingJvmClassName: ReferenceReceiverInContractKt
@@ -108,4 +121,5 @@ KaNamedFunctionSymbol:
   getContainingModule: KaSourceModule "Sources of main"
   deprecation: null
   returnValueStatus: Unspecified
+  javaMethodName: referenceReceiverInContract
   importableFqName: referenceReceiverInContract

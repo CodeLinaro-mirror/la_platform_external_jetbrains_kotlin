@@ -1,7 +1,8 @@
 KtNameReferenceExpression(48,53): 'Value'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       Value
     ]

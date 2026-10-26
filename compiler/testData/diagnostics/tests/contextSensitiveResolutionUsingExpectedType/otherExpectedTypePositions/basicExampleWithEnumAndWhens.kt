@@ -1,6 +1,5 @@
-// RUN_PIPELINE_TILL: BACKEND
+// RUN_PIPELINE_TILL: CODEGEN
 // ISSUE: KT-75316
-// LANGUAGE: +ContextSensitiveResolutionUsingExpectedType
 
 enum class Problem {
     CONNECTION, AUTHENTICATION, DATABASE, UNKNOWN

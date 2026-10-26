@@ -35,6 +35,10 @@ class KotlinBuildProperties internal constructor(
         it.property(name).map { it.trim().toIntOrNull() }
     }
 
+    fun versionsProperty(name: String): Provider<String> = propertiesBuildService.flatMap {
+        it.versionsProperty("versions.$name")
+    }
+
     val isInIdeaSync: Provider<Boolean> = propertiesBuildService.flatMap {
         it.systemProperty("idea.sync.active").toBoolean()
     }
@@ -82,6 +86,11 @@ class KotlinBuildProperties internal constructor(
      * Nullable
      */
     val defaultSnapshotVersion: Provider<String> = stringProperty("defaultSnapshotVersion")
+
+    val buildNumber: Provider<String> = stringProperty("build.number").orElse(defaultSnapshotVersion)
+    val kotlinVersion: Provider<String> = stringProperty("deployVersion").map { deploySnapshotStr ->
+        if (deploySnapshotStr != "default.snapshot") deploySnapshotStr else defaultSnapshotVersion.get()
+    }.orElse(buildNumber)
 
     /**
      * Nullable
@@ -136,6 +145,15 @@ class KotlinBuildProperties internal constructor(
     val isCacheRedirectorEnabled: Provider<Boolean> = booleanProperty("cacheRedirectorEnabled")
 
     val verificationTasksDisabled: Provider<Boolean> = booleanProperty("kotlin.build.disable.verification.tasks")
+
+    /** Disables the "Re-generation needed!" check of code generators on TeamCity. Used during version branching, see KT-88942. */
+    val regenerationCheckDisabled: Provider<Boolean> = booleanProperty("kotlin.build.disable.regeneration.check")
+
+    val jarCompression: Boolean get() = booleanProperty("kotlin.build.jar.compression", isTeamcityBuild).get()
+
+    val hideExtraTestTasksInGradleIntegrationTests: Provider<Boolean> = booleanProperty("kotlin.test.gradle.it.hide.extra.tasks")
+
+    val kgpTestCoverageEnabled: Provider<Boolean> = booleanProperty("kgp.jacoco.enabled", false)
 
     private fun Provider<String>.toBoolean(defaultValue: Boolean = false): Provider<Boolean> = map {
         if (it.isEmpty()) return@map true // has property without value means 'true'

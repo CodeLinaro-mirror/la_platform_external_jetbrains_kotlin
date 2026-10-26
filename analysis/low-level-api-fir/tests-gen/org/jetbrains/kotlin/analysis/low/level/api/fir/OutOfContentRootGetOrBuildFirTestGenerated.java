@@ -192,6 +192,30 @@ public class OutOfContentRootGetOrBuildFirTestGenerated extends AbstractOutOfCon
     }
 
     @Test
+    @TestMetadata("annotationArgumentWithMismatchedBooleanConst.kt")
+    public void testAnnotationArgumentWithMismatchedBooleanConst() {
+      run("annotationArgumentWithMismatchedBooleanConst.kt");
+    }
+
+    @Test
+    @TestMetadata("annotationArgumentWithMismatchedCharConst.kt")
+    public void testAnnotationArgumentWithMismatchedCharConst() {
+      run("annotationArgumentWithMismatchedCharConst.kt");
+    }
+
+    @Test
+    @TestMetadata("annotationArgumentWithMismatchedIntConst.kt")
+    public void testAnnotationArgumentWithMismatchedIntConst() {
+      run("annotationArgumentWithMismatchedIntConst.kt");
+    }
+
+    @Test
+    @TestMetadata("annotationArgumentWithMismatchedNullableStringConst.kt")
+    public void testAnnotationArgumentWithMismatchedNullableStringConst() {
+      run("annotationArgumentWithMismatchedNullableStringConst.kt");
+    }
+
+    @Test
     @TestMetadata("annotationInsideWhereClass.kt")
     public void testAnnotationInsideWhereClass() {
       run("annotationInsideWhereClass.kt");
@@ -225,6 +249,12 @@ public class OutOfContentRootGetOrBuildFirTestGenerated extends AbstractOutOfCon
     @TestMetadata("annotationOnEnumEntry.kt")
     public void testAnnotationOnEnumEntry() {
       run("annotationOnEnumEntry.kt");
+    }
+
+    @Test
+    @TestMetadata("annotationOnExplicitBackingField.kt")
+    public void testAnnotationOnExplicitBackingField() {
+      run("annotationOnExplicitBackingField.kt");
     }
 
     @Test
@@ -1184,6 +1214,12 @@ public class OutOfContentRootGetOrBuildFirTestGenerated extends AbstractOutOfCon
     }
 
     @Test
+    @TestMetadata("explicitBackingField.kt")
+    public void testExplicitBackingField() {
+      run("explicitBackingField.kt");
+    }
+
+    @Test
     @TestMetadata("initializerConflict.kt")
     public void testInitializerConflict() {
       run("initializerConflict.kt");
@@ -1308,6 +1344,12 @@ public class OutOfContentRootGetOrBuildFirTestGenerated extends AbstractOutOfCon
     }
 
     @Test
+    @TestMetadata("entryInFullValueClassDestructuring.kt")
+    public void testEntryInFullValueClassDestructuring() {
+      run("entryInFullValueClassDestructuring.kt");
+    }
+
+    @Test
     @TestMetadata("entryUnderscoreInDestructuringDeclaration.kt")
     public void testEntryUnderscoreInDestructuringDeclaration() {
       run("entryUnderscoreInDestructuringDeclaration.kt");
@@ -1317,6 +1359,12 @@ public class OutOfContentRootGetOrBuildFirTestGenerated extends AbstractOutOfCon
     @TestMetadata("entryUnderscoreInDestructuringDeclarationParameterInLambda.kt")
     public void testEntryUnderscoreInDestructuringDeclarationParameterInLambda() {
       run("entryUnderscoreInDestructuringDeclarationParameterInLambda.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClassDestructuring.kt")
+    public void testFullValueClassDestructuring() {
+      run("fullValueClassDestructuring.kt");
     }
   }
 
@@ -1451,6 +1499,12 @@ public class OutOfContentRootGetOrBuildFirTestGenerated extends AbstractOutOfCon
     @TestMetadata("incExpression.kt")
     public void testIncExpression() {
       run("incExpression.kt");
+    }
+
+    @Test
+    @TestMetadata("insideExplicitBackingFieldInitializer.kt")
+    public void testInsideExplicitBackingFieldInitializer() {
+      run("insideExplicitBackingFieldInitializer.kt");
     }
 
     @Test
@@ -2140,6 +2194,12 @@ public class OutOfContentRootGetOrBuildFirTestGenerated extends AbstractOutOfCon
     }
 
     @Test
+    @TestMetadata("explicitBackingFieldType.kt")
+    public void testExplicitBackingFieldType() {
+      run("explicitBackingFieldType.kt");
+    }
+
+    @Test
     @TestMetadata("functionWithDeprecatedJavaClass.kt")
     public void testFunctionWithDeprecatedJavaClass() {
       run("functionWithDeprecatedJavaClass.kt");
@@ -2421,6 +2481,18 @@ public class OutOfContentRootGetOrBuildFirTestGenerated extends AbstractOutOfCon
     @TestMetadata("fileAnnotationList.kt")
     public void testFileAnnotationList() {
       run("fileAnnotationList.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClass.kt")
+    public void testFullValueClass() {
+      run("fullValueClass.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueObject.kt")
+    public void testFullValueObject() {
+      run("fullValueObject.kt");
     }
 
     @Test

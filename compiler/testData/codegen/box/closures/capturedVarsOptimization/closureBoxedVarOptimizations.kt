@@ -1,12 +1,14 @@
 // WORKS_WHEN_VALUE_CLASS
-// LANGUAGE: +JvmInlineMultiFieldValueClasses
 // WITH_STDLIB
 // ^ Because kotlin.jvm.JvmInline is not in the minimized stdlib for some reason
 
 // FILECHECK_STAGE: CStubs
 
-// EXPECT_GENERATED_JS: function=captureVarInInlineLambda;captureVarInLocalClassInInlineLambda;captureValueClassVar;captureValueClassVar$lambda expect=closureBoxedVarOptimizations.js TARGET_BACKENDS=JS_IR
-// EXPECT_GENERATED_JS: function=captureVarInInlineLambda;captureVarInLocalClassInInlineLambda;captureValueClassVar;captureValueClassVar$lambda expect=closureBoxedVarOptimizations.es6.js TARGET_BACKENDS=JS_IR_ES6
+// EXPECT_GENERATED_JS: function=captureVarInInlineLambda;captureVarInLocalClassInInlineLambda;captureValueClassVar;captureValueClassVar$lambda expect=closureBoxedVarOptimizations.js TARGET_BACKENDS=JS_IR IGNORED_MODES=GENERATE_INLINE_ANONYMOUS_FUNCTIONS
+// EXPECT_GENERATED_JS: function=captureVarInInlineLambda;captureVarInLocalClassInInlineLambda;captureValueClassVar;captureValueClassVar$lambda expect=closureBoxedVarOptimizations.es6.js TARGET_BACKENDS=JS_IR_ES6 IGNORED_MODES=GENERATE_INLINE_ANONYMOUS_FUNCTIONS
+
+// EXPECT_GENERATED_JS: function=captureVarInInlineLambda;captureVarInLocalClassInInlineLambda;captureValueClassVar expect=closureBoxedVarOptimizations.inlineAnonymousFunctions.js TARGET_BACKENDS=JS_IR TARGET_MODES=GENERATE_INLINE_ANONYMOUS_FUNCTIONS
+// EXPECT_GENERATED_JS: function=captureVarInInlineLambda;captureVarInLocalClassInInlineLambda;captureValueClassVar expect=closureBoxedVarOptimizations.inlineAnonymousFunctions.es6.js TARGET_BACKENDS=JS_IR_ES6 TARGET_MODES=GENERATE_INLINE_ANONYMOUS_FUNCTIONS
 
 // CHECK_BYTECODE_TEXT
 // NO_CHECK_LAMBDA_INLINING

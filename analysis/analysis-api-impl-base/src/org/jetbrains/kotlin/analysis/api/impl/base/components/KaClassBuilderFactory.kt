@@ -5,16 +5,14 @@
 
 package org.jetbrains.kotlin.analysis.api.impl.base.components
 
-import com.intellij.psi.PsiElement
 import org.jetbrains.kotlin.analysis.api.KaImplementationDetail
 import org.jetbrains.kotlin.analysis.api.compilation.KaCompiledClassHandler
-import org.jetbrains.kotlin.backend.jvm.extensions.JvmIrDeclarationOrigin
 import org.jetbrains.kotlin.codegen.ClassBuilder
 import org.jetbrains.kotlin.codegen.ClassBuilderFactory
 import org.jetbrains.kotlin.codegen.DelegatingClassBuilder
 import org.jetbrains.kotlin.codegen.DelegatingClassBuilderFactory
 import org.jetbrains.kotlin.ir.PsiSourceManager
-import org.jetbrains.kotlin.resolve.jvm.diagnostics.JvmDeclarationOrigin
+import org.jetbrains.kotlin.ir.declarations.IrClass
 
 @KaImplementationDetail
 class KaClassBuilderFactory private constructor(
@@ -32,19 +30,18 @@ class KaClassBuilderFactory private constructor(
         }
     }
 
-    override fun newClassBuilder(origin: JvmDeclarationOrigin): DelegatingClassBuilder {
+    override fun newClassBuilder(origin: IrClass?): DelegatingClassBuilder {
         val delegateClassBuilder = delegateFactory.newClassBuilder(origin)
 
         return object : DelegatingClassBuilder() {
             override fun getDelegate(): ClassBuilder = delegateClassBuilder
 
             override fun defineClass(
-                psi: PsiElement?, version: Int, access: Int, name: String, signature: String?, superName: String,
-                interfaces: Array<out String?>,
+                version: Int, access: Int, name: String, signature: String?, superName: String, interfaces: Array<out String?>,
             ) {
-                val element = (origin as? JvmIrDeclarationOrigin)?.declaration?.let(PsiSourceManager::findPsiElement)
+                val element = origin?.let(PsiSourceManager::findPsiElement)
                 compiledClassHandler.handleClassDefinition(element?.containingFile, name)
-                super.defineClass(psi, version, access, name, signature, superName, interfaces)
+                super.defineClass(version, access, name, signature, superName, interfaces)
             }
         }
     }

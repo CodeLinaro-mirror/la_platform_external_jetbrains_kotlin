@@ -7,12 +7,11 @@ package org.jetbrains.kotlin.commonizer.konan
 
 import org.jetbrains.kotlin.commonizer.ModulesProvider
 import org.jetbrains.kotlin.commonizer.ModulesProvider.ModuleInfo
+import org.jetbrains.kotlin.commonizer.cli.Logger
 import org.jetbrains.kotlin.library.SerializedMetadata
 import org.jetbrains.kotlin.library.components.metadata
 import org.jetbrains.kotlin.library.metadata.parseModuleHeader
 import org.jetbrains.kotlin.library.metadataVersion
-import org.jetbrains.kotlin.metadata.deserialization.MetadataVersion
-import org.jetbrains.kotlin.util.Logger
 
 internal class DefaultModulesProvider private constructor(
     libraries: Collection<NativeLibrary>,
@@ -67,6 +66,7 @@ internal class DefaultModulesProvider private constructor(
         val metadata = library.metadata
 
         val moduleHeader = metadata.moduleHeaderData
+
         val fragmentNames = parseModuleHeader(moduleHeader).packageFragmentNameList.toSet()
         val fragments = fragmentNames.map { fragmentName ->
             val partNames = metadata.getPackageFragmentNames(fragmentName)

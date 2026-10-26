@@ -1,4 +1,6 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("generated-sources")
 }
@@ -17,4 +19,4 @@ sourceSets {
 
 optInToK1Deprecation()
 
-generatedConfigurationKeys("WasmConfigurationKeys")
+generatedConfigurationKeys("WasmConfigurationKeys", dependOnTaskOutput = true)

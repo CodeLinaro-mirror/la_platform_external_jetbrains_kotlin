@@ -7,7 +7,8 @@ KtPackageDirective(0,9): 'package r'
 KtNameReferenceExpression(8,9): 'r'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       r
     ]
@@ -34,13 +35,13 @@ KtParameter(33,43): 'val x: Int'
   null
 
 KtTypeReference(40,43): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
 
 KtUserType(40,43): 'Int'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -48,7 +49,8 @@ KtUserType(40,43): 'Int'
 KtNameReferenceExpression(40,43): 'Int'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Int
     ]
@@ -63,13 +65,13 @@ KtParameterList(66,68): '()'
   null
 
 KtConstructorDelegationCall(70,78): 'this(10)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(x: kotlin.Int): r.A.B
     ]
 
 KtConstructorDelegationReferenceExpression(70,74): 'this'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(x: kotlin.Int): r.A.B
     ]

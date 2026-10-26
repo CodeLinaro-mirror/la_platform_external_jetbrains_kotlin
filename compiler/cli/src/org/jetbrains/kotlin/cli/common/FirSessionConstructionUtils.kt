@@ -18,7 +18,6 @@ import org.jetbrains.kotlin.fir.resolve.providers.impl.FirBuiltinSyntheticFuncti
 import org.jetbrains.kotlin.fir.resolve.providers.impl.syntheticFunctionInterfacesSymbolProvider
 import org.jetbrains.kotlin.fir.session.*
 import org.jetbrains.kotlin.fir.session.AbstractFirMetadataSessionFactory.JarMetadataProviderComponents
-import org.jetbrains.kotlin.fir.session.environment.AbstractProjectFileSearchScope
 import org.jetbrains.kotlin.library.KotlinLibrary
 import org.jetbrains.kotlin.load.kotlin.PackageAndMetadataPartProvider
 import org.jetbrains.kotlin.name.Name
@@ -29,13 +28,18 @@ import org.jetbrains.kotlin.platform.konan.NativePlatforms
 import org.jetbrains.kotlin.platform.wasm.WasmPlatforms
 import org.jetbrains.kotlin.platform.wasm.WasmTarget
 import org.jetbrains.kotlin.psi.KtFile
-import org.jetbrains.kotlin.resolve.multiplatform.hmppModuleName
-import org.jetbrains.kotlin.resolve.multiplatform.isCommonSource
+import org.jetbrains.kotlin.psi.KtImplementationDetail
+import org.jetbrains.kotlin.psi.hmppModuleName
+import org.jetbrains.kotlin.psi.isCommonSource
+import org.jetbrains.kotlin.jvm.environment.JvmClasspath
 import org.jetbrains.kotlin.utils.addToStdlib.shouldNotBeCalled
 import org.jetbrains.kotlin.wasm.config.WasmConfigurationKeys
 import org.jetbrains.kotlin.wasm.config.wasmTarget
 
+@OptIn(KtImplementationDetail::class)
 val isCommonSourceForPsi: (KtFile) -> Boolean = { it.isCommonSource == true }
+
+@OptIn(KtImplementationDetail::class)
 val fileBelongsToModuleForPsi: (KtFile, String) -> Boolean = { file, moduleName -> file.hmppModuleName == moduleName }
 
 val GroupedKtSources.isCommonSourceForLt: (KtSourceFile) -> Boolean
@@ -170,7 +174,7 @@ private fun <F> prepareKlibSessions(
                 init = sessionConfigurator,
             )
         },
-        additionalProvidersForMetadataLibrarySessionsInHmppMode = { session, moduleDataProvider, scopeProvider, libraries ->
+        additionalProvidersForMetadataLibrarySessionsInHmppMode = { session, moduleDataProvider, scopeProvider, libraries, _, _ ->
             sessionFactory.createAdditionalDependencyProviders(session, moduleDataProvider, scopeProvider, libraries)
         },
     )
@@ -187,14 +191,14 @@ fun <F> prepareMetadataSessions(
     projectEnvironment: VfsBasedProjectEnvironment,
     rootModuleName: Name,
     extensionRegistrars: List<FirExtensionRegistrar>,
-    librariesScope: AbstractProjectFileSearchScope,
+    librariesClasspath: JvmClasspath,
     libraryList: DependencyListForCliModule,
     resolvedLibraries: List<KotlinLibrary>,
     isCommonSource: (F) -> Boolean,
     fileBelongsToModule: (F, String) -> Boolean,
     incrementalCompilationContext: IncrementalCompilationContext?,
 ): List<SessionWithSources<F>> {
-    val packagePartProvider = projectEnvironment.getPackagePartProvider(librariesScope) as PackageAndMetadataPartProvider
+    val packagePartProvider = projectEnvironment.getPackagePartProvider(librariesClasspath) as PackageAndMetadataPartProvider
     val languageVersionSettings = configuration.languageVersionSettings
     val targetPlatform = configuration.targetPlatform ?: CommonPlatforms.defaultCommonPlatform
     val sessionFactory = FirMetadataSessionFactory(targetPlatform)
@@ -203,7 +207,10 @@ fun <F> prepareMetadataSessions(
             FirJvmSessionFactory.Context(
                 configuration,
                 projectEnvironment,
-                librariesScope,
+                librariesClasspath,
+                // A metadata compilation builds no Java facade: this context only registers the JVM session
+                // components, `FirMetadataSessionFactory` never calls `FirJvmSessionFactory.create*Session`.
+                NoJavaInterop,
                 registerJvmDeserializationExtension = false,
             )
         },
@@ -228,7 +235,7 @@ fun <F> prepareMetadataSessions(
                 extensionRegistrars,
                 JarMetadataProviderComponents(
                     packagePartProvider,
-                    librariesScope,
+                    librariesClasspath,
                     projectEnvironment,
                 ),
                 resolvedLibraries,
@@ -281,10 +288,10 @@ object SessionConstructionUtils {
         isScript: (F) -> Boolean,
         fileBelongsToModule: (F, String) -> Boolean,
         createMetadataSessionFactoryContextForHmppCommonLibrarySession: () -> AbstractFirMetadataSessionFactory.Context,
+        additionalProvidersForMetadataLibrarySessionsInHmppMode: AdditionalProvidersSupplierForHmpp? = null,
         createSharedLibrarySession: () -> FirSession,
-        createLibrarySession: (sharedLibrarySession: FirSession) -> FirSession,
+        createLibrarySession: (sharedLibrarySession: FirSession) -> Unit,
         createSourceSession: FirSessionProducer,
-        additionalProvidersForMetadataLibrarySessionsInHmppMode: AdditionalProvidersSupplier? = null,
     ): List<SessionWithSources<F>> {
         val languageVersionSettings = configuration.languageVersionSettings
         val [scripts, nonScriptFiles] = when (configuration.dontCreateSeparateSessionForScripts) {
@@ -316,7 +323,8 @@ object SessionConstructionUtils {
                 listOf(
                     createSingleSession(
                         nonScriptFiles, rootModuleName, libraryList, targetPlatform,
-                        sessionConfigurator, createSourceSession
+                        sessionConfigurator, createSourceSession,
+                        metadataCompilationMode = metadataCompilationMode
                     )
                 )
             }
@@ -366,7 +374,8 @@ object SessionConstructionUtils {
                 libraryList.moduleDataProvider
             ),
             targetPlatform,
-            sessionConfigurator, createSourceSession
+            sessionConfigurator, createSourceSession,
+            metadataCompilationMode = false
         )
 
     private fun <F> createSingleSession(
@@ -376,6 +385,7 @@ object SessionConstructionUtils {
         targetPlatform: TargetPlatform,
         sessionConfigurator: FirSessionConfigurator.() -> Unit,
         sourceSessionProducer: FirSessionProducer,
+        metadataCompilationMode: Boolean,
     ): SessionWithSources<F> {
         val platformModuleData = FirSourceModuleData(
             rootModuleName,
@@ -383,6 +393,7 @@ object SessionConstructionUtils {
             libraryList.dependsOnDependencies,
             libraryList.friendDependencies,
             targetPlatform,
+            isCommon = metadataCompilationMode,
         )
 
         val session = sourceSessionProducer.createSession(platformModuleData, kmpModuleKind = KmpModuleKind.SingleModule) {
@@ -497,7 +508,7 @@ object SessionConstructionUtils {
         fileBelongsToModule: (F, String) -> Boolean,
         createMetadataSessionFactoryContextForHmppCommonLibrarySession: () -> AbstractFirMetadataSessionFactory.Context,
         createFirSession: FirSessionProducer,
-        additionalProvidersForMetadataLibrarySessions: AdditionalProvidersSupplier?,
+        additionalProvidersForMetadataLibrarySessions: AdditionalProvidersSupplierForHmpp?,
     ): List<SessionWithSources<F>> {
         val moduleDataForHmppModule = LinkedHashMap<HmppCliModule, FirModuleData>()
 
@@ -554,7 +565,7 @@ object SessionConstructionUtils {
                         klibs,
                         configuration.languageVersionSettings,
                         metadataSessionFactoryContext,
-                        additionalProvidersForMetadataLibrarySessions,
+                        additionalProviders = additionalProvidersForMetadataLibrarySessions?.bind(libPaths, friendLibPaths),
                     )
                 }
             }

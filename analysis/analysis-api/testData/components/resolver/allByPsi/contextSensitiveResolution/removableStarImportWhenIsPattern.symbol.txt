@@ -7,7 +7,8 @@ KtPackageDirective(27,39): 'package main'
 KtNameReferenceExpression(35,39): 'main'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main
     ]
@@ -24,7 +25,8 @@ KtDotQualifiedExpression(48,57): 'test.Base'
 KtNameReferenceExpression(48,52): 'test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test
     ]
@@ -32,7 +34,8 @@ KtNameReferenceExpression(48,52): 'test'
 KtNameReferenceExpression(53,57): 'Base'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Base
     ]
@@ -46,7 +49,8 @@ KtDotQualifiedExpression(65,74): 'test.Base'
 KtNameReferenceExpression(65,69): 'test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test
     ]
@@ -54,7 +58,8 @@ KtNameReferenceExpression(65,69): 'test'
 KtNameReferenceExpression(70,74): 'Base'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Base
     ]
@@ -69,13 +74,13 @@ KtParameter(88,95): 'b: Base'
   null
 
 KtTypeReference(91,95): 'Base'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Base
     ]
 
 KtUserType(91,95): 'Base'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Base
     ]
@@ -83,7 +88,8 @@ KtUserType(91,95): 'Base'
 KtNameReferenceExpression(91,95): 'Base'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Base
     ]
@@ -97,7 +103,8 @@ KtWhenExpression(103,153): 'when (b) {'
 KtNameReferenceExpression(109,110): 'b'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b: test.Base
     ]
@@ -109,13 +116,13 @@ KtWhenConditionIsPattern(122,130): 'is Child'
   null
 
 KtTypeReference(125,130): 'Child'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Base.Child
     ]
 
 KtUserType(125,130): 'Child'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Base.Child
     ]
@@ -123,13 +130,14 @@ KtUserType(125,130): 'Child'
 KtNameReferenceExpression(125,130): 'Child'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: ImportCanBeRemoved
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Base.Child
     ]
 
 KtDotQualifiedExpression(134,147): '"".hashCode()'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Any.hashCode(<dispatch receiver>: kotlin.Any): kotlin.Int
     ]
@@ -138,7 +146,7 @@ KtStringTemplateExpression(134,136): '""'
   null
 
 KtCallExpression(137,147): 'hashCode()'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Any.hashCode(<dispatch receiver>: kotlin.Any): kotlin.Int
     ]
@@ -146,7 +154,8 @@ KtCallExpression(137,147): 'hashCode()'
 KtNameReferenceExpression(137,145): 'hashCode'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/Any.hashCode(<dispatch receiver>: kotlin.Any): kotlin.Int
     ]

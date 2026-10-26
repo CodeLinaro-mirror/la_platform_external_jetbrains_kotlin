@@ -18,7 +18,7 @@ import org.jetbrains.kotlin.fir.tree.generator.util.type
 import org.jetbrains.kotlin.fir.types.ConeErrorType
 import org.jetbrains.kotlin.fir.types.ConeKotlinType
 import org.jetbrains.kotlin.fir.types.ConeSimpleKotlinType
-import org.jetbrains.kotlin.fir.types.impl.ConeClassLikeTypeImpl
+import org.jetbrains.kotlin.fir.types.ConeClassLikeTypeImpl
 import org.jetbrains.kotlin.generators.tree.TypeKind
 import org.jetbrains.kotlin.generators.tree.TypeRef
 import org.jetbrains.kotlin.generators.tree.toAnnotation
@@ -164,3 +164,4 @@ val toSymbolUtilityFunction = type("fir.types", "toLookupTag")
 
 val inaccessibleReceiverKindType = type("fir.expressions", "InaccessibleReceiverKind")
 val functionConversionKindType = generatedType("expressions", "FirFunctionConversionKind")
+val safeCallKind = generatedType("expressions", "FirSafeCallKind")

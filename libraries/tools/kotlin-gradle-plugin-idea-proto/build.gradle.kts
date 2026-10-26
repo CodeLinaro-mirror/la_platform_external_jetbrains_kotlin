@@ -5,9 +5,10 @@ import org.jetbrains.kotlin.konan.target.HostManager
 import org.jetbrains.kotlin.konan.target.KonanTarget.*
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("org.jetbrains.kotlinx.binary-compatibility-validator")
-    id("project-tests-convention")
     id("test-inputs-check")
 }
 
@@ -17,10 +18,10 @@ kotlin {
     }
 }
 
-val embedded by configurations.getting {
+val embedded = configurations.embedded.get().apply {
     isTransitive = false
-    configurations.getByName("compileOnly").extendsFrom(this)
-    configurations.getByName("testImplementation").extendsFrom(this)
+    configurations.compileOnly.get().extendsFrom(this)
+    configurations.testImplementation.get().extendsFrom(this)
 }
 
 dependencies {
@@ -55,7 +56,7 @@ runtimeJar(tasks.register<ShadowJar>("embeddable")) {
 }
 
 projectTests {
-    testTask(jUnitMode = JUnitMode.JUnit5)
+    testTask()
 }
 
 /* Setup configuration for binary compatibility tests */
@@ -152,7 +153,7 @@ run {
 
 /* Setup backwards compatibility tests */
 run {
-    val compatibilityTestClasspath by configurations.creating {
+    val compatibilityTestClasspath = configurations.create("compatibilityTestClasspath") {
         isCanBeResolved = true
         isCanBeConsumed = false
         attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))

@@ -23,29 +23,32 @@ import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.psiUtil.siblings
 
 @Deprecated(
-    "Moved to the IntelliJ Kotlin plugin",
-    ReplaceWith("EditCommaSeparatedListHelper", "org.jetbrains.kotlin.idea.base.psi.EditCommaSeparatedListHelper")
+    message = "Moved to the IntelliJ Kotlin plugin",
+    replaceWith = ReplaceWith("EditCommaSeparatedListHelper", "org.jetbrains.kotlin.idea.base.psi.EditCommaSeparatedListHelper"),
+    level = DeprecationLevel.ERROR,
 )
 object EditCommaSeparatedListHelper {
     @Deprecated(
-        "Moved to the IntelliJ Kotlin plugin",
-        ReplaceWith(
+        message = "Moved to the IntelliJ Kotlin plugin",
+        replaceWith = ReplaceWith(
             "EditCommaSeparatedListHelper.addItem(list, allItems, item, prefix)",
             "org.jetbrains.kotlin.idea.base.psi.EditCommaSeparatedListHelper"
-        )
+        ),
+        level = DeprecationLevel.ERROR,
     )
-    @Suppress("DEPRECATION")
+    @Suppress("DEPRECATION_ERROR")
     @JvmOverloads
     fun <TItem : KtElement> addItem(list: KtElement, allItems: List<TItem>, item: TItem, prefix: KtToken = KtTokens.LPAR): TItem {
         return addItemBefore(list, allItems, item, null, prefix)
     }
 
     @Deprecated(
-        "Moved to the IntelliJ Kotlin plugin",
-        ReplaceWith(
+        message = "Moved to the IntelliJ Kotlin plugin",
+        replaceWith = ReplaceWith(
             "EditCommaSeparatedListHelper.addItemAfter(list, allItems, item, anchor, prefix)",
             "org.jetbrains.kotlin.idea.base.psi.EditCommaSeparatedListHelper"
-        )
+        ),
+        level = DeprecationLevel.ERROR,
     )
     @Suppress("UNCHECKED_CAST")
     @JvmOverloads
@@ -76,13 +79,14 @@ object EditCommaSeparatedListHelper {
     }
 
     @Deprecated(
-        "Moved to the IntelliJ Kotlin plugin",
-        ReplaceWith(
+        message = "Moved to the IntelliJ Kotlin plugin",
+        replaceWith = ReplaceWith(
             "EditCommaSeparatedListHelper.addItemBefore(list, allItems, item, anchor, prefix)",
             "org.jetbrains.kotlin.idea.base.psi.EditCommaSeparatedListHelper"
-        )
+        ),
+        level = DeprecationLevel.ERROR,
     )
-    @Suppress("DEPRECATION")
+    @Suppress("DEPRECATION_ERROR")
     @JvmOverloads
     fun <TItem : KtElement> addItemBefore(
         list: KtElement,
@@ -108,11 +112,12 @@ object EditCommaSeparatedListHelper {
     }
 
     @Deprecated(
-        "Moved to the IntelliJ Kotlin plugin",
-        ReplaceWith(
+        message = "Moved to the IntelliJ Kotlin plugin",
+        replaceWith = ReplaceWith(
             "EditCommaSeparatedListHelper.removeItem(item)",
             "org.jetbrains.kotlin.idea.base.psi.EditCommaSeparatedListHelper"
-        )
+        ),
+        level = DeprecationLevel.ERROR,
     )
     fun <TItem : KtElement> removeItem(item: TItem) {
         var comma = item.siblings(withItself = false).firstOrNull { it !is PsiWhiteSpace && it !is PsiComment }

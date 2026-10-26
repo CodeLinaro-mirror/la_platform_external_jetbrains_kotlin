@@ -2,9 +2,11 @@ import org.jetbrains.kotlin.testFederation.SmokeTestConfig
 import org.jetbrains.kotlin.testFederation.smokeTestConfig
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
-    id("project-tests-convention")
     id("java-test-fixtures")
+    id("test-inputs-check")
 }
 
 kotlin {
@@ -37,13 +39,13 @@ sourceSets {
     "testFixtures" { projectDefault() }
 }
 
-optInToK1Deprecation()
-
 projectTests {
     objCExportHeaderGeneratorTestTask(
         "test",
         allowUnsafe = true, // KT-85212
     ) {
+        // Ideally, it should be marked as affected by AnalysisApi instead.
+        // But this would be cumbersome and the tests are very fast, so let's keep things simple:
         smokeTestConfig = SmokeTestConfig.RunAllTests
     }
 }

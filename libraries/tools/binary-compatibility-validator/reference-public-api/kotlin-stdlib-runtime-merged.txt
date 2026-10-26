@@ -46,11 +46,18 @@ public final class kotlin/DeprecationLevel : java/lang/Enum {
 public abstract interface annotation class kotlin/DslMarker : java/lang/annotation/Annotation {
 }
 
+public abstract interface annotation class kotlin/EqualityBound : java/lang/annotation/Annotation {
+	public abstract fun bound ()Ljava/lang/Class;
+}
+
 public final class kotlin/ExceptionsKt {
 	public static final fun addSuppressed (Ljava/lang/Throwable;Ljava/lang/Throwable;)V
 	public static final fun getStackTrace (Ljava/lang/Throwable;)[Ljava/lang/StackTraceElement;
 	public static final fun getSuppressedExceptions (Ljava/lang/Throwable;)Ljava/util/List;
 	public static final fun stackTraceToString (Ljava/lang/Throwable;)Ljava/lang/String;
+}
+
+public abstract interface annotation class kotlin/ExperimentalCollectionLiteralsApi : java/lang/annotation/Annotation {
 }
 
 public abstract interface annotation class kotlin/ExperimentalContextParameters : java/lang/annotation/Annotation {
@@ -551,6 +558,9 @@ public final class kotlin/UnsignedKt {
 	public static final fun ulongToDouble (J)D
 }
 
+public abstract interface annotation class kotlin/WillBecomeValue : java/lang/annotation/Annotation {
+}
+
 public final class kotlin/_Assertions {
 	public static final field ENABLED Z
 	public static final field INSTANCE Lkotlin/_Assertions;
@@ -758,6 +768,24 @@ public final class kotlin/collections/ArraysKt {
 	public static final fun all ([Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Z
 	public static final fun all ([SLkotlin/jvm/functions/Function1;)Z
 	public static final fun all ([ZLkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinct ([B)Z
+	public static final fun allDistinct ([C)Z
+	public static final fun allDistinct ([D)Z
+	public static final fun allDistinct ([F)Z
+	public static final fun allDistinct ([I)Z
+	public static final fun allDistinct ([J)Z
+	public static final fun allDistinct ([Ljava/lang/Object;)Z
+	public static final fun allDistinct ([S)Z
+	public static final fun allDistinct ([Z)Z
+	public static final fun allDistinctBy ([BLkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinctBy ([CLkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinctBy ([DLkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinctBy ([FLkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinctBy ([ILkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinctBy ([JLkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinctBy ([Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinctBy ([SLkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinctBy ([ZLkotlin/jvm/functions/Function1;)Z
 	public static final fun allEqual ([B)Z
 	public static final fun allEqual ([C)Z
 	public static final fun allEqual ([D)Z
@@ -2271,6 +2299,8 @@ public final class kotlin/collections/CollectionsKt {
 	public static final fun addAll (Ljava/util/Collection;Lkotlin/sequences/Sequence;)Z
 	public static final fun addAll (Ljava/util/Collection;[Ljava/lang/Object;)Z
 	public static final fun all (Ljava/lang/Iterable;Lkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinct (Ljava/lang/Iterable;)Z
+	public static final fun allDistinctBy (Ljava/lang/Iterable;Lkotlin/jvm/functions/Function1;)Z
 	public static final fun allEqual (Ljava/lang/Iterable;)Z
 	public static final fun allEqualBy (Ljava/lang/Iterable;Lkotlin/jvm/functions/Function1;)Z
 	public static final fun any (Ljava/lang/Iterable;)Z
@@ -2733,6 +2763,14 @@ public final class kotlin/collections/UCollectionsKt {
 }
 
 public final class kotlin/collections/unsigned/UArraysKt {
+	public static final fun allDistinct--ajY-9A ([I)Z
+	public static final fun allDistinct-GBYM_sE ([B)Z
+	public static final fun allDistinct-QwZRm1k ([J)Z
+	public static final fun allDistinct-rL5Bavg ([S)Z
+	public static final fun allDistinctBy-JOV_ifY ([BLkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinctBy-MShoTSo ([JLkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinctBy-jgv0xPQ ([ILkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinctBy-xTcfx_M ([SLkotlin/jvm/functions/Function1;)Z
 	public static final fun allEqual--ajY-9A ([I)Z
 	public static final fun allEqual-GBYM_sE ([B)Z
 	public static final fun allEqual-QwZRm1k ([J)Z
@@ -3120,6 +3158,7 @@ public abstract interface class kotlin/contracts/ContractBuilder {
 	public abstract fun returns ()Lkotlin/contracts/Returns;
 	public abstract fun returns (Ljava/lang/Object;)Lkotlin/contracts/Returns;
 	public abstract fun returnsNotNull ()Lkotlin/contracts/ReturnsNotNull;
+	public abstract fun returnsParameter (Ljava/lang/Object;)V
 	public abstract fun returnsResultOf (Lkotlin/Function;)V
 }
 
@@ -3397,6 +3436,10 @@ public final class kotlin/internal/PlatformImplementationsKt {
 public final class kotlin/internal/ProgressionUtilKt {
 	public static final fun getProgressionLastElement (III)I
 	public static final fun getProgressionLastElement (JJJ)J
+}
+
+public final class kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt {
+	public static final fun throwNoWhenBranchMatchedException (Ljava/lang/Object;)Ljava/lang/Void;
 }
 
 public final class kotlin/internal/UProgressionUtilKt {
@@ -3864,9 +3907,12 @@ public abstract interface class kotlin/jvm/functions/FunctionN : kotlin/Function
 }
 
 public class kotlin/jvm/internal/AdaptedFunctionReference : java/io/Serializable, kotlin/jvm/internal/FunctionBase {
+	protected field boundContextArguments [Ljava/lang/Object;
 	protected final field receiver Ljava/lang/Object;
 	public fun <init> (ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun <init> (ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
+	public fun <init> (I[Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
+	public fun <init> (I[Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getArity ()I
 	public fun getOwner ()Lkotlin/reflect/KDeclarationContainer;
@@ -3920,6 +3966,7 @@ public final class kotlin/jvm/internal/ByteSpreadBuilder : kotlin/jvm/internal/P
 
 public abstract class kotlin/jvm/internal/CallableReference : java/io/Serializable, kotlin/jvm/internal/KotlinGenericDeclaration, kotlin/reflect/KCallable {
 	public static final field NO_RECEIVER Ljava/lang/Object;
+	protected field boundContextArguments [Ljava/lang/Object;
 	protected final field receiver Ljava/lang/Object;
 	public fun <init> ()V
 	protected fun <init> (Ljava/lang/Object;)V
@@ -3930,7 +3977,10 @@ public abstract class kotlin/jvm/internal/CallableReference : java/io/Serializab
 	protected abstract fun computeReflected ()Lkotlin/reflect/KCallable;
 	public fun findJavaDeclaration ()Ljava/lang/reflect/GenericDeclaration;
 	public fun getAnnotations ()Ljava/util/List;
+	public fun getBoundContextArguments ()[Ljava/lang/Object;
 	public fun getBoundReceiver ()Ljava/lang/Object;
+	public fun getCompanionExtensionClass ()Lkotlin/reflect/KClass;
+	public fun getContainer ()Lkotlin/reflect/KDeclarationContainer;
 	public fun getName ()Ljava/lang/String;
 	public fun getOwner ()Lkotlin/reflect/KDeclarationContainer;
 	public fun getParameters ()Ljava/util/List;
@@ -4133,6 +4183,8 @@ public class kotlin/jvm/internal/FunctionReferenceImpl : kotlin/jvm/internal/Fun
 	public fun <init> (ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun <init> (ILjava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun <init> (ILkotlin/reflect/KDeclarationContainer;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (I[Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
+	public fun <init> (I[Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 }
 
 public class kotlin/jvm/internal/InlineMarker {
@@ -4302,6 +4354,8 @@ public class kotlin/jvm/internal/MutablePropertyReference0Impl : kotlin/jvm/inte
 	public fun <init> (Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun <init> (Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun <init> (Lkotlin/reflect/KDeclarationContainer;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> ([Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
+	public fun <init> ([Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun get ()Ljava/lang/Object;
 	public fun set (Ljava/lang/Object;)V
 }
@@ -4323,6 +4377,7 @@ public class kotlin/jvm/internal/MutablePropertyReference1Impl : kotlin/jvm/inte
 	public fun <init> (Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun <init> (Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun <init> (Lkotlin/reflect/KDeclarationContainer;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> ([Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun get (Ljava/lang/Object;)Ljava/lang/Object;
 	public fun set (Ljava/lang/Object;Ljava/lang/Object;)V
 }
@@ -4394,6 +4449,8 @@ public class kotlin/jvm/internal/PropertyReference0Impl : kotlin/jvm/internal/Pr
 	public fun <init> (Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun <init> (Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun <init> (Lkotlin/reflect/KDeclarationContainer;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> ([Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
+	public fun <init> ([Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun get ()Ljava/lang/Object;
 }
 
@@ -4412,6 +4469,7 @@ public class kotlin/jvm/internal/PropertyReference1Impl : kotlin/jvm/internal/Pr
 	public fun <init> (Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun <init> (Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun <init> (Lkotlin/reflect/KDeclarationContainer;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> ([Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V
 	public fun get (Ljava/lang/Object;)Ljava/lang/Object;
 }
 
@@ -5128,7 +5186,6 @@ public final class kotlin/ranges/UIntRange : kotlin/ranges/UIntProgression, kotl
 	public fun getEndInclusive-pVg5ArA ()I
 	public synthetic fun getStart ()Ljava/lang/Comparable;
 	public fun getStart-pVg5ArA ()I
-	public fun hashCode ()I
 	public fun isEmpty ()Z
 	public fun toString ()Ljava/lang/String;
 }
@@ -5165,7 +5222,6 @@ public final class kotlin/ranges/ULongRange : kotlin/ranges/ULongProgression, ko
 	public fun getEndInclusive-s-VKNKU ()J
 	public synthetic fun getStart ()Ljava/lang/Comparable;
 	public fun getStart-s-VKNKU ()J
-	public fun hashCode ()I
 	public fun isEmpty ()Z
 	public fun toString ()Ljava/lang/String;
 }
@@ -5221,6 +5277,9 @@ public final class kotlin/ranges/URangesKt {
 	public static final fun until-eb3DHEI (JJ)Lkotlin/ranges/ULongRange;
 }
 
+public abstract interface annotation class kotlin/reflect/ExperimentalCompanionExtensions : java/lang/annotation/Annotation {
+}
+
 public abstract interface class kotlin/reflect/KAnnotatedElement {
 	public abstract fun getAnnotations ()Ljava/util/List;
 }
@@ -5228,6 +5287,8 @@ public abstract interface class kotlin/reflect/KAnnotatedElement {
 public abstract interface class kotlin/reflect/KCallable : kotlin/reflect/KAnnotatedElement {
 	public abstract fun call ([Ljava/lang/Object;)Ljava/lang/Object;
 	public abstract fun callBy (Ljava/util/Map;)Ljava/lang/Object;
+	public abstract fun getCompanionExtensionClass ()Lkotlin/reflect/KClass;
+	public abstract fun getContainer ()Lkotlin/reflect/KDeclarationContainer;
 	public abstract fun getName ()Ljava/lang/String;
 	public abstract fun getParameters ()Ljava/util/List;
 	public abstract fun getReturnType ()Lkotlin/reflect/KType;
@@ -5454,6 +5515,8 @@ public abstract class kotlin/sequences/SequenceScope {
 
 public final class kotlin/sequences/SequencesKt {
 	public static final fun all (Lkotlin/sequences/Sequence;Lkotlin/jvm/functions/Function1;)Z
+	public static final fun allDistinct (Lkotlin/sequences/Sequence;)Z
+	public static final fun allDistinctBy (Lkotlin/sequences/Sequence;Lkotlin/jvm/functions/Function1;)Z
 	public static final fun allEqual (Lkotlin/sequences/Sequence;)Z
 	public static final fun allEqualBy (Lkotlin/sequences/Sequence;Lkotlin/jvm/functions/Function1;)Z
 	public static final fun any (Lkotlin/sequences/Sequence;)Z

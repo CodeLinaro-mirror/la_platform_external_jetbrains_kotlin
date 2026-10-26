@@ -10,19 +10,21 @@ import org.jetbrains.kotlin.buildtools.tests.compilation.assertions.assertLogCon
 import org.jetbrains.kotlin.buildtools.tests.compilation.assertions.assertOutputsContains
 import org.jetbrains.kotlin.buildtools.tests.compilation.assertions.expectFailWithError
 import org.jetbrains.kotlin.buildtools.tests.compilation.model.*
+import org.jetbrains.kotlin.testFederation.MustRunAlways
 import org.junit.jupiter.api.DisplayName
 import kotlin.io.path.writeText
 
 /**
- * Tests that verify compilation behavior across both JVM and JS platforms.
- * Each test runs the same logic using both [jvmProject] (JVM) and [jsProject] (JS).
+ * Tests that verify compilation behavior across all supported platforms (JVM, JS, Wasm and metadata).
+ * Each test runs the same logic against every platform the current compiler supports, via [ProjectCreator].
  */
+@MustRunAlways
 class CrossPlatformNonIncrementalCompilationTest : BaseCompilationTest() {
     @DisplayName("Compilation with syntax error fails on all platforms")
     @BtaV2StrategyAndPlatformAgnosticCompilationTest
     fun failedCompilationAllPlatforms(project: ProjectCreator) {
         project {
-            val module1 = module("jvm-module-1")
+            val module1 = module("basic-multimodule-project/module-1")
             module1.sourcesDirectory.resolve("bar.kt").writeText("aaaa")
             module1.compile {
                 expectFail()
@@ -38,13 +40,26 @@ class CrossPlatformNonIncrementalCompilationTest : BaseCompilationTest() {
     @BtaV2StrategyAndPlatformAgnosticCompilationTest
     fun successfulCompilationAllPlatforms(project: ProjectCreator) {
         project {
-            val module1 = module("jvm-module-1")
+            val module1 = module("basic-multimodule-project/module-1")
             // default assertion expects COMPILATION_SUCCESS
             module1.compile {}
             if (module1 is LinkableModule<*, *>) {
                 module1.link {
                     assertOutputsContains(module1.expectedOutputFileName)
                 }
+            }
+        }
+    }
+
+    @DisplayName("A missing classpath dependency fails the compilation on all platforms")
+    @BtaV2StrategyAndPlatformAgnosticCompilationTest
+    fun missingClasspathDependencyFailsCompilationAllPlatforms(project: ProjectCreator) {
+        project {
+            // module-2 references `Bar` from module-1; without the dependency the reference is unresolved.
+            val consumer = module("basic-multimodule-project/module-2")
+            consumer.compile {
+                expectFail()
+                assertLogContainsPatterns(LogLevel.ERROR, ".*[Uu]nresolved reference.*Bar.*".toRegex())
             }
         }
     }

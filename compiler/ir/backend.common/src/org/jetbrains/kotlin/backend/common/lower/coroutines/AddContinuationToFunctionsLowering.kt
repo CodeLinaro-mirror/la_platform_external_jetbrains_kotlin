@@ -5,8 +5,10 @@
 
 package org.jetbrains.kotlin.backend.common.lower.coroutines
 
-import org.jetbrains.kotlin.backend.common.*
-import org.jetbrains.kotlin.backend.common.ir.*
+import org.jetbrains.kotlin.backend.common.BodyLoweringPass
+import org.jetbrains.kotlin.backend.common.CommonBackendContext
+import org.jetbrains.kotlin.backend.common.DeclarationTransformer
+import org.jetbrains.kotlin.backend.common.ir.moveBodyTo
 import org.jetbrains.kotlin.backend.common.lower.VariableRemapper
 import org.jetbrains.kotlin.backend.common.lower.createIrBuilder
 import org.jetbrains.kotlin.ir.IrBuiltIns
@@ -18,6 +20,8 @@ import org.jetbrains.kotlin.ir.declarations.*
 import org.jetbrains.kotlin.ir.expressions.IrBlockBody
 import org.jetbrains.kotlin.ir.expressions.IrBody
 import org.jetbrains.kotlin.ir.expressions.IrReturn
+import org.jetbrains.kotlin.ir.functionWithContinuations
+import org.jetbrains.kotlin.ir.suspendFunction
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.typeWith
 import org.jetbrains.kotlin.ir.util.*
@@ -25,7 +29,6 @@ import org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid
 import org.jetbrains.kotlin.ir.visitors.transformChildrenVoid
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.utils.memoryOptimizedPlus
-import kotlin.collections.plusAssign
 
 /**
  * Replaces suspend functions with regular non-suspend functions with additional
@@ -66,9 +69,9 @@ class AddContinuationToLocalSuspendFunctionsLowering(val context: CommonBackendC
 fun transformSuspendFunction(
     context: CommonBackendContext,
     function: IrSimpleFunction,
-    stubReturnType: IrType = defaultLoweredSuspendFunctionReturnType(function, context.irBuiltIns),
+    lowerReturnType: (IrType) -> IrType = { defaultLoweredSuspendFunctionReturnType(it, context.irBuiltIns) },
 ): IrSimpleFunction {
-    val newFunctionWithContinuation = function.getOrCreateFunctionWithContinuationStub(context, stubReturnType)
+    val newFunctionWithContinuation = function.getOrCreateFunctionWithContinuationStub(context, lowerReturnType)
     // Using custom mapping because number of parameters doesn't match
     val parameterMapping : Map<IrValueParameter, IrValueParameter> =
         function.parameters.zip(newFunctionWithContinuation.parameters).toMap()
@@ -100,9 +103,9 @@ fun transformSuspendFunction(
 
 fun IrSimpleFunction.getOrCreateFunctionWithContinuationStub(
     context: CommonBackendContext,
-    stubReturnType: IrType = defaultLoweredSuspendFunctionReturnType(this, context.irBuiltIns),
+    lowerReturnType: (IrType) -> IrType = { defaultLoweredSuspendFunctionReturnType(it, context.irBuiltIns) },
 ): IrSimpleFunction {
-    return this.functionWithContinuations ?: createSuspendFunctionStub(context, stubReturnType).also {
+    return this.functionWithContinuations ?: createSuspendFunctionStub(context, lowerReturnType).also {
         functionWithContinuations = it
         it.suspendFunction = this
     }
@@ -110,7 +113,7 @@ fun IrSimpleFunction.getOrCreateFunctionWithContinuationStub(
 
 private fun IrSimpleFunction.createSuspendFunctionStub(
     context: CommonBackendContext,
-    stubReturnType: IrType,
+    lowerReturnType: (IrType) -> IrType,
 ): IrSimpleFunction {
     require(this.isSuspend) { "$fqNameWhenAvailable should be a suspend function to create version with continuation" }
     return factory.buildFun {
@@ -118,7 +121,7 @@ private fun IrSimpleFunction.createSuspendFunctionStub(
         isSuspend = false
         name = this@createSuspendFunctionStub.name
         origin = IrDeclarationOrigin.LOWERED_SUSPEND_FUNCTION
-        returnType = stubReturnType
+        returnType = lowerReturnType(this@createSuspendFunctionStub.returnType)
     }.also { function ->
         function.parent = parent
 
@@ -132,7 +135,7 @@ private fun IrSimpleFunction.createSuspendFunctionStub(
 
         function.overriddenSymbols = function.overriddenSymbols memoryOptimizedPlus overriddenSymbols.map {
             factory.stageController.restrictTo(it.owner) {
-                it.owner.getOrCreateFunctionWithContinuationStub(context).symbol
+                it.owner.getOrCreateFunctionWithContinuationStub(context, lowerReturnType).symbol
             }
         }
 
@@ -150,5 +153,5 @@ private fun IrFunction.continuationType(context: CommonBackendContext): IrType {
     return context.symbols.continuationClass.typeWith(returnType)
 }
 
-fun defaultLoweredSuspendFunctionReturnType(function: IrFunction, irBuiltIns: IrBuiltIns): IrType =
-    if (function.returnType.isNullable()) irBuiltIns.anyNType else irBuiltIns.anyType
+fun defaultLoweredSuspendFunctionReturnType(suspendFunReturnType: IrType, irBuiltIns: IrBuiltIns): IrType =
+    if (suspendFunReturnType.isNullable()) irBuiltIns.anyNType else irBuiltIns.anyType

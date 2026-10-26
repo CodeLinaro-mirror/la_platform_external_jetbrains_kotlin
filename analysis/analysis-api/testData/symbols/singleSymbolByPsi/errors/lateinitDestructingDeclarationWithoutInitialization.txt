@@ -1,6 +1,8 @@
 KaLocalVariableSymbol:
+  anchorPsi: KtDestructuringDeclarationEntry
   annotations: []
   callableId: null
+  contextParameters: []
   contextReceivers: []
   isActual: false
   isCompanion: false
@@ -14,10 +16,13 @@ KaLocalVariableSymbol:
   modality: FINAL
   name: something1
   origin: SOURCE
+  psi: KtDestructuringDeclarationEntry
+  realPsi: KtDestructuringDeclarationEntry
   receiverParameter: null
   returnType: KaErrorType:
     annotations: []
     type: ERROR_TYPE
+  typeParameters: []
   visibility: LOCAL
   getContainingFileSymbol: KaFileSymbol(lateinitDestructingDeclarationWithoutInitialization.kt)
   getContainingJvmClassName: null

@@ -5,6 +5,7 @@
 
 package org.jetbrains.kotlin.test.frontend.fir
 
+import org.jetbrains.kotlin.K1Deprecation
 import org.jetbrains.kotlin.backend.common.IrSpecialAnnotationsProvider
 import org.jetbrains.kotlin.backend.common.actualizer.IrExtraActualDeclarationExtractor
 import org.jetbrains.kotlin.backend.common.extensions.IrGenerationExtension
@@ -12,8 +13,6 @@ import org.jetbrains.kotlin.builtins.DefaultBuiltIns
 import org.jetbrains.kotlin.builtins.KotlinBuiltIns
 import org.jetbrains.kotlin.compiler.plugin.getCompilerExtensions
 import org.jetbrains.kotlin.config.CompilerConfiguration
-import org.jetbrains.kotlin.config.LanguageVersionSettings
-import org.jetbrains.kotlin.config.languageVersionSettings
 import org.jetbrains.kotlin.descriptors.ModuleDescriptor
 import org.jetbrains.kotlin.descriptors.impl.ModuleDescriptorImpl
 import org.jetbrains.kotlin.diagnostics.impl.BaseDiagnosticsCollector
@@ -24,13 +23,19 @@ import org.jetbrains.kotlin.fir.backend.Fir2IrExtensions
 import org.jetbrains.kotlin.fir.backend.Fir2IrVisibilityConverter
 import org.jetbrains.kotlin.fir.descriptors.FirModuleDescriptor
 import org.jetbrains.kotlin.fir.pipeline.*
-import org.jetbrains.kotlin.incremental.components.LookupTracker
 import org.jetbrains.kotlin.ir.IrBuiltIns
+import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.ir.types.IrTypeSystemContext
 import org.jetbrains.kotlin.ir.util.KotlinMangler
 import org.jetbrains.kotlin.library.KotlinLibrary
 import org.jetbrains.kotlin.library.isAnyPlatformStdlib
-import org.jetbrains.kotlin.library.metadata.KlibMetadataFactories
+import org.jetbrains.kotlin.library.metadata.DeserializedKlibModuleOrigin
+import org.jetbrains.kotlin.library.metadata.KlibModuleOrigin
+import org.jetbrains.kotlin.library.metadata.isCInteropLibrary
+import org.jetbrains.kotlin.library.uniqueName
+import org.jetbrains.kotlin.name.Name.special
+import org.jetbrains.kotlin.platform.TargetPlatform
+import org.jetbrains.kotlin.resolve.ImplicitIntegerCoercion
 import org.jetbrains.kotlin.storage.LockBasedStorageManager
 import org.jetbrains.kotlin.test.backend.ir.IrBackendInput
 import org.jetbrains.kotlin.test.directives.CodegenTestDirectives
@@ -53,16 +58,14 @@ abstract class AbstractFir2IrResultsConverter(
     protected abstract fun createFir2IrExtensions(compilerConfiguration: CompilerConfiguration): Fir2IrExtensions
     protected abstract fun createFir2IrVisibilityConverter(): Fir2IrVisibilityConverter
     protected abstract fun createTypeSystemContextProvider(): (IrBuiltIns) -> IrTypeSystemContext
-    protected abstract fun createSpecialAnnotationsProvider(): IrSpecialAnnotationsProvider?
+    protected abstract fun createSpecialAnnotationsProvider(): ((IrModuleFragment) -> IrSpecialAnnotationsProvider)?
     protected abstract fun createExtraActualDeclarationExtractorInitializer(): (Fir2IrComponents) -> List<IrExtraActualDeclarationExtractor>
 
     protected abstract fun resolveLibraries(module: TestModule, compilerConfiguration: CompilerConfiguration): List<KotlinLibrary>
-    protected abstract val klibFactories: KlibMetadataFactories
 
     final override val additionalServices: List<ServiceRegistrationData>
         get() = listOf(
             service(::FirDiagnosticCollectorService),
-            service(::LibraryProvider),
         )
 
     final override fun transform(module: TestModule, inputArtifact: FirOutputArtifact): IrBackendInput? =
@@ -93,8 +96,7 @@ abstract class AbstractFir2IrResultsConverter(
         val libraries: List<KotlinLibrary> = resolveLibraries(module, compilerConfiguration)
         val [dependencies: List<ModuleDescriptor>, builtIns: KotlinBuiltIns?] = loadModuleDescriptors(
             libraries,
-            compilerConfiguration.languageVersionSettings,
-            testServices
+            testServices.targetPlatformProvider.getTargetPlatform(module),
         )
 
         val fir2IrConfiguration = createFir2IrConfiguration(compilerConfiguration, diagnosticReporter)
@@ -108,7 +110,7 @@ abstract class AbstractFir2IrResultsConverter(
             createFir2IrVisibilityConverter(),
             builtIns ?: DefaultBuiltIns.Instance, // TODO: consider passing externally,
             createTypeSystemContextProvider(),
-            specialAnnotationsProvider = createSpecialAnnotationsProvider(),
+            createSpecialAnnotationsProvider = createSpecialAnnotationsProvider(),
             extraActualDeclarationExtractorsInitializer = createExtraActualDeclarationExtractorInitializer(),
         ).also {
             (it.irModuleFragment.descriptor as? FirModuleDescriptor)?.let { it.allDependencyModules = dependencies }
@@ -145,31 +147,38 @@ abstract class AbstractFir2IrResultsConverter(
 
     private fun loadModuleDescriptors(
         libraries: List<KotlinLibrary>,
-        languageVersionSettings: LanguageVersionSettings,
-        testServices: TestServices
+        targetPlatform: TargetPlatform,
     ): Pair<List<ModuleDescriptor>, KotlinBuiltIns?> {
         val stdlib: KotlinLibrary? = libraries.firstOrNull { it.isAnyPlatformStdlib }
 
         var builtIns: KotlinBuiltIns? = null
         val dependencies = mutableListOf<ModuleDescriptorImpl>()
 
-        fun loadDescriptor(library: KotlinLibrary): ModuleDescriptorImpl =
-            testServices.libraryProvider.getOrCreateStdlibByPath(library.libraryFile.absolutePath) {
-                // TODO: check safety of the approach of creating a separate storage manager per library
-                val storageManager = LockBasedStorageManager("ModulesStructure")
+        fun loadDescriptor(library: KotlinLibrary): ModuleDescriptorImpl {
+            val moduleName = special("<${library.uniqueName}>")
+            val moduleOrigin = DeserializedKlibModuleOrigin(library)
+            val builtInsToUse = builtIns ?: object : KotlinBuiltIns(LockBasedStorageManager.NO_LOCKS) {}
+            val moduleDescriptor = ModuleDescriptorImpl(
+                moduleName,
+                LockBasedStorageManager.NO_LOCKS,
+                builtInsToUse,
+                capabilities = mapOf(
+                    KlibModuleOrigin.CAPABILITY to moduleOrigin,
+                    @OptIn(K1Deprecation::class)
+                    ImplicitIntegerCoercion.MODULE_CAPABILITY to moduleOrigin.isCInteropLibrary()
+                ),
+                platform = targetPlatform
+            )
 
-                val moduleDescriptor = klibFactories.DefaultDeserializedDescriptorFactory.createDescriptorOptionalBuiltIns(
-                    library,
-                    languageVersionSettings,
-                    storageManager,
-                    builtIns,
-                    lookupTracker = LookupTracker.DO_NOTHING
-                )
-                dependencies += moduleDescriptor
-                moduleDescriptor.setDependencies(dependencies.toList())
+            if (builtIns == null) {
+                builtInsToUse.builtInsModule = moduleDescriptor
+            }
 
-                Pair(moduleDescriptor, library)
-            } as ModuleDescriptorImpl
+            dependencies += moduleDescriptor
+            moduleDescriptor.setDependencies(dependencies.toList())
+
+            return moduleDescriptor
+        }
 
         val moduleDescriptors = mutableListOf<ModuleDescriptorImpl>()
         if (stdlib != null) {

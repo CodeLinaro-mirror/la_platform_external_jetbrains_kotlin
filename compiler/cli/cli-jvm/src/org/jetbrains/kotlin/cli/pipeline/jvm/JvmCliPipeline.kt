@@ -12,6 +12,7 @@ import org.jetbrains.kotlin.cli.pipeline.AbstractCliPipeline
 import org.jetbrains.kotlin.cli.pipeline.ArgumentsPipelineArtifact
 import org.jetbrains.kotlin.cli.pipeline.FrontendFilesForPluginsGenerationPipelinePhase
 import org.jetbrains.kotlin.cli.pipeline.PipelineContext
+import org.jetbrains.kotlin.cli.pipeline.jvm.metadata.JvmSerializeCommonMetadataPipelinePhase
 import org.jetbrains.kotlin.config.Services
 import org.jetbrains.kotlin.config.phaser.CompilerPhase
 import org.jetbrains.kotlin.util.PerformanceManager
@@ -30,7 +31,8 @@ class JvmCliPipeline(override val defaultPerformanceManager: PerformanceManager)
                 FrontendFilesForPluginsGenerationPipelinePhase() then
                 JvmSerializeCommonMetadataPipelinePhase then
                 JvmFir2IrPipelinePhase then
-                JvmBackendPipelinePhase then
+                JvmLoweringsPipelinePhase then
+                JvmCodegenPipelinePhase then
                 JvmWriteOutputsPhase
 
     private fun createScriptPipeline(): CompilerPhase<PipelineContext, ArgumentsPipelineArtifact<K2JVMCompilerArguments>, JvmScriptPipelineArtifact> =
@@ -41,7 +43,7 @@ class JvmCliPipeline(override val defaultPerformanceManager: PerformanceManager)
         get() = buildFile == null &&
                 !version &&
                 !allowNoSourceFiles &&
-                (script || expression != null || repl || freeArgs.isEmpty())
+                (script || expression != null)
 
     override fun isKaptMode(arguments: K2JVMCompilerArguments): Boolean {
         return arguments.pluginOptions.any { it.startsWith("plugin:org.jetbrains.kotlin.kapt3") }
@@ -51,7 +53,9 @@ class JvmCliPipeline(override val defaultPerformanceManager: PerformanceManager)
         arguments: K2JVMCompilerArguments,
         services: Services,
     ): PerformanceManager {
-        return createCustomPerformanceManagerOrNull(arguments, services) ?: defaultPerformanceManager
+        return createCustomPerformanceManagerOrNull(arguments, services) ?: defaultPerformanceManager.also {
+            it.detailedPerf = arguments.detailedPerf
+        }
     }
 
     companion object {

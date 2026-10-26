@@ -2,23 +2,12 @@
 @file:kotlin.native.internal.objc.BindClassToObjCName(kotlin.Array::class, "22ExportedKotlinPackages6kotlinO12KotlinStdlibE5ArrayC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(kotlin.Enum::class, "22ExportedKotlinPackages6kotlinO12KotlinStdlibE4EnumC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(kotlin.Enum.Companion::class, "22ExportedKotlinPackages6kotlinO12KotlinStdlibE4EnumC9CompanionC")
-@file:kotlin.native.internal.objc.BindClassToObjCName(kotlin.collections.Iterator::class, "_Iterator")
+@file:kotlin.native.internal.objc.BindClassToObjCName(kotlin.collections.Iterator::class, "_ExportedKotlinPackages_kotlin_collections_Iterator")
 
 import kotlin.native.internal.objc.BindReverseBridgeToMethod
 import kotlin.native.internal.ImportedBridge
 import kotlinx.cinterop.*
 import kotlin.native.internal.ExportedBridge
-import kotlinx.cinterop.internal.convertBlockPtrToKotlinFunction
-
-@ImportedBridge("kotlin_Enum_toString__reverse_swift")
-internal external fun kotlin_Enum_toString__reverse_swift(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr
-
-@BindReverseBridgeToMethod(kotlin.Enum::class, "toString")
-public fun kotlin_Enum_toString__reverse(self: kotlin.Enum<*>): kotlin.String {
-    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
-    val __result = kotlin_Enum_toString__reverse_swift(__self)
-    return interpretObjCPointer<kotlin.String>(__result)
-}
 
 @ImportedBridge("kotlin_collections_Iterator_hasNext__reverse_swift")
 internal external fun kotlin_collections_Iterator_hasNext__reverse_swift(self: kotlin.native.internal.NativePtr): Boolean
@@ -26,8 +15,8 @@ internal external fun kotlin_collections_Iterator_hasNext__reverse_swift(self: k
 @BindReverseBridgeToMethod(kotlin.collections.Iterator::class, "hasNext")
 public fun kotlin_collections_Iterator_hasNext__reverse(self: kotlin.collections.Iterator<kotlin.Any?>): Boolean {
     val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
-    val __result = kotlin_collections_Iterator_hasNext__reverse_swift(__self)
-    return __result
+    val _result = kotlin_collections_Iterator_hasNext__reverse_swift(__self)
+    return _result
 }
 
 @ImportedBridge("kotlin_collections_Iterator_next__reverse_swift")
@@ -36,8 +25,8 @@ internal external fun kotlin_collections_Iterator_next__reverse_swift(self: kotl
 @BindReverseBridgeToMethod(kotlin.collections.Iterator::class, "next")
 public fun kotlin_collections_Iterator_next__reverse(self: kotlin.collections.Iterator<kotlin.Any?>): kotlin.Any? {
     val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
-    val __result = kotlin_collections_Iterator_next__reverse_swift(__self)
-    return if (__result == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(__result) as kotlin.Any
+    val _result = kotlin_collections_Iterator_next__reverse_swift(__self)
+    return if (_result == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(_result) as kotlin.Any
 }
 
 @ExportedBridge("kotlin_Array_get__TypesOfArguments__Swift_Int32__")
@@ -85,21 +74,6 @@ public fun kotlin_Enum_compareTo__TypesOfArguments__ExportedKotlinPackages_kotli
     return _result
 }
 
-@ExportedBridge("kotlin_Enum_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___")
-public fun kotlin_Enum_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Boolean {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as kotlin.Enum<*>
-    val __other = if (other == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(other) as kotlin.Any
-    val _result = run { __self.equals(__other) }
-    return _result
-}
-
-@ExportedBridge("kotlin_Enum_hashCode")
-public fun kotlin_Enum_hashCode(self: kotlin.native.internal.NativePtr): Int {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as kotlin.Enum<*>
-    val _result = run { __self.hashCode() }
-    return _result
-}
-
 @ExportedBridge("kotlin_Enum_name_get")
 public fun kotlin_Enum_name_get(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
     val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as kotlin.Enum<*>
@@ -112,13 +86,6 @@ public fun kotlin_Enum_ordinal_get(self: kotlin.native.internal.NativePtr): Int 
     val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as kotlin.Enum<*>
     val _result = run { __self.ordinal }
     return _result
-}
-
-@ExportedBridge("kotlin_Enum_toString")
-public fun kotlin_Enum_toString(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as kotlin.Enum<*>
-    val _result = run { __self.toString() }
-    return _result.objcPtr()
 }
 
 @ExportedBridge("kotlin_collections_Iterator_hasNext")

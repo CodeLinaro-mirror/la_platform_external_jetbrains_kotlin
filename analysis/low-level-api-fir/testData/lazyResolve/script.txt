@@ -30,7 +30,7 @@ FILE: [ResolvedTo(RAW_FIR)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -90,7 +90,7 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -150,7 +150,7 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -210,7 +210,7 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -270,7 +270,7 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -330,7 +330,7 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -390,7 +390,7 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -450,7 +450,7 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -510,7 +510,7 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -570,7 +570,7 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -630,7 +630,7 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -690,7 +690,7 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(RAW_FIR)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(RAW_FIR)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
@@ -750,11 +750,11 @@ FILE: [ResolvedTo(IMPORTS)] script.kts
             }
 
             public final static [ResolvedTo(STATUS)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(STATUS)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(STATUS)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 
-        @R|kotlin/annotation/Target|[Types](Q|kotlin/annotation/AnnotationTarget|.R|kotlin/annotation/AnnotationTarget.EXPRESSION|, Q|kotlin/annotation/AnnotationTarget|.R|kotlin/annotation/AnnotationTarget.FUNCTION|) @R|kotlin/annotation/Retention|[Types](LAZY_EXPRESSION) public final [ResolvedTo(STATUS)] [ContainingScriptKey=FirScriptSymbol <script-script.kts>, ScriptTopLevelDeclaration=true] annotation class Anno : R|kotlin/Annotation| {
+        @R|kotlin/annotation/Target|[Types](AnnotationTarget#.EXPRESSION#, AnnotationTarget#.FUNCTION#) [compilerRequired = (allowedTargets = vararg(R|kotlin/annotation/AnnotationTarget.EXPRESSION|, R|kotlin/annotation/AnnotationTarget.FUNCTION|))] @R|kotlin/annotation/Retention|[Types](LAZY_EXPRESSION) public final [ResolvedTo(STATUS)] [ContainingScriptKey=FirScriptSymbol <script-script.kts>, ScriptTopLevelDeclaration=true] annotation class Anno : R|kotlin/Annotation| {
             public [ResolvedTo(STATUS)] [ContainingClassKey=Anno] constructor([ResolvedTo(STATUS)] [CorrespondingProperty=/Anno.s] s: R|En|): R|Anno| {
                 LAZY_super<R|kotlin/Any|>
             }
@@ -835,7 +835,7 @@ FILE: [ResolvedTo(BODY_RESOLVE)] script.kts
             }
 
             public final static [ResolvedTo(BODY_RESOLVE)] [ContainingClassKey=En, HasBackingFieldKey=false] val entries: R|kotlin/enums/EnumEntries<En>|
-                public static [ResolvedTo(BODY_RESOLVE)] get(): R|kotlin/enums/EnumEntries<En>|
+                public static [ResolvedTo(BODY_RESOLVE)] [ContainingClassKey=En] get(): R|kotlin/enums/EnumEntries<En>|
 
         }
 

@@ -17,7 +17,7 @@ internal val KaDeclarationSymbol.parentDeclarationsWithSelf: Sequence<KaDeclarat
     get() = generateSequence(this) { it.containingDeclaration }
 
 context(_: KaSession)
-internal val KaClassSymbol.singleFieldValueClassUnderlyingType: KaType?
+internal val KaClassSymbol.inlineClassUnderlyingType: KaType?
     get() {
         val memberScope = combinedDeclaredMemberScope
         val primaryConstructor = memberScope.constructors.firstOrNull { it.isPrimary }

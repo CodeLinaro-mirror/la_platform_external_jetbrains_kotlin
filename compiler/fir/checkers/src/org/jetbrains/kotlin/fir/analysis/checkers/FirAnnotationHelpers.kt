@@ -98,7 +98,7 @@ fun FirExpression.extractClassFromArgument(session: FirSession): FirRegularClass
     if (this !is FirGetClassCall) return null
     return when (val argument = argument) {
         is FirResolvedQualifier ->
-            argument.symbol?.fullyExpandedClass(session)
+            argument.qualifierSymbol?.fullyExpandedClass(session)
         is FirClassReferenceExpression -> {
             val classTypeRef = argument.classTypeRef
             val coneType = classTypeRef.coneType.unwrapToSimpleTypeUsingLowerBound()
@@ -168,3 +168,18 @@ fun checkRepeatedAnnotation(
     }
 }
 
+/**
+ * If [this] is an argument expression provided for a vararg parameter, returns its elements.
+ *
+ * Only allowed to be called on evaluated arguments from [FirAnnotation.argumentMapping]s.
+ */
+fun FirExpression.unwrapVarargValue(): List<FirExpression> {
+    return when (this) {
+        is FirVarargArgumentsExpression -> arguments
+
+        // This branch is necessary because of how serialization / deserialization works:
+        // When deserializing an argument for vararg, it is deserialized as `FirCollectionLiteral`, not `FirVarargArgumentsExpression`.
+        is FirCollectionLiteral -> arguments
+        else -> listOf()
+    }
+}

@@ -1,11 +1,12 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("require-explicit-types")
 }
 
 dependencies {
-    implementation(project(":js:js.frontend.common"))
-    api(project(":compiler:fir:resolve"))
+
 }
 
 

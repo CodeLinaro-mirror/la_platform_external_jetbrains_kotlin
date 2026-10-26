@@ -36,12 +36,15 @@ import org.jetbrains.kotlin.utils.addToStdlib.runIf
 
 fun IrElement.dump(options: DumpIrTreeOptions = DumpIrTreeOptions()): String =
     try {
-        StringBuilder().also { sb ->
-            accept(DumpIrTreeVisitor(sb, options), "")
-        }.toString()
+        dumpOrFail(options)
     } catch (e: Exception) {
         "(Full dump is not available: ${e.message})\n" + render(options)
     }
+
+fun IrElement.dumpOrFail(options: DumpIrTreeOptions = DumpIrTreeOptions()): String =
+    StringBuilder().also { sb ->
+        accept(DumpIrTreeVisitor(sb, options), "")
+    }.toString()
 
 fun IrFile.dumpTreesFromLineNumber(lineNumber: Int, options: DumpIrTreeOptions = DumpIrTreeOptions()): String {
     val correctedLineNumber = if (shouldSkipDump()) UNDEFINED_OFFSET else lineNumber
@@ -60,7 +63,8 @@ fun IrFile.dumpTreesFromLineNumber(lineNumber: Int, options: DumpIrTreeOptions =
  * @property declarationFlagsFilter The filter that allows filtering declaration flags like `fake_override`, `inline` etc. both
  *   in declarations and in declaration references. See [FlagsFilter] for more details.
  * @property renderOriginForExternalDeclarations If `true`, we only print a declaration's origin if it is not
- * [IrDeclarationOrigin.DEFINED]. If `false`, we don't print the [IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB] origin as well.
+ * [IrDeclarationOrigin.DEFINED]. If `false`, we don't print [IrDeclarationOrigin.IR_EXTERNAL_DECLARATION_STUB] and
+ * [IrDeclarationOrigin.IR_EXTERNAL_JAVA_DECLARATION_STUB] origins as well.
  * @property printSignatures Whether to print signatures for nodes that have public signatures
  * @property printAnnotationsWithSourceRetention If annotations with SOURCE retention should be printed.
  * @property printDispatchReceiverTypeInFakeOverrides If the dispatch receiver type should be printed.
@@ -263,7 +267,7 @@ class DumpIrTreeVisitor(
     }
 
     private fun dumpAnnotations(element: IrAnnotationContainer) {
-        element.annotations.filterOutSourceRetentions(options).dumpItems("annotations") { irAnnotation: IrConstructorCall ->
+        element.annotations.filterOutSourceRetentions(options).dumpItems("annotations") { irAnnotation: IrAnnotation ->
             printer.println(elementRenderer.renderAsAnnotation(irAnnotation))
         }
     }

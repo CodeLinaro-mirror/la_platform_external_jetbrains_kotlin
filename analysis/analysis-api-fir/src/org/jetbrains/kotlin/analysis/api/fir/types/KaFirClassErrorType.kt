@@ -1,5 +1,5 @@
 /*
- * Copyright 2010-2025 JetBrains s.r.o. and Kotlin Programming Language contributors.
+ * Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
@@ -19,7 +19,6 @@ import org.jetbrains.kotlin.analysis.api.fir.utils.ConeDiagnosticPointer
 import org.jetbrains.kotlin.analysis.api.fir.utils.ConeTypePointer
 import org.jetbrains.kotlin.analysis.api.fir.utils.buildAbbreviatedType
 import org.jetbrains.kotlin.analysis.api.fir.utils.createPointer
-import org.jetbrains.kotlin.analysis.api.impl.base.util.requireIsInstance
 import org.jetbrains.kotlin.analysis.api.lifetime.KaLifetimeToken
 import org.jetbrains.kotlin.analysis.api.lifetime.withValidityAssertion
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassLikeSymbol
@@ -32,6 +31,7 @@ import org.jetbrains.kotlin.fir.symbols.impl.FirClassLikeSymbol
 import org.jetbrains.kotlin.fir.types.ConeClassLikeType
 import org.jetbrains.kotlin.fir.types.ConeErrorType
 import org.jetbrains.kotlin.fir.types.renderForDebugging
+import org.jetbrains.kotlin.utils.addToStdlib.requireIsInstance
 
 internal class KaFirClassErrorType(
     override val coneType: ConeClassLikeType,
@@ -54,16 +54,17 @@ internal class KaFirClassErrorType(
     @Deprecated(
         "Use `isMarkedNullable`, `isNullable` or `hasFlexibleNullability` instead. See KDocs for the migration guide",
         replaceWith = ReplaceWith("this.isMarkedNullable"),
-        level = DeprecationLevel.ERROR
+        level = DeprecationLevel.HIDDEN,
     )
     @Suppress("DEPRECATION_ERROR")
     override val nullability: KaTypeNullability
         get() = withValidityAssertion {
             val coneType = coneType
-            if (coneType is ConeErrorType) {
-                coneType.nullable?.let(KaTypeNullability::create) ?: KaTypeNullability.UNKNOWN
-            } else {
-                KaTypeNullability.create(coneType.isMarkedNullable)
+            val isNullable = if (coneType is ConeErrorType) coneType.nullable else coneType.isMarkedNullable
+            when (isNullable) {
+                true -> KaTypeNullability.NULLABLE
+                false -> KaTypeNullability.NON_NULLABLE
+                null -> KaTypeNullability.UNKNOWN
             }
         }
 

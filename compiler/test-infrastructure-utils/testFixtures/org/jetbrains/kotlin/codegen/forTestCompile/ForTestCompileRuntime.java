@@ -7,15 +7,17 @@ package org.jetbrains.kotlin.codegen.forTestCompile;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.kotlin.utils.ExceptionUtilsKt;
+import org.jetbrains.kotlin.utils.PathUtil;
 
 import java.io.File;
 import java.lang.ref.SoftReference;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
-import static java.lang.System.*;
+import static java.lang.System.getProperty;
 import static org.jetbrains.kotlin.codegen.forTestCompile.TestCompilePaths.*;
 
 public class ForTestCompileRuntime {
@@ -44,7 +46,7 @@ public class ForTestCompileRuntime {
     @NotNull
     @Deprecated
     public static File runtimeJarFromDistForTests() {
-        return new File("dist/kotlinc/lib/kotlin-stdlib.jar");
+        return distKotlincLibFile("kotlin-stdlib.jar");
     }
 
     @NotNull
@@ -74,7 +76,7 @@ public class ForTestCompileRuntime {
     @NotNull
     @Deprecated
     public static File reflectJarFromDistForTests() {
-        return new File("dist/kotlinc/lib/kotlin-reflect.jar");
+        return distKotlincLibFile("kotlin-reflect.jar");
     }
 
     @NotNull
@@ -85,6 +87,21 @@ public class ForTestCompileRuntime {
     @NotNull
     public static File distKotlincForTests() {
         return new File(getFileFromProperty(KOTLIN_DIST_PATH), "kotlinc");
+    }
+
+    @NotNull
+    public static File distKotlincLibFile(@NotNull String fileName) {
+        return new File(distKotlincForTests(), "lib/" + fileName);
+    }
+
+    @NotNull
+    public static File stdlibWasmJsFromDist() {
+        return distKotlincLibFile(PathUtil.WASM_JS_LIB_NAME + ".klib");
+    }
+
+    @NotNull
+    public static File stdlibWasmWasiFromDist() {
+        return distKotlincLibFile(PathUtil.WASM_WASI_LIB_NAME + ".klib");
     }
 
     @NotNull
@@ -123,6 +140,11 @@ public class ForTestCompileRuntime {
     @NotNull
     public static List<File> testScriptDefinitionClasspathForTests() {
         return getFilesFromProperty(KOTLIN_TEST_SCRIPT_DEFINITION_CLASSPATH);
+    }
+
+    @NotNull
+    public static File scriptingTestsRuntimeClasspathForTests() {
+        return getFileFromProperty(KOTLIN_SCRIPTING_TESTS_RUNTIME_CLASSPATH);
     }
 
     @NotNull
@@ -214,6 +236,11 @@ public class ForTestCompileRuntime {
         return getFileFromProperty(KOTLIN_JS_STDLIB_KLIB_PATH);
     }
 
+    @NotNull
+    public static File jklibStdlibForTests() {
+        return getFileFromProperty(KOTLIN_JKLIB_STDLIB_PATH);
+    }
+
     public static File stdlibWebForTests() {
         return getFileFromProperty(KOTLIN_WEB_STDLIB_KLIB_PATH);
     }
@@ -236,6 +263,16 @@ public class ForTestCompileRuntime {
     @NotNull
     public static File kotlinNativeImageResourcesPathForTests() {
         return getFileFromProperty(KOTLIN_NATIVE_IMAGE_RESOURCES_PATH);
+    }
+
+    @NotNull
+    public static List<File> kotlinNativeImagePluginsRuntimeForTests() {
+        return getFilesFromProperty(KOTLIN_NATIVE_IMAGE_PLUGINS_RUNTIME);
+    }
+
+    @NotNull
+    public static List<File> kotlinNativeImagePluginsClasspathForTests() {
+        return getFilesFromProperty(KOTLIN_NATIVE_IMAGE_PLUGINS_CLASSPATH);
     }
 
     @NotNull
@@ -291,5 +328,9 @@ public class ForTestCompileRuntime {
 
     public static @NotNull File mainKtsJar() {
         return getFileFromProperty(MAIN_KTS_JAR_PATH);
+    }
+
+    public static List<File> parcelizeRuntimeForTests() {
+        return getFilesFromProperty(PARCELIZE_COMPILER_PLUGIN_CLASSPATH);
     }
 }

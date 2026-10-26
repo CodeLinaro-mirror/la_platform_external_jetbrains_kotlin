@@ -11,8 +11,9 @@ scopes:
     packages: 0
     classifiers: 1
       KaNamedClassSymbol:
+        anchorPsi: KtClass
         annotations: [
-          <error>()
+          null()
             psi: KtAnnotationEntry
         ]
         classId: pkg/ValueInt
@@ -26,10 +27,13 @@ scopes:
         isFun: false
         isInline: true
         isInner: false
+        isValue: true
         location: TOP_LEVEL
         modality: FINAL
         name: ValueInt
         origin: SOURCE
+        psi: KtClass
+        realPsi: KtClass
         superTypes: [
           KaUsualClassType:
             annotations: []
@@ -52,4 +56,3 @@ scopes:
     constructors: 0
 
   DefaultStarImportingScope, index = 5
-

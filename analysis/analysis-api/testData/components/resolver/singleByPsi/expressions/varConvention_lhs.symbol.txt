@@ -1,7 +1,8 @@
 KtNameReferenceExpression(31,32): 'i'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       var i: kotlin.Int
     ]

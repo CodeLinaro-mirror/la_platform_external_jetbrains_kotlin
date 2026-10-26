@@ -3,45 +3,41 @@ import org.jetbrains.kotlin.testFederation.isSmokeTestMode
 import org.jetbrains.kotlin.testFederation.smokeTestConfig
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("java-test-fixtures")
-    id("project-tests-convention")
-    //id("test-inputs-check")
+    id("test-coverage-convention")
 }
 
-val compilerModules: Array<String> by rootProject.extra
-val otherCompilerModules = compilerModules.filter { it != path }
+val otherCompilerModules = CompilerModules.compilerModules.filter { it != path }
 
-val antLauncherJar by configurations.creating
+val antLauncherJar = configurations.create("antLauncherJar")
 
 dependencies {
-    testImplementation(intellijCore())
 
     testFixturesApi(project(":kotlin-script-runtime"))
 
     testFixturesApi(kotlinStdlib())
 
     testFixturesApi(kotlinTest())
-    testCompileOnly(kotlinTest("junit"))
+    testCompileOnly(kotlinTest("junit5"))
 
-    testFixturesApi(libs.junit4)
     testFixturesApi(platform(libs.junit.bom))
     testFixturesApi(libs.junit.jupiter.api)
     testFixturesApi(libs.junit.platform.launcher)
 
     testRuntimeOnly(libs.junit.jupiter.engine)
-    testRuntimeOnly(libs.junit.vintage.engine)
 
     testFixturesApi(testFixtures(project(":compiler:tests-common")))
     testFixturesApi(testFixtures(project(":compiler:tests-common-new")))
     testFixturesApi(testFixtures(project(":compiler:fir:raw-fir:psi2fir")))
     testFixturesApi(testFixtures(project(":compiler:fir:raw-fir:light-tree2fir")))
+    testFixturesApi(testFixtures(project(":compiler:fir:raw-fir:mp-parsing2fir")))
     testFixturesApi(testFixtures(project(":compiler:fir:analysis-tests:legacy-fir-tests")))
     testFixturesApi(testFixtures(project(":generators:test-generator")))
     testFixturesApi(project(":compiler:ir.tree")) // used for deepCopyWithSymbols call that is removed by proguard from the compiler TODO: make it more straightforward
     testFixturesApi(project(":kotlin-scripting-compiler"))
-    testFixturesImplementation(project(":compiler:cli-jvm:javac-integration"))
-    testImplementation(project(":compiler:cli-jvm:javac-integration"))
 
     otherCompilerModules.forEach {
         testCompileOnly(project(it))
@@ -51,6 +47,8 @@ dependencies {
     testImplementation(project(":kotlinx-metadata-klib"))
     testFixturesCompileOnly(toolsJarApi())
     testRuntimeOnly(toolsJar())
+
+    testImplementation(commonDependency("com.google.code.gson:gson"))
 
     antLauncherJar(commonDependency("org.apache.ant", "ant"))
     antLauncherJar(toolsJar())
@@ -84,15 +82,13 @@ sourceSets {
 
 projectTests {
     testTask(
-        parallel = true,
         defineJDKEnvVariables = listOf(
             JdkMajorVersion.JDK_1_8,
             JdkMajorVersion.JDK_11_0,
             JdkMajorVersion.JDK_17_0,
             JdkMajorVersion.JDK_21_0
         ),
-        jUnitMode = JUnitMode.JUnit4,
-        javaLauncher = JdkMajorVersion.JDK_1_8
+        maxHeapSize = testMaxHeapSizeLarge,
     ) {
         dependsOn(":dist")
         dependsOn(":kotlin-stdlib:compileKotlinWasmJs")
@@ -107,17 +103,6 @@ projectTests {
                 classpath.from(testSourceSet.output.classesDirs)
             }
         )
-        /*testInputsCheck {
-            extraPermissions.addAll(
-                "permission java.io.FilePermission \"\$JDK_1_8, \$JDK_1_8\", \"read\";",
-                "permission java.io.FilePermission \"abacaba\", \"read\";",
-                "permission java.io.FilePermission \"/non-existing-path\", \"read\";",
-                "permission java.io.FilePermission \"not/existing/path\", \"read\";",
-                "permission java.io.FilePermission \"non-existing-path.jar\", \"read\";",
-                "permission java.io.FilePermission \"path/to/nonexistent.kts\", \"read\";",
-                "permission java.util.PropertyPermission \"kotlin.language.settings\", \"write\";",
-            )
-        }*/
         addClasspathProperty(antLauncherJar, "kotlin.ant.classpath")
         systemProperty("kotlin.ant.launcher.class", "org.apache.tools.ant.Main")
 

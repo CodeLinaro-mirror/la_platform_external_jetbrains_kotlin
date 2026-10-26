@@ -6,9 +6,7 @@
 package org.jetbrains.kotlin.backend.konan.serialization
 
 import org.jetbrains.kotlin.backend.common.lower.createIrBuilder
-import org.jetbrains.kotlin.backend.konan.InteropFqNames
 import org.jetbrains.kotlin.backend.konan.ir.BackendNativeSymbols
-import org.jetbrains.kotlin.backend.konan.ir.superClasses
 import org.jetbrains.kotlin.backend.konan.lower.EnumClassLowering
 import org.jetbrains.kotlin.backend.konan.lower.EnumConstructorsLowering
 import org.jetbrains.kotlin.builtins.StandardNames
@@ -79,8 +77,11 @@ internal class IrImplementationGeneratorForCStructsAndEnums(
     }
 
     private fun createBodyForCStructCompanionConstructor(cStructCompanionClass: IrClass) {
-        val size = cStructCompanionClass.getAnnotationArgumentValue<Long>(varTypeAnnotationFqName, "size")!!
-        val align = cStructCompanionClass.getAnnotationArgumentValue<Int>(varTypeAnnotationFqName, "align")!!
+        val varTypeAnnotation = cStructCompanionClass.annotations.findAnnotation(varTypeAnnotationFqName)
+                ?: error("$varTypeAnnotationFqName annotation not found on class ${cStructCompanionClass.classId}")
+
+        val size = varTypeAnnotation.getConstArgument<Long>("size")!!
+        val align = varTypeAnnotation.getConstArgument<Int>("align")!!
 
         val primaryConstructor = cStructCompanionClass.primaryConstructor!!
         primaryConstructor.body = builtIns.createIrBuilder(primaryConstructor.symbol, SYNTHETIC_OFFSET, SYNTHETIC_OFFSET).irBlockBody {
@@ -165,7 +166,7 @@ internal class IrImplementationGeneratorForCStructsAndEnums(
             // [kotlinx.cinterop.internal.ConstantValue.*] annotations that holds internal constant value of the
             // corresponding entry.
             val value = cEnumEntryValueTypes.firstNotNullOfOrNull {
-                enumEntry.getAnnotation(cEnumEntryValueAnnotationName.child(Name.identifier(it)))?.getValueArgument(Name.identifier("value"))
+                enumEntry.getAnnotation(cEnumEntryValueAnnotationName.child(Name.identifier(it)))?.argumentMapping[Name.identifier("value")]
             } ?: error("Enum entry ${enumEntry.fqNameWhenAvailable} has no appropriate @$cEnumEntryValueAnnotationName annotation!")
 
             enumEntry.initializerExpression = IrFactoryImpl.createExpressionBody(
@@ -295,6 +296,3 @@ internal class IrImplementationGeneratorForCStructsAndEnums(
 
 private fun IrBuilder.irInstanceInitializer(classSymbol: IrClassSymbol): IrExpression =
         IrInstanceInitializerCallImpl(startOffset, endOffset, classSymbol, context.irBuiltIns.unitType)
-
-fun IrClass.inheritsFromCStruct() = superClasses.any { it.hasEqualFqName(InteropFqNames.cStructVar) }
-fun IrClass.inheritsFromCEnum() = superClasses.any { it.hasEqualFqName(InteropFqNames.cEnum) }

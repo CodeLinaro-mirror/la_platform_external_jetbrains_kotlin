@@ -51,7 +51,7 @@ class UklibConsumptionIT : KGPBaseTest() {
             androidTarget().publishLibraryVariants("debug", "release")
             linuxArm64()
             iosArm64()
-            @Suppress("DEPRECATION") // fixme: KT-81704 Cleanup tests after apple x64 family deprecation
+            @Suppress("DEPRECATION_ERROR") // fixme: KT-81704 Cleanup tests after apple x64 family deprecation
             iosX64()
             macosArm64()
             jvm()
@@ -269,28 +269,25 @@ class UklibConsumptionIT : KGPBaseTest() {
 
             assertEquals(
                 """
-                /consumeIn_appleMain|consumeIn_appleMain(Producer_commonMain;Producer_nativeMain;Producer_appleMain){}[0]
-                /consumeIn_commonMain|consumeIn_commonMain(Producer_commonMain){}[0]
-                /consumeIn_iosArm64Main|consumeIn_iosArm64Main(Producer_commonMain;Producer_nativeMain;Producer_appleMain;Producer_iosArm64Main){}[0]
-                /consumeIn_iosMain|consumeIn_iosMain(Producer_commonMain;Producer_nativeMain;Producer_appleMain;Producer_iosMain){}[0]
-                /consumeIn_nativeMain|consumeIn_nativeMain(Producer_commonMain;Producer_nativeMain){}[0]
-
+                public final fun consumeIn_appleMain(Producer_commonMain: Producer_commonMain, Producer_nativeMain: Producer_nativeMain, Producer_appleMain: Producer_appleMain): kotlin/Unit
+                public final fun consumeIn_commonMain(Producer_commonMain: Producer_commonMain): kotlin/Unit
+                public final fun consumeIn_iosArm64Main(Producer_commonMain: Producer_commonMain, Producer_nativeMain: Producer_nativeMain, Producer_appleMain: Producer_appleMain, Producer_iosArm64Main: Producer_iosArm64Main): kotlin/Unit
+                public final fun consumeIn_iosMain(Producer_commonMain: Producer_commonMain, Producer_nativeMain: Producer_nativeMain, Producer_appleMain: Producer_appleMain, Producer_iosMain: Producer_iosMain): kotlin/Unit
+                public final fun consumeIn_nativeMain(Producer_commonMain: Producer_commonMain, Producer_nativeMain: Producer_nativeMain): kotlin/Unit
                 """.trimIndent(),
                 dumpKlibMetadataSignatures(klibs.iosArm64Klib),
             )
 
             assertEquals(
                 """
-                /consumeIn_iosMain|consumeIn_iosMain(Producer_commonMain;Producer_nativeMain;Producer_appleMain;Producer_iosMain){}[0]
-
+                public final fun consumeIn_iosMain(Producer_commonMain: Producer_commonMain, Producer_nativeMain: Producer_nativeMain, Producer_appleMain: Producer_appleMain, Producer_iosMain: Producer_iosMain): kotlin/Unit
                 """.trimIndent(),
                 dumpKlibMetadataSignatures(klibs.iosMainKlib),
             )
 
             assertEquals(
                 """
-                /consumeIn_commonMain|consumeIn_commonMain(Producer_commonMain){}[0]
-
+                public final fun consumeIn_commonMain(Producer_commonMain: Producer_commonMain): kotlin/Unit
                 """.trimIndent(),
                 dumpKlibMetadataSignatures(klibs.commonMainKlib),
             )
@@ -305,9 +302,12 @@ class UklibConsumptionIT : KGPBaseTest() {
         return project(
             "empty",
             gradleVersion,
-            buildOptions = defaultBuildOptions.copy(
-                androidVersion = androidVersion,
-            ).disableIsolatedProjectsBecauseOfJsAndWasmKT75899(),
+            buildOptions = defaultBuildOptions
+                .copy(
+                    androidVersion = androidVersion,
+                )
+                .disableIsolatedProjectsBecauseOfJsAndWasmKT75899()
+                .suppressAgpWarningIsProperty(gradleVersion)
         ) {
             if (androidVersion != null) addAgpToBuildScriptCompilationClasspath(androidVersion)
             addKgpToBuildScriptCompilationClasspath()
@@ -677,7 +677,7 @@ class UklibConsumptionIT : KGPBaseTest() {
             buildScriptInjection {
                 project.applyMultiplatform {
                     iosArm64()
-                    @Suppress("DEPRECATION") // fixme: KT-81704 Cleanup tests after apple x64 family deprecation
+                    @Suppress("DEPRECATION_ERROR") // fixme: KT-81704 Cleanup tests after apple x64 family deprecation
                     iosX64()
                     jvm()
                     sourceSets.commonMain.get().compileSource(
@@ -701,7 +701,7 @@ class UklibConsumptionIT : KGPBaseTest() {
             buildScriptInjection {
                 project.applyMultiplatform {
                     iosArm64()
-                    @Suppress("DEPRECATION") // fixme: KT-81704 Cleanup tests after apple x64 family deprecation
+                    @Suppress("DEPRECATION_ERROR") // fixme: KT-81704 Cleanup tests after apple x64 family deprecation
                     iosX64()
                     jvm {
                         binaries {
@@ -1348,13 +1348,16 @@ class UklibConsumptionIT : KGPBaseTest() {
             buildScriptInjection {
                 project.applyMultiplatform {
                     iosArm64()
-                    @Suppress("DEPRECATION") // fixme: KT-81704 Cleanup tests after apple x64 family deprecation
+                    @Suppress("DEPRECATION_ERROR") // fixme: KT-81704 Cleanup tests after apple x64 family deprecation
                     iosX64()
                     js()
                     sourceSets.commonMain.get().compileSource("class Common")
                 }
             }
-        }.publish(publisherConfiguration = PublisherConfiguration(group = "producer"))
+        }.publish(
+            publisherConfiguration = PublisherConfiguration(group = "producer"),
+            deriveBuildOptions = { buildOptions.disableIsolatedProjectsBecauseOfJsAndWasmKT75899() }
+        )
 
         val consumer = project(
             "empty",

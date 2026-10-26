@@ -7,7 +7,8 @@ KtPackageDirective(0,11): 'package bar'
 KtNameReferenceExpression(8,11): 'bar'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       bar
     ]
@@ -28,13 +29,13 @@ KtTypeParameter(50,65): 'T : MyInterface'
   null
 
 KtTypeReference(54,65): 'MyInterface'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       bar/MyInterface
     ]
 
 KtUserType(54,65): 'MyInterface'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       bar/MyInterface
     ]
@@ -42,7 +43,8 @@ KtUserType(54,65): 'MyInterface'
 KtNameReferenceExpression(54,65): 'MyInterface'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       bar/MyInterface
     ]
@@ -57,13 +59,13 @@ KtParameter(67,75): 'val i: T'
   null
 
 KtTypeReference(74,75): 'T'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       T
     ]
 
 KtUserType(74,75): 'T'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       T
     ]
@@ -71,7 +73,8 @@ KtUserType(74,75): 'T'
 KtNameReferenceExpression(74,75): 'T'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       T
     ]
@@ -89,21 +92,21 @@ KtSuperTypeList(102,108): 'T by i'
   null
 
 KtDelegatedSuperTypeEntry(102,108): 'T by i'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       T
     ]
     diagnostic = ERROR<SUPERTYPE_NOT_A_CLASS_OR_INTERFACE: Supertype is not a class or interface.>
 
 KtTypeReference(102,103): 'T'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       T
     ]
     diagnostic = ERROR<SUPERTYPE_NOT_A_CLASS_OR_INTERFACE: Supertype is not a class or interface.>
 
 KtUserType(102,103): 'T'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       T
     ]
@@ -112,7 +115,8 @@ KtUserType(102,103): 'T'
 KtNameReferenceExpression(102,103): 'T'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       T
     ]
@@ -121,7 +125,8 @@ KtNameReferenceExpression(102,103): 'T'
 KtNameReferenceExpression(107,108): 'i'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val i: T
     ]

@@ -7,9 +7,11 @@ package org.jetbrains.kotlin.cli.common.fir
 
 import org.jetbrains.kotlin.KtInMemoryTextSourceFile
 import org.jetbrains.kotlin.KtIoFileSourceFile
+import org.jetbrains.kotlin.KtPsiSourceElement
 import org.jetbrains.kotlin.KtPsiSourceFile
 import org.jetbrains.kotlin.KtVirtualFileSourceFile
 import org.jetbrains.kotlin.cli.common.messages.*
+import org.jetbrains.kotlin.cli.common.messages.SyntaxErrorReporter
 import org.jetbrains.kotlin.cli.common.renderDiagnosticInternalName
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.MessageCollectorAccess
@@ -38,11 +40,11 @@ object FirDiagnosticsCompilerResultsReporter {
         return reportByFile(diagnosticsCollector) { diagnostic, location ->
             reportDiagnosticToMessageCollector(diagnostic, location, messageCollector, renderDiagnosticName)
         }.also {
-            AnalyzerWithCompilerReport.reportSpecialErrors(
+            SyntaxErrorReporter.reportSpecialErrors(
                 diagnosticsCollector.diagnostics.any { it.factory == FirErrors.INCOMPATIBLE_CLASS },
                 diagnosticsCollector.diagnostics.any { it.factory == FirErrors.PRE_RELEASE_CLASS },
                 diagnosticsCollector.diagnostics.any { it.factory == FirErrors.IR_WITH_UNSTABLE_ABI_COMPILED_CLASS },
-                messageCollector,
+                messageCollector
             )
         }
     }
@@ -82,7 +84,7 @@ object FirDiagnosticsCompilerResultsReporter {
                 val offsetsToPositions = positionFinder.value?.let { finder ->
                     val sortedOffsets = TreeSet<Int>().apply {
                         for (diagnostic in diagnosticList) {
-                            if (diagnostic is KtDiagnosticWithSource && diagnostic !is KtPsiDiagnostic) {
+                            if (diagnostic is KtDiagnosticWithSource && diagnostic.element !is KtPsiSourceElement) {
                                 val range = diagnostic.firstRange
                                 add(range.startOffset)
                                 add(range.endOffset)
@@ -95,9 +97,9 @@ object FirDiagnosticsCompilerResultsReporter {
                 for (diagnostic in diagnosticList.sortedWith(InFileDiagnosticsComparator)) {
                     val location = when (diagnostic) {
                         is KtDiagnosticWithoutSource -> diagnostic.location
-                        is KtDiagnosticWithSource -> when (diagnostic) {
-                            is KtPsiDiagnostic -> {
-                                val file = diagnostic.element.psi.containingFile
+                        is KtDiagnosticWithSource -> when (val element = diagnostic.element) {
+                            is KtPsiSourceElement -> {
+                                val file = element.psi.containingFile
                                 MessageUtil.psiFileToMessageLocation(
                                     file,
                                     file.name,

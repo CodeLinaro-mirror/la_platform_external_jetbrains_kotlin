@@ -15,12 +15,14 @@ import org.jetbrains.kotlin.fir.analysis.diagnostics.FirDiagnosticRenderers.SYMB
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.CALL_FROM_UMD_MUST_BE_JS_MODULE_AND_JS_NON_MODULE
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.CALL_TO_JS_MODULE_WITHOUT_MODULE_SYSTEM
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.CALL_TO_JS_NON_MODULE_WITH_MODULE_SYSTEM
+import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.DATA_CLASS_COPY_JS_EXPORTABILITY_WILL_BE_CHANGED
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.DELEGATION_BY_DYNAMIC
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.ENUM_CLASS_IN_EXTERNAL_DECLARATION_WARNING
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.EXPOSED_NOT_EXPORTED_SUPER_INTERFACE
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.EXTENSION_FUNCTION_IN_EXTERNAL_DECLARATION
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.EXTERNAL_ENUM_ENTRY_WITH_BODY
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.IMPLEMENTING_FUNCTION_INTERFACE
+import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.IMPLEMENTING_SUSPEND_FUNCTION_INTERFACE
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.INLINE_CLASS_IN_EXTERNAL_DECLARATION
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.INLINE_CLASS_IN_EXTERNAL_DECLARATION_WARNING
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.JS_BUILTIN_NAME_CLASH
@@ -28,6 +30,7 @@ import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.JS_EXTERNAL_
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.JS_EXTERNAL_INHERITORS_ONLY
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.JS_FAKE_NAME_CLASH
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.JS_MODULE_PROHIBITED_ON_NON_NATIVE
+import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.JS_MODULE_PROHIBITED_ON_VAR_IN_MODULE_FILE
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.JS_NAME_CLASH
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.JS_NAME_IS_NOT_ON_ALL_ACCESSORS
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.JS_NAME_ON_ACCESSOR_AND_PROPERTY
@@ -58,6 +61,8 @@ import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.NATIVE_INDEX
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.NATIVE_SETTER_WRONG_RETURN_TYPE
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.NON_CONSUMABLE_EXPORTED_IDENTIFIER
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.NON_EXPORTABLE_TYPE
+import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.NON_EXPORTABLE_TYPE_IN_SYNTHETIC_COPY_FUNCTION_WITH_EXPOSED_COPY_VISIBILITY
+import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.NON_EXPORTABLE_TYPE_IN_SYNTHETIC_COPY_WITHOUT_CONSISTENT_VISIBILITY
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.NOT_EXPORTED_OR_EXTERNAL_ACTUAL_DECLARATION_WHILE_EXPECT_IS_EXPORTED
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.OVERRIDING_EXTERNAL_FUN_WITH_OPTIONAL_PARAMS
 import org.jetbrains.kotlin.fir.analysis.diagnostics.js.FirJsErrors.OVERRIDING_EXTERNAL_FUN_WITH_OPTIONAL_PARAMS_WITH_FAKE
@@ -74,6 +79,10 @@ object FirJsErrorsDefaultMessages : BaseDiagnosticRendererFactory() {
         map.put(
             JS_MODULE_PROHIBITED_ON_NON_NATIVE,
             "'@JsModule' and '@JsNonModule' annotations are prohibited for non-external declarations."
+        )
+        map.put(
+            JS_MODULE_PROHIBITED_ON_VAR_IN_MODULE_FILE,
+            "'var' declarations are prohibited in files annotated with '@JsModule' or '@JsNonModule'. Use 'val' instead."
         )
 
         map.put(
@@ -98,6 +107,10 @@ object FirJsErrorsDefaultMessages : BaseDiagnosticRendererFactory() {
         map.put(SPREAD_OPERATOR_IN_DYNAMIC_CALL, "Cannot apply spread operator in dynamic call.")
         map.put(WRONG_OPERATION_WITH_DYNAMIC, "Wrong operation with dynamic value: {0}.", CommonRenderers.STRING)
         map.put(IMPLEMENTING_FUNCTION_INTERFACE, "Implementing a function interface is prohibited in JavaScript.")
+        map.put(
+            IMPLEMENTING_SUSPEND_FUNCTION_INTERFACE,
+            "Implementing a suspend function interface is not recommended in JavaScript: it can produce runtime errors when invoked."
+        )
         map.put(OVERRIDING_EXTERNAL_FUN_WITH_OPTIONAL_PARAMS, "Overriding 'external' function with optional parameters.")
         map.put(
             OVERRIDING_EXTERNAL_FUN_WITH_OPTIONAL_PARAMS_WITH_FAKE,
@@ -243,6 +256,60 @@ object FirJsErrorsDefaultMessages : BaseDiagnosticRendererFactory() {
         map.put(
             JS_NO_RUNTIME_ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT,
             "@JsNoRuntime annotations from expect must either be present with on actual as well, or the actual interface must be external.",
+        )
+
+        map.put(
+            DATA_CLASS_COPY_JS_EXPORTABILITY_WILL_BE_CHANGED,
+            """
+                Non-exported primary constructor is exposed to JS via the generated 'copy()' method of this 'data' class.
+
+                In a future release, the generated 'copy()' will inherit '@JsExport.Ignore' by default,
+                matching the exportability of the primary constructor.
+
+                To resolve this diagnostic, choose one of the following options:
+
+                  - Annotate the data class with '@ConsistentCopyVisibility':
+                    'copy()' will inherit '@JsExport.Ignore' and will NOT be exported to JavaScript/TypeScript.
+
+                  - Annotate the data class with '@ExposedCopyVisibility':
+                    'copy()' will NOT inherit '@JsExport.Ignore' and WILL be exported to JavaScript/TypeScript.
+
+                  - Pass the '-Xconsistent-data-class-copy-visibility' compiler flag:
+                    Applies '@ConsistentCopyVisibility' behavior to all data classes globally,
+                    so 'copy()' will inherit '@JsExport.Ignore' and will NOT be exported to JavaScript/TypeScript.
+
+                For more information, see the documentation for '@ConsistentCopyVisibility' and '@ExposedCopyVisibility'.                
+                
+            """.trimIndent() // Two empty lines at the end to append "This will become an error in" message
+        )
+
+        map.put(
+            NON_EXPORTABLE_TYPE_IN_SYNTHETIC_COPY_FUNCTION_WITH_EXPOSED_COPY_VISIBILITY,
+            """
+                Parameter of type ''{0}'' is not exportable, but is used in the exposed ''copy()'' method of this ''data'' class.
+
+                To resolve this diagnostic, remove the ''@ExposedCopyVisibility'' annotation from the data class,
+                so the ''copy()'' method will NOT be exported to JavaScript/TypeScript.
+                """.trimIndent(),
+            FirDiagnosticRenderers.RENDER_TYPE,
+        )
+
+
+        map.put(
+            NON_EXPORTABLE_TYPE_IN_SYNTHETIC_COPY_WITHOUT_CONSISTENT_VISIBILITY,
+            """
+                Parameter of type ''{0}'' is not exportable, but is used in the exposed ''copy()'' method of this ''data'' class.
+
+                To resolve this diagnostic, choose one of the following options:
+                
+                  - Annotate the data class with ''@ConsistentCopyVisibility'':
+                    ''copy()'' will inherit the constructor exportability, so will NOT be exported to JavaScript/TypeScript.
+                    
+                  - Pass the ''-Xconsistent-data-class-copy-visibility'' compiler flag:
+                    Applies ''@ConsistentCopyVisibility'' behavior to all data classes globally,
+                    so ''copy()'' will inherit ''@JsExport.Ignore'' and will NOT be exported to JavaScript/TypeScript.
+                """.trimIndent(),
+            FirDiagnosticRenderers.RENDER_TYPE,
         )
     }
 }

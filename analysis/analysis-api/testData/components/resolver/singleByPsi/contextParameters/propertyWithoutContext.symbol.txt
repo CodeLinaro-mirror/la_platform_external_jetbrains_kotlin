@@ -1,7 +1,8 @@
 KtNameReferenceExpression(84,87): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       val foo: kotlin.Boolean
     ]

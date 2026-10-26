@@ -10,8 +10,10 @@ import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.FetchSyntheticImportProjectPackages
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.GenerateSyntheticLinkageImportProject
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.PackageResolvedSynchronization
+import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.SHARED_CHECKOUT_DIR
+import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.SHARED_SYNTHETIC_PACKAGE_DIR
 import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.SerializeSwiftPMDependenciesMetadataForLockFiles
-import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.SyncPackageResolvedTask
+import org.jetbrains.kotlin.gradle.plugin.mpp.apple.swiftimport.FingerprintSyntheticPackage
 import org.jetbrains.kotlin.gradle.testbase.*
 import org.jetbrains.kotlin.gradle.uklibs.include
 import org.junit.jupiter.api.DisplayName
@@ -25,7 +27,6 @@ import kotlin.test.assertTrue
 )
 @DisplayName("SwiftPM import default identifier synchronization integration tests")
 @SwiftPMImportGradlePluginTests
-@GradleTestVersions(minVersion = TestVersions.Gradle.G_8_0)
 class SwiftPMImportPersistentDefaultIdentifierPackageLockIntegrationTests : KGPBaseTest() {
 
     @OptIn(ExperimentalKotlinGradlePluginApi::class)
@@ -671,10 +672,10 @@ class SwiftPMImportPersistentDefaultIdentifierPackageLockIntegrationTests : KGPB
                     // umbrella generate should be picked by shared
                     assertExactTasksInGraph(
                         ":$sharedProjectName:${SerializeSwiftPMDependenciesMetadataForLockFiles.TASK_NAME}",
+                        ":$sharedProjectName:${FingerprintSyntheticPackage.TASK_NAME}",
                         ":$sharedProjectName:${GenerateSyntheticLinkageImportProject.syntheticImportProjectGenerationTaskName}",
                         ":$sharedProjectName:$expectedSharedGenerateUmbrellaPackageTaskName",
                         ":$sharedProjectName:$expectedSharedFetchUmbrellaPackageTaskName",
-                        ":$sharedProjectName:${SyncPackageResolvedTask.SYNC_PERSISTED_PACKAGE_RESOLVED_TO_SYNTHETIC_TASK_NAME}",
                         ":$sharedProjectName:${FetchSyntheticImportProjectPackages.TASK_NAME}"
                     )
                 }
@@ -782,6 +783,9 @@ class SwiftPMImportPersistentDefaultIdentifierPackageLockIntegrationTests : KGPB
                         }
                     }
                 }
+
+                val syntheticPackageFingerprintFile = projectPath.resolve(SYNTHETIC_PACKAGE_FINGERPRINT_BUILD_DIR_PATH)
+
                 build("fetchSyntheticImportProjectPackages", "-P${useExactVersionKey}=true") {
                     assertResolvedVersions(
                         persistedPackageResolvedSyncPath,
@@ -791,13 +795,26 @@ class SwiftPMImportPersistentDefaultIdentifierPackageLockIntegrationTests : KGPB
                         )
                     )
 
+                    val syntheticPackageFingerprint = parseSwiftPMIncrementalFingerprint(syntheticPackageFingerprintFile)
+                    val packageResolved = projectPath.resolve(SHARED_SYNTHETIC_PACKAGE_DIR).resolve(syntheticPackageFingerprint).resolve("Package.resolved")
+                    val checkoutDir = projectPath.resolve(SHARED_CHECKOUT_DIR).resolve(syntheticPackageFingerprint).resolve("checkouts")
+
+
+                    assertResolvedVersions(
+                        packageResolved,
+                        checkoutRepoDir = checkoutDir,
+                        listOf(
+                            packageRepo to "1.0.1",
+                        )
+                    )
+
                     assertExactTasksInGraph(
                         ":${SerializeSwiftPMDependenciesMetadataForLockFiles.TASK_NAME}",
+                        ":${FingerprintSyntheticPackage.TASK_NAME}",
                         ":${GenerateSyntheticLinkageImportProject.syntheticImportProjectGenerationTaskName}",
                         ":${GenerateSyntheticLinkageImportProject.syntheticUmbrellaPackageGenerationTaskName(identifier)}",
                         ":${FetchSyntheticImportProjectPackages.fetchUmbrellaPackageTaskName(identifier)}",
-                        ":${SyncPackageResolvedTask.SYNC_PERSISTED_PACKAGE_RESOLVED_TO_SYNTHETIC_TASK_NAME}",
-                        ":${FetchSyntheticImportProjectPackages.TASK_NAME}"
+                        ":${FetchSyntheticImportProjectPackages.TASK_NAME}",
                     )
                 }
 
@@ -810,15 +827,38 @@ class SwiftPMImportPersistentDefaultIdentifierPackageLockIntegrationTests : KGPB
                         )
                     )
 
-                    assertTasksUpToDate(":${SyncPackageResolvedTask.SYNC_PERSISTED_PACKAGE_RESOLVED_TO_SYNTHETIC_TASK_NAME}")
+                    val syntheticPackageFingerprint = parseSwiftPMIncrementalFingerprint(syntheticPackageFingerprintFile)
+                    val packageResolved = projectPath.resolve(SHARED_SYNTHETIC_PACKAGE_DIR).resolve(syntheticPackageFingerprint).resolve("Package.resolved")
+                    val checkoutDir = projectPath.resolve(SHARED_CHECKOUT_DIR).resolve(syntheticPackageFingerprint).resolve("checkouts")
+
+
+                    assertResolvedVersions(
+                        packageResolved,
+                        checkoutRepoDir = checkoutDir,
+                        listOf(
+                            packageRepo to "1.0.1",
+                        )
+                    )
+
+                    assertEquals(
+                        listOf("2.0.0"),
+                        describeSwiftPackage(projectPath.resolve(".swiftpm-locks/$identifier/swiftImport/subpackages/_"))
+                            .dependencies.mapNotNull {
+                                it.requirement?.range?.map { it.upperBound }
+                            }.flatten(),
+                        "Make sure we regenerated the package with the from constraint",
+                    )
+
+                    // Make sure we refetched
+                    assertTasksExecuted(":${FetchSyntheticImportProjectPackages.fetchUmbrellaPackageTaskName(identifier)}")
 
                     assertExactTasksInGraph(
                         ":${SerializeSwiftPMDependenciesMetadataForLockFiles.TASK_NAME}",
+                        ":${FingerprintSyntheticPackage.TASK_NAME}",
                         ":${GenerateSyntheticLinkageImportProject.syntheticImportProjectGenerationTaskName}",
                         ":${GenerateSyntheticLinkageImportProject.syntheticUmbrellaPackageGenerationTaskName(identifier)}",
                         ":${FetchSyntheticImportProjectPackages.fetchUmbrellaPackageTaskName(identifier)}",
                         ":${FetchSyntheticImportProjectPackages.TASK_NAME}",
-                        ":${SyncPackageResolvedTask.SYNC_PERSISTED_PACKAGE_RESOLVED_TO_SYNTHETIC_TASK_NAME}"
                     )
                 }
 
@@ -859,7 +899,7 @@ class SwiftPMImportPersistentDefaultIdentifierPackageLockIntegrationTests : KGPB
                         swiftPMDependencies {
                             swiftPackage(
                                 url = url("https://github.com/RevenueCat/purchases-ios-spm.git"),
-                                version = exact("5.49.0"),
+                                version = exact("5.79.0"),
                                 products = listOf(product("RevenueCat")),
                             )
                         }
@@ -965,11 +1005,11 @@ class SwiftPMImportPersistentDefaultIdentifierPackageLockIntegrationTests : KGPB
 
                     assertExactSwiftImportTasksInGraph(
                         ":right:iosSimulatorArm64ProcessResources",
+                        ":right:validateLocalSwiftPMDependencies",
                         ":right:computeLocalPackageDependencyInputFiles",
                         ":right:generateSyntheticLinkageSwiftPMImportProjectForCinteropsAndLdDump",
-                        ":right:syncPersistedPackageResolvedToSynthetic",
                         ":right:fetchSyntheticImportProjectPackages",
-                        ":right:syncSyntheticPackageResolvedToPersisted",
+                        ":right:dumpXcodebuildArgsIphonesimulator",
                         ":right:convertSyntheticImportProjectIntoDefFileIphonesimulator",
                         ":right:compileKotlinIosSimulatorArm64",
                         ":right:iosSimulatorArm64MainKlibrary",
@@ -981,15 +1021,18 @@ class SwiftPMImportPersistentDefaultIdentifierPackageLockIntegrationTests : KGPB
                 dumpTaskGraph(":$leftProjectName:linkDebugTestIosSimulatorArm64") {
 
                     assertExactSwiftImportTasksInGraph(
+                        ":left:validateLocalSwiftPMDependencies",
                         ":left:computeLocalPackageDependencyInputFiles",
+                        ":left:fingerprintSyntheticPackage",
                         ":left:generateSyntheticLinkageSwiftPMImportProjectForCinteropsAndLdDump",
                         ":serializeSwiftPMDependenciesMetadataForLockFiles",
                         ":left:serializeSwiftPMDependenciesMetadataForLockFiles",
                         ":generateUmbrellaPackageIdentifierBasedResolutionForDefault",
                         ":fetchUmbrellaPackageIdentifierForDefault",
                         ":left:iosSimulatorArm64ProcessResources",
-                        ":left:syncPersistedPackageResolvedToSynthetic",
                         ":left:fetchSyntheticImportProjectPackages",
+                        ":left:fingerprintXcodebuildIphonesimulator",
+                        ":left:dumpXcodebuildArgsIphonesimulator",
                         ":left:convertSyntheticImportProjectIntoDefFileIphonesimulator",
                         ":left:cinteropSwiftPMImportIosSimulatorArm64",
                         ":left:compileKotlinIosSimulatorArm64",

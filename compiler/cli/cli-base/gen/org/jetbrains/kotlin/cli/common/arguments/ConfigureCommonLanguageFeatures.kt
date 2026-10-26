@@ -45,12 +45,21 @@ internal fun MutableMap<LanguageFeature, LanguageFeature.State>.configureCommonL
         put(LanguageFeature.AnnotationAllUseSiteTarget, LanguageFeature.State.ENABLED)
     }
 
+    if (arguments.callableReferencesToContextual) {
+        put(LanguageFeature.CallableReferencesToContextual, LanguageFeature.State.ENABLED)
+    }
+
     if (arguments.collectionLiterals) {
         put(LanguageFeature.CollectionLiterals, LanguageFeature.State.ENABLED)
     }
 
+    if (arguments.companionBlocks) {
+        put(LanguageFeature.CompanionBlocks, LanguageFeature.State.ENABLED)
+    }
+
     if (arguments.companionBlocksAndExtensions) {
-        put(LanguageFeature.CompanionBlocksAndExtensions, LanguageFeature.State.ENABLED)
+        put(LanguageFeature.CompanionBlocks, LanguageFeature.State.ENABLED)
+        put(LanguageFeature.CompanionExtensions, LanguageFeature.State.ENABLED)
     }
 
     if (arguments.consistentDataClassCopyVisibility) {
@@ -61,10 +70,6 @@ internal fun MutableMap<LanguageFeature, LanguageFeature.State>.configureCommonL
         put(LanguageFeature.ContextParameters, LanguageFeature.State.ENABLED)
     }
 
-    if (arguments.contextReceivers) {
-        put(LanguageFeature.ContextReceivers, LanguageFeature.State.ENABLED)
-    }
-
     if (arguments.contextSensitiveResolution) {
         put(LanguageFeature.ContextSensitiveResolutionUsingExpectedType, LanguageFeature.State.ENABLED)
     }
@@ -73,13 +78,12 @@ internal fun MutableMap<LanguageFeature, LanguageFeature.State>.configureCommonL
         put(LanguageFeature.DataFlowBasedExhaustiveness, LanguageFeature.State.ENABLED)
     }
 
-    if (arguments.directJavaActualization) {
-        put(LanguageFeature.DirectJavaActualization, LanguageFeature.State.ENABLED)
+    if (arguments.doNotNormalizeNanValuesInConstContext) {
+        put(LanguageFeature.NormalizeNaNValuesInConstContext, LanguageFeature.State.DISABLED)
     }
 
     if (arguments.eagerLambdaAnalysis) {
         put(LanguageFeature.EagerLambdaAnalysis, LanguageFeature.State.ENABLED)
-        put(LanguageFeature.UnitConversionsOnArbitraryExpressions, LanguageFeature.State.ENABLED)
         put(LanguageFeature.InferThrowableTypeParameterToUpperBound, LanguageFeature.State.ENABLED)
         put(LanguageFeature.CallCompletionRefinementsFor25, LanguageFeature.State.ENABLED)
     }
@@ -92,8 +96,8 @@ internal fun MutableMap<LanguageFeature, LanguageFeature.State>.configureCommonL
         put(LanguageFeature.ExplicitContextArguments, LanguageFeature.State.ENABLED)
     }
 
-    if (arguments.inlineClasses) {
-        put(LanguageFeature.InlineClasses, LanguageFeature.State.ENABLED)
+    if (arguments.fullValueClasses) {
+        put(LanguageFeature.FullValueClasses, LanguageFeature.State.ENABLED)
     }
 
     if (arguments.intrinsicConstEvaluation) {
@@ -104,6 +108,7 @@ internal fun MutableMap<LanguageFeature, LanguageFeature.State>.configureCommonL
         put(LanguageFeature.LocalTypeAliases, LanguageFeature.State.ENABLED)
     }
 
+    @Suppress("DEPRECATION")
     if (arguments.multiDollarInterpolation) {
         put(LanguageFeature.MultiDollarInterpolation, LanguageFeature.State.ENABLED)
     }
@@ -132,21 +137,16 @@ internal fun MutableMap<LanguageFeature, LanguageFeature.State>.configureCommonL
         put(LanguageFeature.NestedTypeAliases, LanguageFeature.State.ENABLED)
     }
 
-    if (arguments.newInference) {
-        put(LanguageFeature.NewInference, LanguageFeature.State.ENABLED)
-        put(LanguageFeature.SamConversionPerArgument, LanguageFeature.State.ENABLED)
-        put(LanguageFeature.FunctionReferenceWithDefaultValueAsOtherType, LanguageFeature.State.ENABLED)
-        put(LanguageFeature.DisableCompatibilityModeForNewInference, LanguageFeature.State.ENABLED)
-    }
-
+    @Suppress("DEPRECATION")
     if (arguments.nonLocalBreakContinue) {
         put(LanguageFeature.BreakContinueInInlineLambdas, LanguageFeature.State.ENABLED)
     }
 
-    if (arguments.unrestrictedBuilderInference) {
-        put(LanguageFeature.UnrestrictedBuilderInference, LanguageFeature.State.ENABLED)
+    if (arguments.strictEqualityForStructuralClasses) {
+        put(LanguageFeature.StrictEqualsForStructuralClasses, LanguageFeature.State.ENABLED)
     }
 
+    @Suppress("DEPRECATION")
     if (arguments.whenGuards) {
         put(LanguageFeature.WhenGuards, LanguageFeature.State.ENABLED)
     }

@@ -7,7 +7,8 @@ KtPackageDirective(157,169): 'package test'
 KtNameReferenceExpression(165,169): 'test'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test
     ]
@@ -37,13 +38,13 @@ KtParameter(210,218): 'foo: Foo'
   null
 
 KtTypeReference(215,218): 'Foo'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo
     ]
 
 KtUserType(215,218): 'Foo'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo
     ]
@@ -51,7 +52,8 @@ KtUserType(215,218): 'Foo'
 KtNameReferenceExpression(215,218): 'Foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo
     ]
@@ -66,13 +68,13 @@ KtParameterList(233,235): '()'
   null
 
 KtTypeReference(237,240): 'Foo'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo
     ]
 
 KtUserType(237,240): 'Foo'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo
     ]
@@ -80,7 +82,8 @@ KtUserType(237,240): 'Foo'
 KtNameReferenceExpression(237,240): 'Foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo
     ]
@@ -89,7 +92,7 @@ KtBlockExpression(241,287): '{'
   null
 
 KtCallExpression(247,266): 'expectsFoo(Foo.BAR)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/expectsFoo(foo: test.Foo): kotlin.Unit
     ]
@@ -97,7 +100,8 @@ KtCallExpression(247,266): 'expectsFoo(Foo.BAR)'
 KtNameReferenceExpression(247,257): 'expectsFoo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/expectsFoo(foo: test.Foo): kotlin.Unit
     ]
@@ -109,7 +113,7 @@ KtValueArgument(258,265): 'Foo.BAR'
   null
 
 KtDotQualifiedExpression(258,265): 'Foo.BAR'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo.BAR
     ]
@@ -117,7 +121,8 @@ KtDotQualifiedExpression(258,265): 'Foo.BAR'
 KtNameReferenceExpression(258,261): 'Foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo
     ]
@@ -125,19 +130,20 @@ KtNameReferenceExpression(258,261): 'Foo'
 KtNameReferenceExpression(262,265): 'BAR'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: QualifierCanBeRemoved
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo.BAR
     ]
 
 KtReturnExpression(271,285): 'return Foo.BAR'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/usage(): test.Foo
     ]
 
 KtDotQualifiedExpression(278,285): 'Foo.BAR'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo.BAR
     ]
@@ -145,7 +151,8 @@ KtDotQualifiedExpression(278,285): 'Foo.BAR'
 KtNameReferenceExpression(278,281): 'Foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo
     ]
@@ -153,7 +160,8 @@ KtNameReferenceExpression(278,281): 'Foo'
 KtNameReferenceExpression(282,285): 'BAR'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: QualifierCanBeRemoved
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Foo.BAR
     ]

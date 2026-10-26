@@ -1,5 +1,5 @@
-// RUN_PIPELINE_TILL: BACKEND
-// LANGUAGE: +CompanionBlocksAndExtensions
+// RUN_PIPELINE_TILL: CODEGEN
+// LANGUAGE: +CompanionBlocks +CompanionExtensions
 // FILE: J.java
 public class J {
     public static boolean invoke() { return false; }

@@ -1,6 +1,6 @@
 // TARGET_BACKEND: JVM
 // WITH_REFLECT
-// LANGUAGE: +CompanionBlocksAndExtensions
+// LANGUAGE: +CompanionBlocks +CompanionExtensions
 
 import kotlin.reflect.KProperty
 import kotlin.reflect.KMutableProperty0
@@ -19,15 +19,32 @@ class A {
     }
 }
 
-fun box(): String {
-    assertEquals("p", A::p.call())
-    assertEquals(Unit, A::p.setter.call("a"))
-    assertEquals("a", A::p.call())
-    assertTrue(A::p is KMutableProperty0<*>)
+interface I {
+    companion {
+        var p: String by Delegate("p")
+    }
+}
 
-    // TODO: uncomment when KT-85767 is fixed.
-    // val pd = (A::p).apply { isAccessible = true }.getDelegate() as Delegate
-    // assertEquals("a", pd.storage)
+fun box(): String {
+    run {
+        assertEquals("p", A::p.call())
+        assertEquals(Unit, A::p.setter.call("a"))
+        assertEquals("a", A::p.call())
+        assertTrue(A::p is KMutableProperty0<*>)
+
+        val pd = (A::p).apply { isAccessible = true }.getDelegate() as Delegate
+        assertEquals("a", pd.storage)
+    }
+
+    run {
+        assertEquals("p", I::p.call())
+        assertEquals(Unit, I::p.setter.call("a"))
+        assertEquals("a", I::p.call())
+        assertTrue(I::p is KMutableProperty0<*>)
+
+        val pd = (I::p).apply { isAccessible = true }.getDelegate() as Delegate
+        assertEquals("a", pd.storage)
+    }
 
     return "OK"
 }

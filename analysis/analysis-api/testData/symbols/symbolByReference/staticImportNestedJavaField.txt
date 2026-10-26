@@ -1,6 +1,8 @@
 KaJavaFieldSymbol:
+  anchorPsi: PsiFieldImpl
   annotations: []
   callableId: /Dependency.Nested.bar
+  contextParameters: []
   contextReceivers: []
   isActual: false
   isCompanion: true
@@ -14,11 +16,14 @@ KaJavaFieldSymbol:
   modality: FINAL
   name: bar
   origin: JAVA_SOURCE
+  psi: PsiFieldImpl
+  realPsi: PsiFieldImpl
   receiverParameter: null
   returnType: KaUsualClassType:
     annotations: []
     typeArguments: []
     type: kotlin/Int
+  typeParameters: []
   visibility: PUBLIC
   getContainingFileSymbol: null
   getContainingJvmClassName: Dependency.Nested

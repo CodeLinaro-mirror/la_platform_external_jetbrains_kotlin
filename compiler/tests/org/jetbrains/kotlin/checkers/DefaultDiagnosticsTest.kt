@@ -22,30 +22,39 @@ import org.jetbrains.kotlin.fir.builder.FirSyntaxErrors
 import org.jetbrains.kotlin.ir.backend.js.checkers.JsKlibErrors
 import org.jetbrains.kotlin.ir.backend.js.wasm.WasmKlibErrors
 import org.jetbrains.kotlin.ir.inline.diagnostics.IrInlinerErrors
+import org.jetbrains.kotlin.test.utils.diagnosticGroup
 import org.jetbrains.kotlin.test.utils.verifyDiagnostics
-import org.junit.Test
+import org.junit.jupiter.api.Test
 
 class DefaultDiagnosticsTest {
     @Test
     fun verify() {
         verifyDiagnostics(
-            FirErrors,
-            FirJvmErrors,
-            FirJsErrors,
-            FirNativeErrors,
-            FirWasmErrors,
-            FirWebCommonErrors,
-            FirSyntaxErrors,
-            CliDiagnostics,
-            CliFrontendDiagnostics,
-            JsKlibErrors,
-            JvmBackendErrors,
-            CommonBackendErrors,
-            IrActualizationErrors,
-            IrInlinerErrors,
-            PartialLinkageDiagnostics,
-            SerializationErrors,
-            WasmKlibErrors,
+            diagnosticGroup(
+                "frontend", listOf(
+                    FirErrors,
+                    FirJvmErrors,
+                    FirJsErrors,
+                    FirNativeErrors,
+                    FirWasmErrors,
+                    FirWebCommonErrors,
+                    FirSyntaxErrors,
+                    CliDiagnostics,
+                    CliFrontendDiagnostics,
+                )
+            ),
+            diagnosticGroup(
+                "backend", listOf(
+                    JsKlibErrors,
+                    JvmBackendErrors,
+                    CommonBackendErrors,
+                    IrActualizationErrors,
+                    IrInlinerErrors,
+                    PartialLinkageDiagnostics,
+                    SerializationErrors,
+                    WasmKlibErrors,
+                )
+            ),
         )
     }
 }

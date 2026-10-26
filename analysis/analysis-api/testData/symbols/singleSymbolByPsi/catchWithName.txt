@@ -1,6 +1,8 @@
 KaLocalVariableSymbol:
+  anchorPsi: KtParameter
   annotations: []
   callableId: null
+  contextParameters: []
   contextReceivers: []
   isActual: false
   isCompanion: false
@@ -14,11 +16,14 @@ KaLocalVariableSymbol:
   modality: FINAL
   name: myException
   origin: SOURCE
+  psi: KtParameter
+  realPsi: KtParameter
   receiverParameter: null
   returnType: KaUsualClassType:
     annotations: []
     typeArguments: []
     type: {kotlin/Exception=} java/lang/Exception
+  typeParameters: []
   visibility: LOCAL
   getContainingFileSymbol: KaFileSymbol(catchWithName.kt)
   getContainingJvmClassName: null

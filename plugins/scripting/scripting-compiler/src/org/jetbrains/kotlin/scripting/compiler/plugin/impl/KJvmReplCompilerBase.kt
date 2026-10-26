@@ -5,11 +5,7 @@
 
 package org.jetbrains.kotlin.scripting.compiler.plugin.impl
 
-
 import com.intellij.openapi.Disposable
-import org.jetbrains.kotlin.backend.jvm.JvmGeneratorExtensionsImpl
-import org.jetbrains.kotlin.backend.jvm.JvmIrCodegenFactory
-import org.jetbrains.kotlin.backend.jvm.serialization.JvmIdSignatureDescriptor
 import org.jetbrains.kotlin.cli.common.checkKotlinPackageUsageForPsi
 import org.jetbrains.kotlin.cli.common.diagnosticsCollector
 import org.jetbrains.kotlin.cli.common.environment.setIdeaIoUseFallback
@@ -28,7 +24,6 @@ import org.jetbrains.kotlin.descriptors.ScriptDescriptor
 import org.jetbrains.kotlin.diagnostics.impl.DiagnosticsCollectorImpl
 import org.jetbrains.kotlin.idea.MainFunctionDetector
 import org.jetbrains.kotlin.ir.ObsoleteDescriptorBasedAPI
-import org.jetbrains.kotlin.ir.backend.jvm.serialization.JvmDescriptorMangler
 import org.jetbrains.kotlin.ir.declarations.impl.IrFactoryImpl
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.util.SymbolTable
@@ -37,9 +32,7 @@ import org.jetbrains.kotlin.psi.KtNonPublicApi
 import org.jetbrains.kotlin.psi.KtScript
 import org.jetbrains.kotlin.resolve.calls.tower.ImplicitsExtensionsResolutionFilter
 import org.jetbrains.kotlin.resolve.jvm.KotlinJavaPsiFacade
-import org.jetbrains.kotlin.scripting.compiler.plugin.repl.JvmReplCompilerState
-import org.jetbrains.kotlin.scripting.compiler.plugin.repl.ReplCodeAnalyzerBase
-import org.jetbrains.kotlin.scripting.compiler.plugin.repl.ReplImplicitsExtensionsResolutionFilter
+import org.jetbrains.kotlin.scripting.compiler.plugin.repl.*
 import org.jetbrains.kotlin.scripting.definitions.K1SpecificScriptingServiceAccessor
 import org.jetbrains.kotlin.scripting.definitions.ScriptConfigurationsProvider
 import org.jetbrains.kotlin.scripting.definitions.ScriptDefinition
@@ -167,10 +160,14 @@ open class KJvmReplCompilerBase<AnalyzerT : ReplCodeAnalyzerBase>(
                 }
 
                 val diagnosticsCollector = compilerConfiguration.diagnosticsCollector
+                lateinit var symbolTable: SymbolTable
                 val generationState = GenerationState(
                     snippetKtFile.project,
                     compilationState.analyzerEngine.module,
                     compilerConfiguration,
+                    jvmBackendClassResolver = K1JvmBackendClassResolverForModuleWithDependencies(
+                        compilationState.analyzerEngine.module, lazy(LazyThreadSafetyMode.NONE) { symbolTable },
+                    ),
                     diagnosticReporter = diagnosticsCollector,
                 )
 
@@ -178,19 +175,20 @@ open class KJvmReplCompilerBase<AnalyzerT : ReplCodeAnalyzerBase>(
                     override fun getPreviousScripts() =
                         state.history.map { compilationState.symbolTable.descriptorExtension.referenceScript(it.item) }
                 }
-                val codegenFactory = JvmIrCodegenFactory(
+                val codegenFactory = K1JvmIrCodegenFactory(
                     compilerConfiguration,
                     compilationState.mangler, compilationState.symbolTable, generatorExtensions
                 )
                 val irBackendInput = codegenFactory.convertToIr(
                     generationState, ktFiles, compilationState.analyzerEngine.trace.bindingContext
                 )
+                symbolTable = irBackendInput.symbolTable
 
                 if (CheckDiagnosticCollector.checkHasErrors(compilerConfiguration)) {
                     return failure(messageCollector, *diagnosticsCollector.scriptDiagnostics(snippet).toTypedArray())
                 }
 
-                codegenFactory.generateModule(generationState, irBackendInput)
+                codegenFactory.normalFactory.generateModule(generationState, irBackendInput)
 
                 if (CheckDiagnosticCollector.checkHasErrors(compilerConfiguration)) {
                     return failure(messageCollector, *diagnosticsCollector.scriptDiagnostics(snippet).toTypedArray())
@@ -373,14 +371,14 @@ class ReplCompilationState<AnalyzerT : ReplCodeAnalyzerBase>(
     }
 
     private val manglerAndSymbolTable by lazy {
-        val mangler = JvmDescriptorMangler(
+        val mangler = K1JvmDescriptorMangler(
             MainFunctionDetector(analyzerEngine.trace.bindingContext, environment.configuration.languageVersionSettings)
         )
-        val symbolTable = SymbolTable(JvmIdSignatureDescriptor(mangler), IrFactoryImpl)
+        val symbolTable = SymbolTable(K1JvmIdSignatureDescriptor(mangler), IrFactoryImpl)
         mangler to symbolTable
     }
 
-    val mangler: JvmDescriptorMangler get() = manglerAndSymbolTable.first
+    val mangler: K1JvmDescriptorMangler get() = manglerAndSymbolTable.first
     val symbolTable: SymbolTable get() = manglerAndSymbolTable.second
 }
 
@@ -388,3 +386,5 @@ class ReplCompilationState<AnalyzerT : ReplCodeAnalyzerBase>(
  * Internal property for transferring line id information when using new repl infrastructure with legacy one
  */
 val ReplScriptCompilationConfigurationKeys.currentLineId by PropertiesCollection.key<LineId>(isTransient = true)
+
+val ReplScriptCompilationConfigurationKeys.isSnippetDefinition by PropertiesCollection.key<Boolean>(isTransient = true)

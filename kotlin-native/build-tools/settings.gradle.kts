@@ -16,7 +16,6 @@ plugins {
     id("kotlin-bootstrap")
     id("jvm-toolchain-provisioning")
     id("develocity")
-    id("kotlin-daemon-config")
     id("cache-redirector")
 }
 
@@ -26,4 +25,13 @@ dependencyResolutionManagement {
             from(files("../../gradle/libs.versions.toml"))
         }
     }
+    repositories {
+        maven("https://redirector.kotlinlang.org/maven/kotlin-dependencies") {
+            name = "kotlin-dependencies"
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
+
 }

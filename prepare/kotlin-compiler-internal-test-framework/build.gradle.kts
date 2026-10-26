@@ -1,4 +1,6 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     java
 }
 
@@ -15,8 +17,6 @@ val testFixturesModules = listOf(
 
 val mainModules = listOf(
     ":generators",
-    ":compiler:tests-mutes",
-    ":compiler:tests-mutes:mutes-junit5",
 )
 
 dependencies {
@@ -34,11 +34,6 @@ dependencies {
 
 publish()
 runtimeJar()
-sourcesJar {
-    from {
-        mainModules.map { project(it).mainSourceSet.allSource } +
-                testFixturesModules.map { project(it).testFixturesSourceSet.allSource }
-    }
-}
+sourcesJar()
 
 javadocJar()

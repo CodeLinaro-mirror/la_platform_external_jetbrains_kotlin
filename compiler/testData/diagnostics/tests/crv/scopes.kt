@@ -1,4 +1,4 @@
-// RUN_PIPELINE_TILL: BACKEND
+// RUN_PIPELINE_TILL: CODEGEN
 // WITH_STDLIB
 
 @file:MustUseReturnValues
@@ -20,7 +20,7 @@ fun returnsString(): String {
 fun main() {
     stringF().<!RETURN_VALUE_NOT_USED!>myLet<!> { it }
     stringF().<!RETURN_VALUE_NOT_USED!>myLet<!> { 2 }
-    stringF().let { 2 }
+    stringF().<!RETURN_VALUE_NOT_USED!>let<!> { 2 }
 }
 
 /* GENERATED_FIR_TAGS: annotationUseSiteTargetFile, funWithExtensionReceiver, functionDeclaration, functionalType,

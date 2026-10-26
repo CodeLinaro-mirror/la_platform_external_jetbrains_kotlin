@@ -62,13 +62,13 @@ KtParameter(185,195): 'x: MyEnum1'
   null
 
 KtTypeReference(188,195): 'MyEnum1'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1
     ]
 
 KtUserType(188,195): 'MyEnum1'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1
     ]
@@ -76,7 +76,8 @@ KtUserType(188,195): 'MyEnum1'
 KtNameReferenceExpression(188,195): 'MyEnum1'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1
     ]
@@ -94,13 +95,13 @@ KtParameter(208,218): 'x: MyEnum2'
   null
 
 KtTypeReference(211,218): 'MyEnum2'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum2
     ]
 
 KtUserType(211,218): 'MyEnum2'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum2
     ]
@@ -108,7 +109,8 @@ KtUserType(211,218): 'MyEnum2'
 KtNameReferenceExpression(211,218): 'MyEnum2'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum2
     ]
@@ -126,13 +128,13 @@ KtParameter(232,242): 'x: MyEnum3'
   null
 
 KtTypeReference(235,242): 'MyEnum3'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum3
     ]
 
 KtUserType(235,242): 'MyEnum3'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum3
     ]
@@ -140,7 +142,8 @@ KtUserType(235,242): 'MyEnum3'
 KtNameReferenceExpression(235,242): 'MyEnum3'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum3
     ]
@@ -164,13 +167,13 @@ KtParameter(259,263): 'x: X'
   null
 
 KtTypeReference(262,263): 'X'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       X
     ]
 
 KtUserType(262,263): 'X'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       X
     ]
@@ -178,19 +181,20 @@ KtUserType(262,263): 'X'
 KtNameReferenceExpression(262,263): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       X
     ]
 
 KtTypeReference(266,267): 'X'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       X
     ]
 
 KtUserType(266,267): 'X'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       X
     ]
@@ -198,13 +202,14 @@ KtUserType(266,267): 'X'
 KtNameReferenceExpression(266,267): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: true
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       X
     ]
 
 KtCallExpression(270,276): 'TODO()'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/TODO(): kotlin.Nothing
     ]
@@ -212,7 +217,8 @@ KtCallExpression(270,276): 'TODO()'
 KtNameReferenceExpression(270,274): 'TODO'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/TODO(): kotlin.Nothing
     ]
@@ -230,7 +236,7 @@ KtBlockExpression(289,387): '{'
   null
 
 KtCallExpression(295,301): 'foo(X)'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /foo(x: MyEnum1): kotlin.Unit,
       /foo(x: MyEnum2): kotlin.Unit
@@ -240,7 +246,8 @@ KtCallExpression(295,301): 'foo(X)'
 KtNameReferenceExpression(295,298): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /foo(x: MyEnum1): kotlin.Unit,
       /foo(x: MyEnum2): kotlin.Unit
@@ -256,12 +263,13 @@ KtValueArgument(299,300): 'X'
 KtNameReferenceExpression(299,300): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = []
     diagnostic = ERROR<UNRESOLVED_REFERENCE: Unresolved reference 'X'.>
 
 KtCallExpression(306,316): 'foo(id(X))'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /foo(x: MyEnum1): kotlin.Unit,
       /foo(x: MyEnum2): kotlin.Unit
@@ -271,7 +279,8 @@ KtCallExpression(306,316): 'foo(id(X))'
 KtNameReferenceExpression(306,309): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       /foo(x: MyEnum1): kotlin.Unit,
       /foo(x: MyEnum2): kotlin.Unit
@@ -285,7 +294,7 @@ KtValueArgument(310,315): 'id(X)'
   null
 
 KtCallExpression(310,315): 'id(X)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /id(x: X): X
     ]
@@ -293,7 +302,8 @@ KtCallExpression(310,315): 'id(X)'
 KtNameReferenceExpression(310,312): 'id'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /id(x: X): X
     ]
@@ -307,12 +317,13 @@ KtValueArgument(313,314): 'X'
 KtNameReferenceExpression(313,314): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = []
     diagnostic = ERROR<UNRESOLVED_REFERENCE: Unresolved reference 'X'.>
 
 KtCallExpression(321,335): 'foo(MyEnum1.X)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /foo(x: MyEnum1): kotlin.Unit
     ]
@@ -320,7 +331,8 @@ KtCallExpression(321,335): 'foo(MyEnum1.X)'
 KtNameReferenceExpression(321,324): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /foo(x: MyEnum1): kotlin.Unit
     ]
@@ -332,7 +344,7 @@ KtValueArgument(325,334): 'MyEnum1.X'
   null
 
 KtDotQualifiedExpression(325,334): 'MyEnum1.X'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1.X
     ]
@@ -340,7 +352,8 @@ KtDotQualifiedExpression(325,334): 'MyEnum1.X'
 KtNameReferenceExpression(325,332): 'MyEnum1'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1
     ]
@@ -348,13 +361,14 @@ KtNameReferenceExpression(325,332): 'MyEnum1'
 KtNameReferenceExpression(333,334): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1.X
     ]
 
 KtCallExpression(340,358): 'foo(id(MyEnum1.X))'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /foo(x: MyEnum1): kotlin.Unit
     ]
@@ -362,7 +376,8 @@ KtCallExpression(340,358): 'foo(id(MyEnum1.X))'
 KtNameReferenceExpression(340,343): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /foo(x: MyEnum1): kotlin.Unit
     ]
@@ -374,7 +389,7 @@ KtValueArgument(344,357): 'id(MyEnum1.X)'
   null
 
 KtCallExpression(344,357): 'id(MyEnum1.X)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /id(x: X): X
     ]
@@ -382,7 +397,8 @@ KtCallExpression(344,357): 'id(MyEnum1.X)'
 KtNameReferenceExpression(344,346): 'id'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /id(x: X): X
     ]
@@ -394,7 +410,7 @@ KtValueArgument(347,356): 'MyEnum1.X'
   null
 
 KtDotQualifiedExpression(347,356): 'MyEnum1.X'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1.X
     ]
@@ -402,7 +418,8 @@ KtDotQualifiedExpression(347,356): 'MyEnum1.X'
 KtNameReferenceExpression(347,354): 'MyEnum1'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1
     ]
@@ -410,13 +427,14 @@ KtNameReferenceExpression(347,354): 'MyEnum1'
 KtNameReferenceExpression(355,356): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1.X
     ]
 
 KtCallExpression(364,370): 'bar(X)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /bar(x: MyEnum3): kotlin.Unit
     ]
@@ -424,7 +442,8 @@ KtCallExpression(364,370): 'bar(X)'
 KtNameReferenceExpression(364,367): 'bar'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /bar(x: MyEnum3): kotlin.Unit
     ]
@@ -438,13 +457,14 @@ KtValueArgument(368,369): 'X'
 KtNameReferenceExpression(368,369): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum3.X
     ]
 
 KtCallExpression(375,385): 'bar(id(X))'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /bar(x: MyEnum3): kotlin.Unit
     ]
@@ -452,7 +472,8 @@ KtCallExpression(375,385): 'bar(id(X))'
 KtNameReferenceExpression(375,378): 'bar'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /bar(x: MyEnum3): kotlin.Unit
     ]
@@ -464,7 +485,7 @@ KtValueArgument(379,384): 'id(X)'
   null
 
 KtCallExpression(379,384): 'id(X)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /id(x: X): X
     ]
@@ -472,7 +493,8 @@ KtCallExpression(379,384): 'id(X)'
 KtNameReferenceExpression(379,381): 'id'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /id(x: X): X
     ]
@@ -486,7 +508,8 @@ KtValueArgument(382,383): 'X'
 KtNameReferenceExpression(382,383): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum3.X
     ]
@@ -510,13 +533,13 @@ KtParameter(415,425): 'x: MyEnum1'
   null
 
 KtTypeReference(418,425): 'MyEnum1'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1
     ]
 
 KtUserType(418,425): 'MyEnum1'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1
     ]
@@ -524,7 +547,8 @@ KtUserType(418,425): 'MyEnum1'
 KtNameReferenceExpression(418,425): 'MyEnum1'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum1
     ]
@@ -542,13 +566,13 @@ KtParameter(442,452): 'x: MyEnum2'
   null
 
 KtTypeReference(445,452): 'MyEnum2'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum2
     ]
 
 KtUserType(445,452): 'MyEnum2'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum2
     ]
@@ -556,7 +580,8 @@ KtUserType(445,452): 'MyEnum2'
 KtNameReferenceExpression(445,452): 'MyEnum2'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum2
     ]
@@ -565,7 +590,7 @@ KtBlockExpression(454,456): '{}'
   null
 
 KtCallExpression(462,468): 'bar(X)'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       bar(x: MyEnum1): kotlin.Unit,
       bar(x: MyEnum2): kotlin.Unit
@@ -575,7 +600,8 @@ KtCallExpression(462,468): 'bar(X)'
 KtNameReferenceExpression(462,465): 'bar'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       bar(x: MyEnum1): kotlin.Unit,
       bar(x: MyEnum2): kotlin.Unit
@@ -591,12 +617,13 @@ KtValueArgument(466,467): 'X'
 KtNameReferenceExpression(466,467): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = []
     diagnostic = ERROR<UNRESOLVED_REFERENCE: Unresolved reference 'X'.>
 
 KtCallExpression(473,483): 'bar(id(X))'
-  KaSymbolResolutionError:
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       bar(x: MyEnum1): kotlin.Unit,
       bar(x: MyEnum2): kotlin.Unit
@@ -606,7 +633,8 @@ KtCallExpression(473,483): 'bar(id(X))'
 KtNameReferenceExpression(473,476): 'bar'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       bar(x: MyEnum1): kotlin.Unit,
       bar(x: MyEnum2): kotlin.Unit
@@ -620,7 +648,7 @@ KtValueArgument(477,482): 'id(X)'
   null
 
 KtCallExpression(477,482): 'id(X)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /id(x: X): X
     ]
@@ -628,7 +656,8 @@ KtCallExpression(477,482): 'id(X)'
 KtNameReferenceExpression(477,479): 'id'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /id(x: X): X
     ]
@@ -642,12 +671,13 @@ KtValueArgument(480,481): 'X'
 KtNameReferenceExpression(480,481): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = []
     diagnostic = ERROR<UNRESOLVED_REFERENCE: Unresolved reference 'X'.>
 
 KtCallExpression(489,503): 'bar(MyEnum3.X)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /bar(x: MyEnum3): kotlin.Unit
     ]
@@ -655,7 +685,8 @@ KtCallExpression(489,503): 'bar(MyEnum3.X)'
 KtNameReferenceExpression(489,492): 'bar'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /bar(x: MyEnum3): kotlin.Unit
     ]
@@ -667,7 +698,7 @@ KtValueArgument(493,502): 'MyEnum3.X'
   null
 
 KtDotQualifiedExpression(493,502): 'MyEnum3.X'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum3.X
     ]
@@ -675,7 +706,8 @@ KtDotQualifiedExpression(493,502): 'MyEnum3.X'
 KtNameReferenceExpression(493,500): 'MyEnum3'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum3
     ]
@@ -683,7 +715,8 @@ KtNameReferenceExpression(493,500): 'MyEnum3'
 KtNameReferenceExpression(501,502): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /MyEnum3.X
     ]

@@ -1,7 +1,8 @@
 KtNameReferenceExpression(55,59): 'TODO'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/TODO(reason: kotlin.String): kotlin.Nothing
     ]

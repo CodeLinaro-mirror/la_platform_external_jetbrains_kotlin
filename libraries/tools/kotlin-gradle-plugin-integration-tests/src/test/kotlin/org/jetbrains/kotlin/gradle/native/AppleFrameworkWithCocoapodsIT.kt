@@ -96,7 +96,7 @@ class AppleFrameworkWithCocoapodsIT : KGPBaseTest() {
             buildScriptInjection {
                 project.applyMultiplatform {
                     listOf(
-                        @Suppress("DEPRECATION") // fixme: KT-81704 Cleanup tests after apple x64 family deprecation
+                        @Suppress("DEPRECATION_ERROR") // fixme: KT-81704 Cleanup tests after apple x64 family deprecation
                         iosX64(),
                         iosArm64(),
                         iosSimulatorArm64()
@@ -109,7 +109,7 @@ class AppleFrameworkWithCocoapodsIT : KGPBaseTest() {
 
                     with(cocoapods) {
                         version = "1.0.0"
-                        ios.deploymentTarget = "16.0"
+                        ios.deploymentTarget = "17.6"
                         noPodspec()
 
                         pod("Base64") {

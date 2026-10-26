@@ -1,22 +1,16 @@
-import org.gradle.kotlin.dsl.project
-
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     `java-library`
     id("analysis-api-artifact")
 }
 
-val analysisApiSurfaceDependencies: List<String> by rootProject.extra
-val compilerModules: Array<String> by rootProject.extra
-
-val analysisApiImplementationProjects = listOf(
-    ":analysis:analysis-api-impl-base",
-    ":analysis:analysis-api-fir",
-    ":analysis:analysis-api-standalone:analysis-api-standalone-base",
-    ":analysis:analysis-api-standalone:analysis-api-fir-standalone-base",
-    ":analysis:analysis-internal-utils",
-    ":analysis:low-level-api-fir",
-    ":analysis:symbol-light-classes",
-)
+val analysisApiSurfaceDependencies: List<String> = CompilerModules.analysisApiSurfaceDependencies
+val compilerModules: Array<String> = CompilerModules.compilerModules
+val analysisApiSurfaceModules: Array<String> = CompilerModules.analysisApiSurfaceModules
+val analysisApiPlatformInterfaceModules: Array<String> = CompilerModules.analysisApiPlatformInterfaceModules
+val analysisApiStandaloneModules: Array<String> = CompilerModules.analysisApiStandaloneModules
+val analysisApiModules: Array<String> = CompilerModules.analysisApiModules
 
 val additionalCompilerProjects = listOf(
     ":kotlin-annotations-jvm",
@@ -29,7 +23,6 @@ val additionalCompilerProjects = listOf(
 )
 
 val excludedCompilerProjects = listOf(
-    ":compiler:javac-wrapper",
     ":compiler:incremental-compilation-impl",
     ":compiler:build-tools:kotlin-build-statistics",
     ":kotlin-compiler-runner-unshaded",
@@ -43,20 +36,40 @@ dependencies {
     api(project(":prepare:analysis-api:kotlin-analysis-api-platform-interface"))
 
     implementation(project(":prepare:analysis-api:kotlin-analysis-api-intellij-implementation-components"))
+
+    // Diagnostics are shipped separately, but the FIR implementation instantiates them, so they are required at runtime.
+    implementation(project(":prepare:analysis-api:kotlin-analysis-api-fir-diagnostics"))
+
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.antlr.runtime)
 
-    val embeddedProjects = buildSet {
-        addAll(compilerModules)
-        addAll(additionalCompilerProjects)
-        removeAll(excludedCompilerProjects)
-        removeAll(analysisApiSurfaceDependencies) // Avoid copying content of 'kotlin-analysis-api-surface'
-        addAll(analysisApiImplementationProjects)
-    }
-
-    for (projectPath in embeddedProjects) {
-        embedded(project(projectPath)) { isTransitive = false }
-    }
-
     embedded(protobufFull())
+}
+
+analysisApiArtifact {
+    content {
+        val implementationProjects = buildSet {
+            addAll(compilerModules)
+            addAll(additionalCompilerProjects)
+            addAll(analysisApiModules)
+            add(":kotlin-tooling-core")
+
+            removeAll(excludedCompilerProjects)
+
+            // Avoid copying content of 'kotlin-analysis-api-surface'
+            removeAll(analysisApiSurfaceDependencies)
+            removeAll(analysisApiSurfaceModules)
+
+            // Avoid copying content of 'kotlin-analysis-api-platform-interface'
+            removeAll(analysisApiPlatformInterfaceModules)
+
+            // Standalone modules are shipped by the dedicated standalone artifacts
+            removeAll(analysisApiStandaloneModules)
+
+            // Avoid copying content of 'kotlin-analysis-api-fir-diagnostics'
+            remove(":analysis:analysis-api-fir-diagnostics")
+        }
+
+        projects(implementationProjects)
+    }
 }

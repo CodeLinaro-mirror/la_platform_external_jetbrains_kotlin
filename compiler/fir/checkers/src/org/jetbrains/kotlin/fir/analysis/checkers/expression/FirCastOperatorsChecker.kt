@@ -7,8 +7,7 @@ package org.jetbrains.kotlin.fir.analysis.checkers.expression
 
 import org.jetbrains.kotlin.config.LanguageFeature
 import org.jetbrains.kotlin.diagnostics.DiagnosticReporter
-import org.jetbrains.kotlin.diagnostics.KtDiagnosticWithSource
-import org.jetbrains.kotlin.diagnostics.chooseFactory
+import org.jetbrains.kotlin.diagnostics.KtDiagnostic
 import org.jetbrains.kotlin.diagnostics.reportOn
 import org.jetbrains.kotlin.fir.analysis.checkers.*
 import org.jetbrains.kotlin.fir.analysis.checkers.context.CheckerContext
@@ -167,7 +166,7 @@ object FirCastOperatorsChecker : FirTypeOperatorCallChecker(MppCheckerKind.Commo
         rUserType: ConeKotlinType,
         forceWarning: Boolean = false,
     ) {
-        val areBothTypesNullable = l.smartCastType.canBeNull(context.session) && r.canBeNull(context.session)
+        val areBothTypesNullable = l.smartCastType.canBeNull() && r.canBeNull()
 
         val diagnostic = when (applicability) {
             Applicability.IMPOSSIBLE_CAST -> getImpossibilityDiagnostic(l, r, areBothTypesNullable, expression)
@@ -215,7 +214,7 @@ object FirCastOperatorsChecker : FirTypeOperatorCallChecker(MppCheckerKind.Commo
         rType: ConeKotlinType,
         areBothTypesNullable: Boolean,
         expression: FirTypeOperatorCall,
-    ): KtDiagnosticWithSource? = when {
+    ): KtDiagnostic? = when {
         LanguageFeature.EnableDfaWarningsInK2.isDisabled() -> null
         areBothTypesNullable -> when (expression.operation) {
             FirOperation.SAFE_AS -> FirErrors.SAFE_CAST_RELYING_ON_NULL.createOn(expression.source, context.session)
@@ -233,7 +232,7 @@ object FirCastOperatorsChecker : FirTypeOperatorCallChecker(MppCheckerKind.Commo
         l: ArgumentInfo,
         rType: ConeKotlinType,
         expression: FirTypeOperatorCall
-    ): KtDiagnosticWithSource? = when {
+    ): KtDiagnostic? = when {
         LanguageFeature.EnableDfaWarningsInK2.isDisabled() -> null
         l.argument.hasIntegerLiteralTypeAmbiguity() -> FirErrors.INTEGER_LITERAL_CAST_INSTEAD_OF_TO_CALL
             .createOn(expression.source, rType, context.session)
@@ -245,17 +244,27 @@ object FirCastOperatorsChecker : FirTypeOperatorCallChecker(MppCheckerKind.Commo
         forceWarning: Boolean,
         areBothTypesNullable: Boolean,
         expression: FirTypeOperatorCall,
-    ): KtDiagnosticWithSource? {
+    ): KtDiagnostic? {
         val isAlwaysTrue = expression.operation != FirOperation.IS
 
-        val [factoryForDeprecation, valueToWarnAbout] = when {
-            areBothTypesNullable -> FirErrors.IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL to !isAlwaysTrue
-            else -> FirErrors.IMPOSSIBLE_IS_CHECK to isAlwaysTrue
+        val valueToWarnAbout = when {
+            areBothTypesNullable -> !isAlwaysTrue
+            else -> isAlwaysTrue
         }
 
         val factory = when {
-            forceWarning -> factoryForDeprecation.warningFactory
-            else -> factoryForDeprecation.chooseFactory()
+            forceWarning -> when {
+                areBothTypesNullable -> FirErrors.IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_WARNING
+                else -> FirErrors.IMPOSSIBLE_IS_CHECK_WARNING
+            }
+            context.languageVersionSettings.supportsFeature(LanguageFeature.TurnTypeCheckWarningsIntoErrors) -> when {
+                areBothTypesNullable -> FirErrors.IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_ERROR
+                else -> FirErrors.IMPOSSIBLE_IS_CHECK_ERROR
+            }
+            else -> when {
+                areBothTypesNullable -> FirErrors.IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_DEPRECATION.warningFactory
+                else -> FirErrors.IMPOSSIBLE_IS_CHECK_DEPRECATION.warningFactory
+            }
         }
 
         return factory.createOn(expression.source, valueToWarnAbout, context.session)

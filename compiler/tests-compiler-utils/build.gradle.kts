@@ -1,5 +1,7 @@
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("java-test-fixtures")
 }
@@ -11,7 +13,6 @@ dependencies {
     testFixturesApi(project(":core:descriptors.jvm"))
     testFixturesApi(project(":core:deserialization"))
     testFixturesApi(project(":compiler:util"))
-    testFixturesApi(project(":compiler:tests-mutes"))
     testFixturesApi(project(":compiler:backend"))
     testFixturesApi(project(":compiler:frontend"))
     testFixturesApi(project(":compiler:frontend.java"))
@@ -21,7 +22,6 @@ dependencies {
     testFixturesApi(project(":compiler:cli-jvm"))
     testFixturesApi(project(":compiler:cli-js"))
     testFixturesApi(project(":compiler:cli-metadata"))
-    testFixturesImplementation(project(":analysis:light-classes-base"))
     testFixturesImplementation(project(":compiler:container"))
     testFixturesImplementation(project(":compiler:resolution"))
     testFixturesImplementation(project(":native:native.config"))

@@ -14,6 +14,16 @@ import org.jetbrains.kotlin.config.LanguageFeature
 @Suppress("DEPRECATION")
 class K2JSCompilerArguments : K2WasmCompilerArguments() {
     @Argument(
+        value = "-Xdts-use-unknown-instead-any",
+        description = "Export 'dynamic' and 'Any' Kotlin types as 'unknown' TypeScript type (instead of `any`).",
+    )
+    var useUnknownInsteadAny: Boolean = false
+        set(value) {
+            checkFrozen()
+            field = value
+        }
+
+    @Argument(
         value = "-Xenable-extension-functions-in-externals",
         description = "Enable extension function members in external interfaces.",
     )
@@ -87,10 +97,32 @@ class K2JSCompilerArguments : K2WasmCompilerArguments() {
         }
 
     @Argument(
+        value = "-Xexport-kdoc",
+        description = "Export KDoc entries as JSDoc into the TypeScript declaration files.",
+    )
+    @Enables(LanguageFeature.ExportKDocDocumentationToKlib)
+    var exportKDoc: Boolean = false
+        set(value) {
+            checkFrozen()
+            field = value
+        }
+
+    @Argument(
         value = "-Xgenerate-polyfills",
         description = "Generate polyfills for features from the ES6+ standards.",
     )
     var generatePolyfills: Boolean = true
+        set(value) {
+            checkFrozen()
+            field = value
+        }
+
+    @Argument(
+        value = "-Xinteger-division-check",
+        description = "Check for division by zero in integer arithmetic and throw ArithmeticException.",
+    )
+    @Enables(LanguageFeature.JsIntegerDivisionCheck)
+    var integerDivisionCheck: Boolean = false
         set(value) {
             checkFrozen()
             field = value
@@ -219,22 +251,9 @@ class K2JSCompilerArguments : K2WasmCompilerArguments() {
             field = if (value.isNullOrEmpty()) null else value
         }
 
-    @Deprecated("It is senseless to use with IR compiler. Only for compatibility.")
-    @Argument(
-        value = "-output",
-        valueDescription = "<filepath>",
-        description = "",
-        isObsolete = true,
-    )
-    var outputFile: String? = null
-        set(value) {
-            checkFrozen()
-            field = if (value.isNullOrEmpty()) null else value
-        }
-
     @Argument(
         value = "-target",
-        valueDescription = "{ es5, es2015 }",
+        valueDescription = "{ es5, es2015, es2020 }",
         description = "Generate JS files for the specified ECMA version.",
     )
     var target: String? = null

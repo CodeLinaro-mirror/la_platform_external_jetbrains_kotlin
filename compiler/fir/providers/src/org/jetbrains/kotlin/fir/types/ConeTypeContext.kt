@@ -17,12 +17,14 @@ import org.jetbrains.kotlin.fir.expressions.*
 import org.jetbrains.kotlin.fir.resolve.fullyExpandedType
 import org.jetbrains.kotlin.fir.resolve.substitution.ConeSubstitutor
 import org.jetbrains.kotlin.fir.resolve.substitution.substitutorByMap
+import org.jetbrains.kotlin.fir.resolve.symbol
 import org.jetbrains.kotlin.fir.resolve.toSymbol
-import org.jetbrains.kotlin.fir.symbols.ConeTypeParameterLookupTag
+import org.jetbrains.kotlin.fir.resolve.typeParameterSymbol
 import org.jetbrains.kotlin.fir.symbols.asCone
 import org.jetbrains.kotlin.fir.symbols.impl.*
 import org.jetbrains.kotlin.fir.symbols.lazyResolveToPhase
 import org.jetbrains.kotlin.fir.utils.exceptions.withFirLookupTagEntry
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.FqNameUnsafe
 import org.jetbrains.kotlin.name.Name
@@ -223,7 +225,8 @@ interface ConeTypeContext : TypeSystemContext, TypeSystemOptimizationContext, Ty
         return when (this) {
             is ConeCapturedTypeConstructor,
             is ConeTypeVariableTypeConstructor,
-            is ConeIntersectionType
+            is ConeIntersectionType,
+            is ConeUnionType,
                 -> 0
             is ConeClassifierLookupTag -> {
                 when (val symbol = toSymbol(session)) {
@@ -275,12 +278,29 @@ interface ConeTypeContext : TypeSystemContext, TypeSystemOptimizationContext, Ty
             }
             is ConeCapturedTypeConstructor -> supertypes.orEmpty()
             is ConeIntersectionType -> intersectedTypes
+            is ConeUnionType -> if (primaryType.canBeNull(session)) {
+                [session.builtinTypes.nullableAnyType.coneType]
+            } else {
+                [session.builtinTypes.anyType.coneType]
+            }
             is ConeIntegerLiteralType -> supertypes
         }
     }
 
     override fun TypeConstructorMarker.isIntersection(): Boolean {
         return this is ConeIntersectionType
+    }
+
+    override fun TypeConstructorMarker.isUnion(): Boolean {
+        return this is ConeUnionType
+    }
+
+    override fun TypeConstructorMarker.getPrimaryTypeOfUnion(): KotlinTypeMarker? {
+        return (this as? ConeUnionType)?.primaryType
+    }
+
+    override fun TypeConstructorMarker.getRichErrorsOfUnion(): List<KotlinTypeMarker> {
+        return (this as? ConeUnionType)?.richErrorTypes.orEmpty()
     }
 
     override fun TypeConstructorMarker.isClassTypeConstructor(): Boolean {
@@ -334,6 +354,7 @@ interface ConeTypeContext : TypeSystemContext, TypeSystemOptimizationContext, Ty
         require(this is ConeTypeConstructorMarker)
         return when (this) {
             is ConeClassifierLookupTag -> this !is ConeClassLikeErrorLookupTag
+            is ConeUnionType -> true
 
             is ConeStubTypeConstructor,
             is ConeCapturedTypeConstructor,
@@ -375,16 +396,12 @@ interface ConeTypeContext : TypeSystemContext, TypeSystemOptimizationContext, Ty
         return a.typeArguments === b.typeArguments
     }
 
-    override fun TypeConstructorMarker.isAnyConstructor(): Boolean {
-        return this is ConeClassLikeLookupTag && classId == StandardClassIds.Any
+    override fun TypeConstructorMarker.isClassWithId(classId: ClassId): Boolean {
+        return this is ConeClassLikeLookupTag && this.classId == classId
     }
 
-    override fun TypeConstructorMarker.isNothingConstructor(): Boolean {
-        return this is ConeClassLikeLookupTag && classId == StandardClassIds.Nothing
-    }
-
-    override fun TypeConstructorMarker.isArrayConstructor(): Boolean {
-        return this is ConeClassLikeLookupTag && classId == StandardClassIds.Array
+    override fun TypeConstructorMarker.isRichErrorClass(): Boolean {
+        return toFirRegularClass()?.isRichError == true
     }
 
     override fun KotlinTypeMarker.withNewTypeSince(languageFeature: Any, newType: KotlinTypeMarker): ConeKotlinType {
@@ -403,6 +420,7 @@ interface ConeTypeContext : TypeSystemContext, TypeSystemOptimizationContext, Ty
             is ConeCapturedType -> true
             is ConeTypeVariableType -> false
             is ConeIntersectionType -> false
+            is ConeUnionType -> false
             is ConeIntegerLiteralType -> true
             is ConeStubType -> true
             is ConeDefinitelyNotNullType -> true
@@ -455,7 +473,7 @@ interface ConeTypeContext : TypeSystemContext, TypeSystemOptimizationContext, Ty
 
     override fun KotlinTypeMarker.isNullableType(considerTypeVariableBounds: Boolean): Boolean {
         require(this is ConeKotlinType)
-        return canBeNull(session, considerTypeVariableBounds)
+        return canBeNull(considerTypeVariableBounds)
     }
 
     override fun KotlinTypeMarker.isNullableType(): Boolean {
@@ -532,34 +550,8 @@ interface ConeTypeContext : TypeSystemContext, TypeSystemOptimizationContext, Ty
     }
 
     override fun TypeConstructorMarker.isInlineClass(): Boolean {
-        if (toFirRegularClass()?.isFullValueClass == true) return false
-        val fields = getValueClassProperties() ?: return false
-        return this@ConeTypeContext.valueClassLoweringKind(fields) == ValueClassKind.Inline
-    }
-
-    override fun TypeConstructorMarker.isJvmInlineMultiFieldValueClass(): Boolean {
-        val jvmInlineAnnotationClassId = session.annotationPlatformSupport.jvmInlineAnnotationClassId ?: return false
-        val regularClass = toFirRegularClass()
-        if (regularClass != null) {
-            if (regularClass.isFullValueClass) return false
-            if (!regularClass.symbol.hasAnnotation(jvmInlineAnnotationClassId, session)) return false
-        }
-        val fields = getValueClassProperties() ?: return false
-        return isMultiFieldValueClassRecursionAware(fields, visited = hashSetOf())
-    }
-
-    private fun TypeConstructorMarker.isMultiFieldValueClassRecursionAware(
-        fields: List<Pair<Name, RigidTypeMarker>>,
-        visited: MutableSet<TypeConstructorMarker>,
-    ): Boolean {
-        if (fields.size > 1) return true
-        val fieldType = fields.singleOrNull()?.second ?: return false
-        if (!visited.add(this)) return false
-
-        val typeConstructor = fieldType.typeConstructor()
-        return !fieldType.isNullableType() && typeConstructor.getValueClassProperties()?.let {
-            typeConstructor.isMultiFieldValueClassRecursionAware(it, visited)
-        } == true
+        val symbol = toClassLikeSymbol()?.fullyExpandedClass(session) ?: return false
+        return symbol.isInlineClass
     }
 
     override fun TypeConstructorMarker.getValueClassProperties(): List<Pair<Name, ConeRigidType>>? {

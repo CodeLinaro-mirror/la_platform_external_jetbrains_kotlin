@@ -7,6 +7,7 @@ package org.jetbrains.kotlin.backend.common.lower
 
 import org.jetbrains.kotlin.backend.common.FileLoweringPass
 import org.jetbrains.kotlin.backend.common.LoweringContext
+import org.jetbrains.kotlin.backend.common.isRestrictedSuspensionFunction
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.IrElement
 import org.jetbrains.kotlin.ir.IrStatement
@@ -26,14 +27,11 @@ import org.jetbrains.kotlin.ir.util.isSubtypeOfClass
 import org.jetbrains.kotlin.ir.visitors.IrTransformer
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.name.SpecialNames
-import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.utils.addToStdlib.runIf
 
 open class UpgradeCallableReferences(
     val context: LoweringContext,
     val upgradeSamConversions: Boolean = true,
-    val castDispatchReceiver: Boolean = true,
-    val generateFakeAccessorsForReflectionProperty: Boolean = false,
 ) : FileLoweringPass {
 
     override fun lower(irFile: IrFile) {
@@ -43,6 +41,8 @@ open class UpgradeCallableReferences(
     fun lower(irFunction: IrFunction) {
         irFunction.transform(UpgradeTransformer(), irFunction)
     }
+
+    protected open fun getSamConversionArgument(argument: IrExpression): IrExpression = argument
 
     private data class AdaptedBlock(
         val function: IrSimpleFunction,
@@ -59,23 +59,14 @@ open class UpgradeCallableReferences(
     )
 
     private inner class UpgradeTransformer : IrTransformer<IrDeclarationParent>() {
-        private fun IrClass?.isRestrictedSuspension(): Boolean {
-            if (this == null) return false
-            return hasAnnotation(StandardClassIds.Annotations.RestrictsSuspension) ||
-                    getAllSuperclasses().any { hasAnnotation(StandardClassIds.Annotations.RestrictsSuspension) }
-        }
-
-        private fun IrFunction.isRestrictedSuspensionFunction(): Boolean {
-            return parameters.any {
-                return it.kind == IrParameterKind.ExtensionReceiver && it.type.classOrNull?.owner.isRestrictedSuspension()
-            }
-        }
-
         private fun IrFunction.flattenParameters(isLambda: Boolean) {
             for (parameter in parameters) {
                 require(parameter.kind != IrParameterKind.DispatchReceiver) { "No dispatch receiver allowed in wrappers" }
                 if (parameter.kind == IrParameterKind.ExtensionReceiver && isLambda) {
                     parameter.origin = IrDeclarationOrigin.LAMBDA_EXTENSION_RECEIVER
+                }
+                if (parameter.kind == IrParameterKind.Context && parameter.origin == IrDeclarationOrigin.UNDERSCORE_PARAMETER) {
+                    parameter.origin = IrDeclarationOrigin.DEFINED
                 }
                 parameter.kind = IrParameterKind.Regular
             }
@@ -208,7 +199,7 @@ open class UpgradeCallableReferences(
         override fun visitTypeOperator(expression: IrTypeOperatorCall, data: IrDeclarationParent): IrExpression {
             if (upgradeSamConversions && expression.operator == IrTypeOperator.SAM_CONVERSION) {
                 expression.transformChildren(this, data)
-                val argument = expression.argument
+                val argument = getSamConversionArgument(expression.argument)
                 if (argument !is IrRichFunctionReference) return expression
                 return argument.apply {
                     startOffset = expression.startOffset
@@ -254,30 +245,16 @@ open class UpgradeCallableReferences(
             val boundValues: List<IrExpression>
 
             if (getter != null) {
-                if (generateFakeAccessorsForReflectionProperty && expression.origin == IrStatementOrigin.PROPERTY_REFERENCE_FOR_DELEGATE) {
-                    boundValues = emptyList()
-                    getterFun = getter.let {
-                        expression.buildReflectionPropertyAccessorWithoutBody(
-                            emptyList(), data, it.name, it.isSuspend, isPropertySetter = false
-                        )
+                val getterArguments = expression.getCapturedValues()
+                boundValues = getterArguments.map { it.expression }
+                getterFun = expression.wrapFunction(getterArguments, data, getter, isPropertySetter = false)
+                setterFun = runIf(expression.type.isKMutableProperty() && setter != null) {
+                    requireNotNull(setter)
+                    val setterArguments = getterArguments.map {
+                        val parameter = it.correspondingParameter ?: error("Getter argument $it has no corresponding parameter")
+                        it.copy(correspondingParameter = setter.parameters.getOrNull(parameter.indexInParameters))
                     }
-                    setterFun = setter?.let {
-                        expression.buildReflectionPropertyAccessorWithoutBody(
-                            emptyList(), data, it.name, it.isSuspend, isPropertySetter = true
-                        )
-                    }
-                } else {
-                    val getterArguments = expression.getCapturedValues()
-                    boundValues = getterArguments.map { it.expression }
-                    getterFun = expression.wrapFunction(getterArguments, data, getter, isPropertySetter = false)
-                    setterFun = runIf(expression.type.isKMutableProperty() && setter != null) {
-                        requireNotNull(setter)
-                        val setterArguments = getterArguments.map {
-                            val parameter = it.correspondingParameter ?: error("Getter argument $it has no corresponding parameter")
-                            it.copy(correspondingParameter = setter.parameters.getOrNull(parameter.indexInParameters))
-                        }
-                        expression.wrapFunction(setterArguments, data, setter, isPropertySetter = true)
-                    }
+                    expression.wrapFunction(setterArguments, data, setter, isPropertySetter = true)
                 }
             } else {
                 boundValues = listOfNotNull(expression.dispatchReceiver)
@@ -351,36 +328,24 @@ open class UpgradeCallableReferences(
                 type = expression.type,
                 reflectionTargetSymbol = expression.symbol,
                 getterFunction = expression.getter.owner.let {
-                    expression.buildUnsupportedForLocalFunction(emptyList(), data, it.name, it.isSuspend, isPropertySetter = false)
+                    expression.buildAccessorFunctionForLocalDelegatedProperty(emptyList(), data, it.name, it.isSuspend, isPropertySetter = false)
                 },
                 setterFunction = expression.setter?.owner?.let {
-                    expression.buildUnsupportedForLocalFunction(emptyList(), data, it.name, it.isSuspend, isPropertySetter = true)
+                    expression.buildAccessorFunctionForLocalDelegatedProperty(emptyList(), data, it.name, it.isSuspend, isPropertySetter = true)
                 },
                 origin = expression.origin
             )
         }
 
-        private fun IrCallableReference<*>.buildUnsupportedForLocalFunction(
+        private fun IrCallableReference<*>.buildAccessorFunctionForLocalDelegatedProperty(
             captured: List<CapturedValue>,
             parent: IrDeclarationParent,
             name: Name,
             isSuspend: Boolean,
             isPropertySetter: Boolean,
-        ) = buildWrapperFunction(captured, parent, name, isSuspend, isPropertySetter) { _, _ ->
-            +irCall(this@UpgradeCallableReferences.context.symbols.throwUnsupportedOperationException).apply {
-                arguments[0] = irString("Not supported for local property reference.")
-            }
-        }.apply {
+        ) = buildWrapperFunction(captured, parent, name, isSuspend, isPropertySetter, body = null).apply {
             returnType = context.irBuiltIns.nothingType
         }
-
-        private fun IrCallableReference<*>.buildReflectionPropertyAccessorWithoutBody(
-            captured: List<CapturedValue>,
-            parent: IrDeclarationParent,
-            name: Name,
-            isSuspend: Boolean,
-            isPropertySetter: Boolean,
-        ) = buildWrapperFunction(captured, parent, name, isSuspend, isPropertySetter, body = null)
 
         private fun IrCallableReference<*>.buildWrapperFunction(
             captured: List<CapturedValue>,
@@ -509,9 +474,14 @@ open class UpgradeCallableReferences(
                     ).apply {
                         for ([parameter, forwardParameter] in referencedFunction.parameters.zip(forwardOrder)) {
                             val rawArgument = builder.irGet(forwardParameter)
-                            this.arguments[parameter] =
-                                if (!castDispatchReceiver && parameter.kind == IrParameterKind.DispatchReceiver) rawArgument
-                                else rawArgument.implicitCastIfNeededTo(typeSubstitutor.substitute(parameter.type))
+                            // If referencedFunction is a fake override, its dispatch receiver type is some supertype of the containing class.
+                            // We take the containing class type instead to prevent a crash in synthetic accessor lowering.
+                            val castType = if (parameter.kind == IrParameterKind.DispatchReceiver && referencedFunction.isFakeOverride) {
+                                referencedFunction.parentAsClass.defaultType
+                            } else {
+                                parameter.type
+                            }
+                            this.arguments[parameter] = rawArgument.implicitCastIfNeededTo(typeSubstitutor.substitute(castType))
                         }
                     }.implicitCastIfNeededTo(expectedReturnType)
                 +irReturn(exprToReturn)

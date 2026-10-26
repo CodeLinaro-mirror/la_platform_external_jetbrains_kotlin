@@ -5,7 +5,6 @@
 
 package org.jetbrains.kotlin.analysis.api.impl.base.resolution
 
-import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaImplementationDetail
 import org.jetbrains.kotlin.analysis.api.lifetime.KaLifetimeToken
 import org.jetbrains.kotlin.analysis.api.lifetime.withValidityAssertion
@@ -26,7 +25,7 @@ class KaBaseImplicitInvokeCall(
     private val backingPartiallyAppliedSymbol: KaPartiallyAppliedFunctionSymbol<KaNamedFunctionSymbol>,
     private val backingArgumentMapping: Map<KtExpression, KaVariableSignature<KaParameterSymbol>>,
     private val backingTypeArgumentsMapping: Map<KaTypeParameterSymbol, KaType>,
-) : KaImplicitInvokeCall, @Suppress("DEPRECATION") org.jetbrains.kotlin.analysis.api.resolution.KaSimpleFunctionCall {
+) : KaImplicitInvokeCall, @Suppress("DEPRECATION_ERROR") org.jetbrains.kotlin.analysis.api.resolution.KaSimpleFunctionCall {
     override val token: KaLifetimeToken
         get() = backingPartiallyAppliedSymbol.token
 
@@ -43,7 +42,6 @@ class KaBaseImplicitInvokeCall(
     override val extensionReceiver: KaReceiverValue?
         get() = withValidityAssertion { backingPartiallyAppliedSymbol.extensionReceiver }
 
-    @KaExperimentalApi
     override val contextArguments: List<KaReceiverValue>
         get() = withValidityAssertion { backingPartiallyAppliedSymbol.contextArguments }
 
@@ -62,7 +60,6 @@ class KaBaseImplicitInvokeCall(
     override val valueArgumentMapping: Map<KtExpression, KaVariableSignature<KaValueParameterSymbol>>
         get() = withValidityAssertion { backingArgumentMapping.toValueArgumentMapping() }
 
-    @KaExperimentalApi
     override val contextArgumentMapping: Map<KtExpression, KaVariableSignature<KaContextParameterSymbol>>
         get() = withValidityAssertion { backingArgumentMapping.toContextArgumentMapping() }
 

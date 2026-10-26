@@ -9,7 +9,6 @@ import com.intellij.util.ArrayUtil
 import org.jetbrains.kotlin.backend.common.lower.ANNOTATION_IMPLEMENTATION
 import org.jetbrains.kotlin.backend.jvm.*
 import org.jetbrains.kotlin.backend.jvm.codegen.AnnotationCodegen.Companion.annotationClass
-import org.jetbrains.kotlin.backend.jvm.extensions.descriptorOrigin
 import org.jetbrains.kotlin.backend.jvm.ir.*
 import org.jetbrains.kotlin.backend.jvm.mapping.IrTypeMapper
 import org.jetbrains.kotlin.backend.jvm.mapping.MethodSignatureMapper
@@ -36,6 +35,7 @@ import org.jetbrains.kotlin.ir.expressions.IrConst
 import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.expressions.impl.IrSetFieldImpl
 import org.jetbrains.kotlin.ir.irAttribute
+import org.jetbrains.kotlin.ir.isJavaValueClass
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classOrNull
 import org.jetbrains.kotlin.ir.types.isArray
@@ -60,7 +60,6 @@ import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.resolve.jvm.JvmConstants
 import org.jetbrains.kotlin.resolve.jvm.jvmSignature.JvmClassSignature
 import org.jetbrains.kotlin.serialization.deserialization.ProtoEnumFlags
-import org.jetbrains.kotlin.serialization.deserialization.descriptorVisibility
 import org.jetbrains.kotlin.utils.addToStdlib.firstIsInstanceOrNull
 import org.jetbrains.org.objectweb.asm.*
 import org.jetbrains.org.objectweb.asm.commons.Method
@@ -79,7 +78,7 @@ class ClassCodegen private constructor(
     }
     private val metadataSerializer: MetadataSerializer by lazy {
         context.backendExtension.createSerializer(
-            context, irClass, type, visitor.serializationBindings, parentClassCodegen?.metadataSerializer
+            context, irClass, type, visitor, parentClassCodegen?.metadataSerializer
         )
     }
 
@@ -111,14 +110,13 @@ class ClassCodegen private constructor(
     private val jvmMethodSignatureClashDetector = JvmMethodSignatureClashDetector(this)
     private val jvmFieldSignatureClashDetector = JvmFieldSignatureClashDetector(this)
 
-    private val visitor = state.factory.newVisitor(irClass.descriptorOrigin, type, irClass.fileParent.loadSourceFilesInfo()).apply {
+    private val visitor = state.factory.newVisitor(irClass, type, irClass.fileParent.loadSourceFilesInfo()).apply {
         val signature = typeMapper.mapClassSignature(irClass, type, state.classBuilderMode.generateBodies)
         // Ensure that the backend only produces class names that would be valid in the frontend for JVM.
         if (state.classBuilderMode.generateBodies && signature.hasInvalidName()) {
             throw IllegalStateException("Generating class with invalid name '${type.className}': ${irClass.dump()}")
         }
         defineClass(
-            irClass.psiElement,
             config.classFileVersion,
             irClass.getFlags(config.languageVersionSettings),
             signature.name,
@@ -139,6 +137,10 @@ class ClassCodegen private constructor(
     }
 
     private var generated = false
+
+    // Descriptors of this class's fields whose type is a Valhalla value class, collected during field generation and emitted as
+    // the `LoadableDescriptors` attribute (JEP 401).
+    private val loadableFieldDescriptors = mutableSetOf<String>()
 
     fun generate() {
         // TODO: reject repeated generate() calls; currently, these can happen for objects in finally
@@ -177,7 +179,7 @@ class ClassCodegen private constructor(
             generateField(field)
         }
         // 4. Generate nested classes at the end, to ensure that when the companion's metadata is serialized
-        //    everything moved to the outer class has already been recorded in `globalSerializationBindings`.
+        //    everything moved to the outer class has already been recorded in the metadata serializer.
         for (declaration in irClass.declarations) {
             if (declaration is IrClass) {
                 getOrCreate(declaration, context, intrinsicExtensions).generate()
@@ -196,6 +198,8 @@ class ClassCodegen private constructor(
         reifiedTypeParametersUsages.mergeAll(irClass.reifiedTypeParameters)
 
         generateInnerAndOuterClasses()
+
+        generateLoadableDescriptorsAttribute()
 
         visitor.done(config.generateSmapCopyToAnnotation)
         jvmMethodSignatureClashDetector.reportErrorsTo(context.diagnosticReporter)
@@ -216,6 +220,30 @@ class ClassCodegen private constructor(
         val classVisitor = visitor.visitor
         for (sealedSubclassSymbol in sealedSubclasses) {
             classVisitor.visitPermittedSubclass(typeMapper.mapClass(sealedSubclassSymbol.owner).internalName)
+        }
+    }
+
+    private fun generateLoadableDescriptorsAttribute() {
+        if (loadableFieldDescriptors.isEmpty()) return
+        visitor.visitor.visitAttribute(LoadableDescriptorsAttribute(loadableFieldDescriptors.toList()))
+    }
+
+    private fun IrField.isValhallaLoadableFieldType(descriptor: String): Boolean {
+        val languageVersionSettings = config.languageVersionSettings
+        if (!languageVersionSettings.isValhallaSupportEnabled()) return false
+        val fieldClass = type.classOrNull?.owner
+        return when {
+            // A field of the class's own type is never listed: the class is already being loaded, so there is nothing to preload
+            // (matches javac, which excludes only the exact self-type — mutually-referential value classes still list each other).
+            fieldClass == irClass -> false
+            // A Kotlin value class compiled as a Valhalla value class
+            fieldClass?.isKotlinValhallaValueClass(languageVersionSettings) == true -> true
+            // A value class defined in Java (`value class`, resolved from source or a binary/jar dependency).
+            fieldClass?.isJavaValueClass == true -> true
+            // A field of a JDK value-based class (JEP 401 migrates all of them to value classes) is loadable, exactly like javac.
+            // The set covers the whole value-based list (wrappers, java.time, Optional, …), not just boxed primitives.
+            descriptor in JDK_VALUE_BASED_FIELD_DESCRIPTORS -> true
+            else -> false
         }
     }
 
@@ -286,7 +314,7 @@ class ClassCodegen private constructor(
                     // normalized to `local` instead of `protected`
                     DescriptorVisibilities.LOCAL
                 } else irClass.visibility.normalize()
-            val visibilityFlagsValue = ProtoEnumFlags.descriptorVisibility(normalizedVisibilityForSyntheticClass).number
+            val visibilityFlagsValue = ProtoEnumFlags.visibility(normalizedVisibilityForSyntheticClass.delegate).number
             val maxVisibilityBits =
                 1 + JvmAnnotationNames.METADATA_SYNTHETIC_CLASS_VISIBILITY_BIT_LAST - JvmAnnotationNames.METADATA_SYNTHETIC_CLASS_VISIBILITY_BIT_FIRST
             assert(visibilityFlagsValue in 0 until (1 shl maxVisibilityBits)) { "Visibility flag value is out of range: $visibilityFlagsValue" }
@@ -337,12 +365,7 @@ class ClassCodegen private constructor(
 
         writeKotlinMetadata(visitor, context.config, kind, isPublicAbi, extraFlags) { av ->
             if (metadata != null) {
-                val containingFile = when (val containingFileMetadata = irClass.file.metadata) {
-                    is MetadataSource.File -> containingFileMetadata
-                    is MetadataSource.CodeFragment -> null
-                    else -> error("Cannot serialize class metadata without containing file: ${irClass.render()}")
-                }
-                metadataSerializer.serialize(metadata, containingFile)?.let { [proto, stringTable] ->
+                metadataSerializer.serialize(metadata)?.let { [proto, stringTable] ->
                     AsmUtil.writeAnnotationData(
                         av, JvmProtoBufUtil.writeData(proto, stringTable), ArrayUtil.toStringArray(stringTable.strings),
                     )
@@ -380,13 +403,16 @@ class ClassCodegen private constructor(
 
     private fun generateField(field: IrField) {
         val fieldType = typeMapper.mapType(field)
+        if (field.isValhallaLoadableFieldType(fieldType.descriptor)) {
+            loadableFieldDescriptors.add(fieldType.descriptor)
+        }
         val fieldSignature =
             if (field.origin == IrDeclarationOrigin.PROPERTY_DELEGATE) null
             else methodSignatureMapper.mapFieldSignature(field)
         val fieldName = field.name.asString()
         val flags = field.computeFieldFlags(context, config.languageVersionSettings)
         val fv = visitor.newField(
-            field.descriptorOrigin, flags, fieldName, fieldType.descriptor,
+            field, flags, fieldName, fieldType.descriptor,
             fieldSignature, (field.initializer?.expression as? IrConst)?.value
         )
 
@@ -462,7 +488,7 @@ class ClassCodegen private constructor(
             method.origin == JvmLoweredDeclarationOrigin.FOR_INLINE_STATE_MACHINE_TEMPLATE || method.isEffectivelyInlineOnly(),
             method.origin == JvmLoweredDeclarationOrigin.FOR_INLINE_STATE_MACHINE_TEMPLATE_CAPTURES_CROSSINLINE
         )
-        val mv = with(node) { visitor.newMethod(method.descriptorOrigin, access, name, desc, signature, exceptions.toTypedArray()) }
+        val mv = with(node) { visitor.newMethod(method, access, name, desc, signature, exceptions.toTypedArray()) }
         val smapCopyingVisitor = SourceMapCopyingMethodVisitor(classSMAP, smap, mv)
 
         if (method.hasContinuation()) {
@@ -603,6 +629,31 @@ class ClassCodegen private constructor(
     }
 }
 
+// The JDK value-based classes (marked `@jdk.internal.ValueBased`). JEP 401 migrates all of them to value classes, so a field of
+// such a type must be listed in `LoadableDescriptors` exactly like a field of a user value class (this mirrors javac's output).
+// The set is the whole list of publicly-nameable value-based classes, retrieved from the target JDK (JEP 401 EA) rather than
+// limited to primitive wrappers; regenerate it by scanning the JDK image for classes carrying `@jdk.internal.ValueBased`:
+//   jimage extract --dir out "$JDK/lib/modules" && grep -rl 'jdk/internal/ValueBased' out
+// (internal implementation classes, which can never be a declared field type, are omitted.)
+private val JDK_VALUE_BASED_FIELD_DESCRIPTORS = setOf(
+    // java.lang primitive wrappers
+    "Ljava/lang/Boolean;", "Ljava/lang/Byte;", "Ljava/lang/Character;", "Ljava/lang/Short;",
+    "Ljava/lang/Integer;", "Ljava/lang/Long;", "Ljava/lang/Float;", "Ljava/lang/Double;",
+    // other java.lang value-based classes
+    "Ljava/lang/Record;", "Ljava/lang/Runtime\$Version;",
+    // java.time
+    "Ljava/time/Duration;", "Ljava/time/Instant;", "Ljava/time/LocalDate;", "Ljava/time/LocalDateTime;",
+    "Ljava/time/LocalTime;", "Ljava/time/MonthDay;", "Ljava/time/OffsetDateTime;", "Ljava/time/OffsetTime;",
+    "Ljava/time/Period;", "Ljava/time/Year;", "Ljava/time/YearMonth;", "Ljava/time/ZonedDateTime;",
+    "Ljava/time/ZoneId;", "Ljava/time/ZoneOffset;",
+    "Ljava/time/chrono/HijrahDate;", "Ljava/time/chrono/JapaneseDate;", "Ljava/time/chrono/MinguoDate;",
+    "Ljava/time/chrono/ThaiBuddhistDate;",
+    // java.util
+    "Ljava/util/Optional;", "Ljava/util/OptionalDouble;", "Ljava/util/OptionalInt;", "Ljava/util/OptionalLong;",
+    // jdk.incubator.vector
+    "Ljdk/incubator/vector/Float16;",
+)
+
 private fun IrClass.getFlags(languageVersionSettings: LanguageVersionSettings): Int =
     origin.flags or
             getVisibilityAccessFlagForClass() or
@@ -614,7 +665,7 @@ private fun IrClass.getFlags(languageVersionSettings: LanguageVersionSettings): 
                 isEnumClass -> Opcodes.ACC_ENUM or Opcodes.ACC_SUPER or modality.flags
                 hasAnnotation(JVM_RECORD_ANNOTATION_FQ_NAME) -> VersionIndependentOpcodes.ACC_RECORD or Opcodes.ACC_SUPER or modality.flags
                 else -> Opcodes.ACC_SUPER or modality.flags
-            }
+            }.let { if (isKotlinValhallaValueClass(languageVersionSettings)) it and ACC_IDENTITY.inv() else it }
 
 private fun IrClass.getSynthAccessFlag(languageVersionSettings: LanguageVersionSettings): Int {
     if (hasAnnotation(JVM_SYNTHETIC_ANNOTATION_FQ_NAME))
@@ -626,13 +677,15 @@ private fun IrClass.getSynthAccessFlag(languageVersionSettings: LanguageVersionS
     return 0
 }
 
+const val ACC_IDENTITY = Opcodes.ACC_SUPER
+
 private fun IrField.computeFieldFlags(context: JvmBackendContext, languageVersionSettings: LanguageVersionSettings): Int =
     origin.flags or visibility.flags or
             (if (isDeprecatedCallable(context) ||
                 correspondingPropertySymbol?.owner?.isDeprecatedCallable(context) == true
             ) Opcodes.ACC_DEPRECATED else 0) or
             (if (isFinal) Opcodes.ACC_FINAL else 0) or
-            (if (isStatic) Opcodes.ACC_STATIC else 0) or
+            (if (isStatic) Opcodes.ACC_STATIC else if (parentAsClass.isKotlinValhallaValueClass(languageVersionSettings)) Opcodes.ACC_STRICT else 0) or
             (if (hasAnnotation(VOLATILE_ANNOTATION_FQ_NAME)) Opcodes.ACC_VOLATILE else 0) or
             (if (hasAnnotation(TRANSIENT_ANNOTATION_FQ_NAME)) Opcodes.ACC_TRANSIENT else 0) or
             (if (hasAnnotation(JVM_SYNTHETIC_ANNOTATION_FQ_NAME) ||

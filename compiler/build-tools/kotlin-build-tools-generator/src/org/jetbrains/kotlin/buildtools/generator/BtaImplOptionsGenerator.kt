@@ -20,6 +20,9 @@ import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.contract
 import kotlin.io.path.Path
 import kotlin.reflect.KClass
+import kotlin.reflect.full.allSuperclasses
+
+private const val ARGUMENT_PARSE_DIAGNOSTICS_CLASS = "ArgumentParseDiagnostics"
 
 internal data class CompatLayerConfig(
     /**
@@ -81,10 +84,10 @@ internal class BtaImplOptionsGenerator(
 
                 if (parentClass != null) {
                     superclass(parentClass)
-                    addSuperclassConstructorParameter("adapter")
                     if (!generateCompatLayer) {
                         addSuperclassConstructorParameter("argumentValidationErrors")
                         addSuperclassConstructorParameter("restrictedArgViolations")
+                        addSuperclassConstructorParameter("argumentParseDiagnostics")
                     }
                 } else {
                     property(
@@ -104,22 +107,24 @@ internal class BtaImplOptionsGenerator(
                 val argumentTypeNameString =
                     generateArgumentType(apiClassName, includeSinceVersion = false, registerAsKnownArgument = true)
                 val argumentImplTypeName = ClassName(targetPackage, implClassName, argumentTypeNameString)
-                val constructorSpecBuilder = constructorSpecBuilder(argumentTypeNameString)
+                val constructorSpecBuilder = constructorSpecBuilder()
 
-                val mapProperty = generateOptionsMap()
-                generateOwnGetPutFunctions(argumentImplTypeName, mapProperty, level)
+                val adapterClassName = ClassName(targetPackage, "${argumentTypeNameString}ValueAdapter")
+
+                generateOptionsMap()
+                generateOwnGetPutFunctions(argumentImplTypeName, adapterClassName)
 
                 if (syntheticInterfaces.isEmpty()) {
                     val argumentTypeName = ClassName(API_ARGUMENTS_PACKAGE, apiClassName, argumentTypeNameString)
-                    generateGetPutFunctions(argumentTypeName, mapProperty, level)
+                    generateGetPutFunctions(argumentTypeName, level)
                 } else {
                     syntheticInterfaces.forEach { syntheticInterface ->
                         val argumentTypeName =
                             ClassName(API_ARGUMENTS_PACKAGE, syntheticInterface.name, syntheticInterface.name.removeSuffix("s"))
-                        generateGetPutFunctions(argumentTypeName, mapProperty, level)
+                        generateGetPutFunctions(argumentTypeName, level)
                     }
                 }
-
+                var mirroredEnums: Set<KClass<*>> = emptySet()
                 addType(TypeSpec.companionObjectBuilder().apply {
                     property(
                         "knownArguments",
@@ -128,15 +133,18 @@ internal class BtaImplOptionsGenerator(
                     ) {
                         initializer("%M()", MemberName("kotlin.collections", "mutableSetOf"))
                     }
-                    generateOptions(
+                    mirroredEnums = generateOptions(
                         arguments = level.transformImplArguments(),
                         implClassName = implClassName,
                         argumentTypeName = argumentImplTypeName,
                         applyCompilerArgumentsFun = applyCompilerArgumentsFun,
                         toCompilerConverterFun = toCompilerConverterFun,
                         toCompilerArgumentsAffectingOutcomeFun = toCompilerArgumentsAffectingOutcomeFun,
+                        level = level
                     )
                 }.build())
+
+                outputs += generateValueAdapterFile(adapterClassName, mirroredEnums)
 
                 // Initialize default values for custom arguments
                 defaultsInitializer.build().takeIf { it.isNotEmpty() }?.let { addInitializerBlock(it) }
@@ -145,8 +153,9 @@ internal class BtaImplOptionsGenerator(
                     function("deepCopy") {
                         addModifiers(KModifier.OVERRIDE)
                         returns(ClassName(targetPackage, implClassName))
-                        val constructorArgs =
-                            if (!generateCompatLayer) "adapter, argumentValidationErrors.toSet(), restrictedArgViolations.toList()" else "adapter"
+                        val constructorArgs = if (!generateCompatLayer) {
+                            "argumentValidationErrors.toSet(), restrictedArgViolations.toList(), argumentParseDiagnostics.copy()"
+                        } else ""
                         addStatement(
                             "return %T($constructorArgs).also { newArgs -> newArgs.applyCompilerArguments(toCompilerArguments()) }",
                             ClassName(targetPackage, implClassName)
@@ -194,7 +203,8 @@ internal class BtaImplOptionsGenerator(
                     addFunction(toCompilerArgumentsAffectingOutcomeFun.build())
                 }
 
-                maybeAddApplyArgumentStringsFun(level, parentClass, generateCompatLayer)
+                maybeAddApplyArgumentStringsFun(level, generateCompatLayer, compatLayerConfig?.currentKotlinVersion ?: kotlinVersion)
+                maybeAddApplyCommandLineArgumentsFun(level, generateCompatLayer)
                 maybeAddToArgumentsStringFun(level, parentClass)
                 if (!generateCompatLayer) {
                     generateRestrictedArgViolationCollection(level, parentClass)
@@ -207,25 +217,61 @@ internal class BtaImplOptionsGenerator(
         return GeneratorOutputs(ClassName(targetPackage, implClassName), outputs)
     }
 
-    private fun TypeSpec.Builder.constructorSpecBuilder(
-        argumentTypeNameString: String,
-    ): FunSpec.Builder = FunSpec.constructorBuilder().apply {
-        val adapterType = ClassName(targetPackage, "${argumentTypeNameString}ValueAdapter")
-            .copy(nullable = true)
+    /**
+     * Generates the object converting argument values between their API and [targetPackage] representations.
+     */
+    private fun generateValueAdapterFile(
+        adapterClassName: ClassName,
+        mirroredEnums: Set<KClass<*>>,
+    ): Pair<Path, String> {
+        fun conversionFun(toApi: Boolean): FunSpec {
+            val name = if (toApi) "toApi" else "toImpl"
+            return FunSpec.builder(name).apply {
+                returns(ANY.copy(nullable = true))
+                addParameter("value", ANY.copy(nullable = true))
+                beginControlFlow("return when (value)")
+                addStatement(
+                    "is %T if value.firstOrNull() is %T -> value.map { %N(it) }",
+                    LIST.parameterizedBy(STAR),
+                    ClassName("kotlin", "Enum").parameterizedBy(STAR),
+                    name,
+                )
+                mirroredEnums.forEach { enumType ->
+                    val apiType = enumType.toBtaEnumClassName()
+                    val implEnumType = enumType.toBtaImplEnumClassName(targetPackage)
+                    val sourceType = if (toApi) implEnumType else apiType
+                    val targetType = if (toApi) apiType else implEnumType
+                    val converter = if (toApi) "toApiEnum" else "toImplEnum"
+                    addStatement("is %T -> value.%N<%T>()", sourceType, converter, targetType)
+                }
+                addStatement("else -> value")
+                endControlFlow()
+            }.build()
+        }
 
-        addParameter(
-            ParameterSpec.builder("adapter", adapterType)
-                .defaultValue("null")
-                .build()
-        )
+        val appendable = createGeneratedFileAppendable()
+        val fileSpec = FileSpec.builder(adapterClassName).apply {
+            addAnnotation(
+                AnnotationSpec.builder(ClassName("kotlin", "OptIn"))
+                    .addMember("%T::class", ANNOTATION_EXPERIMENTAL).build()
+            )
+            addType(TypeSpec.objectBuilder(adapterClassName).apply {
+                addModifiers(KModifier.INTERNAL)
+                addKdoc(
+                    "Converts argument values between the representation used by the API and the one used by " +
+                            "`$targetPackage`.\n\n" +
+                            "A value needs converting whenever the two sides declare its type separately, as they do " +
+                            "for the mirrored argument enums.\n"
+                )
+                addFunction(conversionFun(toApi = true))
+                addFunction(conversionFun(toApi = false))
+            }.build())
+        }.build()
+        fileSpec.writeTo(appendable)
+        return Path(fileSpec.relativePath) to appendable.toString()
+    }
 
-        addProperty(
-            PropertySpec.builder("adapter", adapterType)
-                .addModifiers(KModifier.PRIVATE)
-                .initializer("adapter")
-                .build()
-        )
-
+    private fun constructorSpecBuilder(): FunSpec.Builder = FunSpec.constructorBuilder().apply {
         if (!generateCompatLayer) {
             addParameter(
                 ParameterSpec.builder("argumentValidationErrors", setTypeNameOf<String>())
@@ -244,6 +290,12 @@ internal class BtaImplOptionsGenerator(
                     .defaultValue("%M()", MemberName("kotlin.collections", "emptyList"))
                     .build()
             )
+
+            addParameter(
+                ParameterSpec.builder("argumentParseDiagnostics", ClassName(targetPackage, ARGUMENT_PARSE_DIAGNOSTICS_CLASS))
+                    .defaultValue("%T()", ClassName(targetPackage, ARGUMENT_PARSE_DIAGNOSTICS_CLASS))
+                    .build()
+            )
         }
     }
 
@@ -254,7 +306,25 @@ internal class BtaImplOptionsGenerator(
         applyCompilerArgumentsFun: FunSpec.Builder,
         toCompilerConverterFun: FunSpec.Builder,
         toCompilerArgumentsAffectingOutcomeFun: FunSpec.Builder,
-    ) {
+        level: KotlinCompilerArgumentsLevel,
+    ): Set<KClass<*>> {
+        val enumsToGenerate = mutableMapOf<KClass<*>, TypeSpec.Builder>()
+
+        /**
+         * Marks enum to be generated and returns its name
+         */
+        fun generatedEnumType(type: KClass<*>): ClassName {
+            require(WithStringRepresentation::class in type.allSuperclasses) {
+                "Compiler enum ${type.qualifiedName} must implement ${WithStringRepresentation::class.qualifiedName} to be used with BTA."
+            }
+            val enumConstants = type.java.enumConstants.filterIsInstance<Enum<*>>()
+            @Suppress("UNCHECKED_CAST")
+            enumConstants as List<WithStringRepresentation>
+            enumsToGenerate[type] =
+                generateEnumTypeBuilder(enumConstants, level, type.toBtaImplEnumClassName(targetPackage))
+            return type.toBtaImplEnumClassName(targetPackage)
+        }
+
         arguments.forEach { argument ->
             val name = argument.extractName()
             if (skipXX && name.startsWith("XX_")) return@forEach
@@ -282,11 +352,10 @@ internal class BtaImplOptionsGenerator(
                     val classifier = type.classifier as? KClass<*> ?: error("Type is not a KClass: $type")
                     when {
                         classifier.java.isEnum -> {
-                            val classifier = type.classifier as KClass<*>
-                            classifier.toBtaEnumClassName()
+                            generatedEnumType(classifier)
                         }
                         classifier == List::class && (type.arguments.first().type?.classifier as? KClass<*>)?.java?.isEnum == true -> {
-                            listTypeNameOf((type.arguments.first().type?.classifier as KClass<*>).toBtaEnumClassName())
+                            listTypeNameOf(generatedEnumType(type.arguments.first().type?.classifier as KClass<*>))
                         }
                         else -> {
                             type.asTypeName()
@@ -330,6 +399,11 @@ internal class BtaImplOptionsGenerator(
                 }
             }
         }
+
+        enumsToGenerate.forEach { [type, typeSpecBuilder] ->
+            outputs += writeEnumFile(typeSpecBuilder.build(), type, targetPackage)
+        }
+        return enumsToGenerate.keys
     }
 
     private fun generateCustomRepresentation(
@@ -437,7 +511,7 @@ internal class BtaImplOptionsGenerator(
         applyCompilerArgumentsFun.addSafeMethodAccessStatement(
             compilerToBtaStatement,
             catches = buildList {
-                if (!generateCompatLayer && type.isGeneratedEnum) {
+                if (!generateCompatLayer && (type.isGeneratedEnum || type.isGeneratedEnumList())) {
                     add(catchCompilerArgumentsParseException())
                 }
                 add(catchNoSuchMethodError())
@@ -475,11 +549,11 @@ internal class BtaImplOptionsGenerator(
                 )
             }
             argument.valueType.origin is StringArrayType -> {
-                maybeAddValidation(argument)
+                maybeAddDelimiterValidation(argument)
                 add(" ?: emptyArray()")
             }
             argument.valueType.origin is StringListType -> {
-                maybeAddValidation(argument)
+                maybeAddDelimiterValidation(argument)
                 add(
                     maybeGetNullabilitySign(argument) + ".%M()",
                     MemberName(KOTLIN_COLLECTIONS, "toTypedArray")
@@ -491,7 +565,7 @@ internal class BtaImplOptionsGenerator(
                     MemberName(KOTLIN_COLLECTIONS, "map"),
                     MemberName(targetPackage, "absolutePathStringOrThrow", true),
                 )
-                maybeAddValidation(argument)
+                maybeAddDelimiterValidation(argument)
                 add(
                     maybeGetNullabilitySign(argument) + ".%M(%T.pathSeparator)",
                     MemberName(KOTLIN_COLLECTIONS, "joinToString"),
@@ -504,7 +578,7 @@ internal class BtaImplOptionsGenerator(
                     MemberName(KOTLIN_COLLECTIONS, "map"),
                     MemberName(targetPackage, "absolutePathStringOrThrow", true),
                 )
-                maybeAddValidation(argument)
+                maybeAddDelimiterValidation(argument)
                 add(
                     maybeGetNullabilitySign(argument) + ".%M()",
                     MemberName(KOTLIN_COLLECTIONS, "toTypedArray")
@@ -547,7 +621,12 @@ internal class BtaImplOptionsGenerator(
     ): CodeBlock = CodeBlock.builder().apply {
         add("this[%M] = ", member)
         if (wasRemoved) {
-            add("arguments.%M(%S)", MemberName(targetPackage, "getUsingReflection", isExtension = true), effectiveCompilerName)
+            add(
+                "arguments.%M<%T>(%S)",
+                MemberName(targetPackage, "getUsingReflection", isExtension = true),
+                argument.getTypeArgumentForReflection(),
+                effectiveCompilerName,
+            )
         } else {
             add("arguments.%N", effectiveCompilerName)
         }
@@ -613,6 +692,22 @@ internal class BtaImplOptionsGenerator(
         }
     }.build()
 
+    /**
+     * The type of the property, used as the explicit type argument for `getUsingReflection` when an argument was removed from the compiler
+     * and is accessed reflectively. It's needed for chained transforms, otherwise the type argument cannot be inferred.
+     * See `Main.generateProperty` in the CLI arguments generator for similar code.
+     */
+    private fun BtaCompilerArgument<BtaCompilerArgumentValueType.SSoTCompilerArgumentValueType>.getTypeArgumentForReflection(): TypeName {
+        val stringType = ClassName("kotlin", "String")
+        return when (valueType.origin) {
+            is StringArrayType, is StringListType, is PathListType, is EnumListType<*> ->
+                ClassName("kotlin", "Array").parameterizedBy(stringType)
+            is BooleanType -> ClassName("kotlin", "Boolean").copy(nullable = valueType.isNullable)
+            is SearchPathType -> stringType.copy(nullable = true)
+            else -> stringType.copy(nullable = valueType.isNullable)
+        }
+    }
+
     private fun TypeSpec.Builder.generateToCompilationInputsFun(
         level: KotlinCompilerArgumentsLevel,
         implClassName: String,
@@ -642,7 +737,10 @@ internal class BtaImplOptionsGenerator(
         initializer("%M()", MemberName("kotlin.collections", "mutableMapOf"))
     }
 
-    fun TypeSpec.Builder.generateOwnGetPutFunctions(implParameter: ClassName, mapProperty: PropertySpec, level: KotlinCompilerArgumentsLevel) {
+    fun TypeSpec.Builder.generateOwnGetPutFunctions(
+        implParameter: ClassName,
+        adapterClassName: ClassName,
+    ) {
         function("get") {
             val typeParameter = TypeVariableName("V")
             annotation<Suppress> {
@@ -652,15 +750,15 @@ internal class BtaImplOptionsGenerator(
             addModifiers(KModifier.OPERATOR)
             addTypeVariable(typeParameter)
             addParameter("key", implParameter.parameterizedBy(typeParameter))
-            addStatement("return %N[key.id] as %T", mapProperty, typeParameter)
+            addStatement("return optionsMap[key.id] as %T", typeParameter)
         }
         function("set") {
             val typeParameter = TypeVariableName("V")
-            addModifiers(KModifier.OPERATOR, KModifier.PRIVATE)
+            addModifiers(KModifier.OPERATOR)
             addTypeVariable(typeParameter)
             addParameter("key", implParameter.parameterizedBy(typeParameter))
             addParameter("value", typeParameter)
-            addStatement("%N[key.id] = %N", mapProperty, "value")
+            addStatement("optionsMap[key.id] = %N", "value")
         }
 
         function("contains") {
@@ -669,9 +767,22 @@ internal class BtaImplOptionsGenerator(
             addParameter("key", implParameter.parameterizedBy(STAR))
             addStatement("return key.id in optionsMap")
         }
+
+        function("get") {
+            returns(Any::class.asClassName().copy(nullable = true))
+            addModifiers(KModifier.OPERATOR, KModifier.PRIVATE)
+            addParameter("key", String::class)
+            addStatement("return %T.toApi(optionsMap[key])", adapterClassName)
+        }
+        function("set") {
+            addModifiers(KModifier.OPERATOR, KModifier.PRIVATE)
+            addParameter("key", String::class)
+            addParameter("value", Any::class.asClassName().copy(nullable = true))
+            addStatement("optionsMap[key] = %T.toImpl(%N)", adapterClassName, "value")
+        }
     }
 
-    fun TypeSpec.Builder.generateGetPutFunctions(parameter: ClassName, mapProperty: PropertySpec, level: KotlinCompilerArgumentsLevel) {
+    fun TypeSpec.Builder.generateGetPutFunctions(parameter: ClassName, level: KotlinCompilerArgumentsLevel) {
         function("get") {
             val typeParameter = TypeVariableName("V")
             annotation<Suppress> {
@@ -685,7 +796,7 @@ internal class BtaImplOptionsGenerator(
             addTypeVariable(typeParameter)
             addParameter("key", parameter.parameterizedBy(typeParameter))
             addStatement($$"check(key.id in optionsMap) { \"Argument ${key.id} is not set and has no default value\" }")
-            addStatement("return adapter?.mapFrom(%N[key.id], key) ?: %N[key.id] as %T", mapProperty, mapProperty, typeParameter)
+            addStatement("return this[key.id] as %T", typeParameter)
         }
         function("set") {
             if (targetPackage == IMPL_ARGUMENTS_PACKAGE) {
@@ -725,7 +836,7 @@ internal class BtaImplOptionsGenerator(
                     .endControlFlow()
                     .build()
             )
-            addStatement("%N[key.id] = adapter?.mapTo(%N, key) ?: %N", mapProperty, "value", "value")
+            addStatement("this[key.id] = %N", "value")
         }
 
         if (levelsSince[level.name] == KDOC_SINCE_2_3_0) {
@@ -794,6 +905,12 @@ internal class BtaImplOptionsGenerator(
                     .getter(FunSpec.getterBuilder().addStatement("return _argumentValidationErrors").build())
                     .build()
             )
+            addProperty(
+                PropertySpec.builder("argumentParseDiagnostics", ClassName(targetPackage, ARGUMENT_PARSE_DIAGNOSTICS_CLASS))
+                    .addModifiers(KModifier.INTERNAL)
+                    .initializer("argumentParseDiagnostics")
+                    .build()
+            )
             function("collectRestrictedArgViolations") {
                 addModifiers(KModifier.INTERNAL, KModifier.OPEN)
                 addParameter("compilerArgs", rootCompilerArgsClass)
@@ -813,6 +930,9 @@ internal class BtaImplOptionsGenerator(
             if (hasActiveViolations) {
                 function("collectRestrictedArgViolations") {
                     addModifiers(KModifier.INTERNAL, KModifier.OVERRIDE)
+                    addAnnotation(
+                        AnnotationSpec.builder(ClassName("kotlin", "Suppress")).addMember("%S", "DEPRECATION").build()
+                    )
                     addParameter("compilerArgs", rootCompilerArgsClass)
                     addParameter("defaultArgs", rootCompilerArgsClass)
                     addStatement("super.collectRestrictedArgViolations(compilerArgs, defaultArgs)")
@@ -858,15 +978,17 @@ internal class BtaImplOptionsGenerator(
         )
     }
 
-    private fun CodeBlock.Builder.maybeAddValidation(argument: BtaCompilerArgument<*>) {
+    private fun CodeBlock.Builder.maybeAddDelimiterValidation(argument: BtaCompilerArgument<*>) {
         if (argument.delimiter == null) {
             return
         }
 
         add(
-            maybeGetNullabilitySign(argument) + ".also { list -> list.%M(\"${argument.delimiter}\") }",
+            maybeGetNullabilitySign(argument) + ".also { list -> list.%M(",
             MemberName(targetPackage, "checkNoneContains", isExtension = true)
         )
+        add(argument.delimiter)
+        add(") }")
     }
 
     private fun TypeSpec.Builder.maybeAddToArgumentsStringFun(level: KotlinCompilerArgumentsLevel, parentClass: TypeName?) {
@@ -887,15 +1009,17 @@ internal class BtaImplOptionsGenerator(
             addStatement("return arguments")
         }
     }
+
+    private val TypeName.isGeneratedEnum: Boolean get() = (this as? ClassName)?.packageName?.startsWith("$targetPackage.enums") ?: false
+    private fun TypeName.isGeneratedEnumList(): Boolean {
+        @OptIn(ExperimentalContracts::class)
+        contract {
+            returns(true) implies (this@isGeneratedEnumList is ParameterizedTypeName)
+        }
+        return this is ParameterizedTypeName && this.rawType == List::class.asTypeName() && this.typeArguments[0].isGeneratedEnum
+    }
 }
 
-private fun TypeName.isGeneratedEnumList(): Boolean {
-    @OptIn(ExperimentalContracts::class)
-    contract {
-        returns(true) implies (this@isGeneratedEnumList is ParameterizedTypeName)
-    }
-    return this is ParameterizedTypeName && this.rawType == List::class.asTypeName() && this.typeArguments[0].isGeneratedEnum
-}
 
 internal fun FunSpec.Builder.addSafeSetStatement(
     wasIntroducedRecently: Boolean,
@@ -985,7 +1109,52 @@ private fun toCompilerConverterFunBuilder(
 
 private fun TypeSpec.Builder.maybeAddApplyArgumentStringsFun(
     level: KotlinCompilerArgumentsLevel,
-    parentClass: TypeName?,
+    generateCompatLayer: Boolean,
+    kotlinVersion: KotlinReleaseVersion,
+) {
+    if (!level.isLeaf()) {
+        return
+    }
+    val compilerArgumentsClass = level.getCompilerArgumentsClassName()
+    withDeprecationCycle(
+        kotlinVersion,
+        warnFrom = KotlinReleaseVersion.v2_5_0,
+        errorFrom = KotlinReleaseVersion.v2_6_0,
+        removeFrom = KotlinReleaseVersion.v2_7_0,
+        deprecationMessage = "This method is deprecated. Use applyCommandLineArguments instead."
+    ) { annotation ->
+        function("applyArgumentStrings") {
+            addModifiers(KModifier.OVERRIDE)
+            annotation?.let { addAnnotation(it) }
+            addParameter("arguments", listTypeNameOf<String>())
+            addStatement(
+                "val compilerArgs: %T = %M(arguments)",
+                compilerArgumentsClass,
+                MemberName("org.jetbrains.kotlin.cli.common.arguments", "parseCommandLineArguments")
+            )
+            if (!generateCompatLayer) {
+                addStatement("collectRestrictedArgViolations(compilerArgs, %T())", compilerArgumentsClass)
+                addStatement(
+                    "%M(compilerArgs.errors).forEach { _argumentValidationErrors.add(it) }",
+                    MemberName("org.jetbrains.kotlin.cli.common.arguments", "validateArgumentsAllErrors"),
+                )
+                // has to run before the values are applied, so that values previously set through the typed argument API
+                // are still observable
+                addStatement("argumentParseDiagnostics.record(compilerArgs, arguments) { toCompilerArguments() }")
+            } else {
+                addStatement(
+                    "%M(compilerArgs.errors)?.let { throw %M(it) }",
+                    MemberName("org.jetbrains.kotlin.cli.common.arguments", "validateArguments"),
+                    MemberName("org.jetbrains.kotlin.buildtools.api", "CompilerArgumentsParseException"),
+                )
+            }
+            addStatement("applyCompilerArguments(compilerArgs)")
+        }
+    }
+}
+
+private fun TypeSpec.Builder.maybeAddApplyCommandLineArgumentsFun(
+    level: KotlinCompilerArgumentsLevel,
     generateCompatLayer: Boolean,
 ) {
     if (!level.isLeaf()) {
@@ -993,31 +1162,32 @@ private fun TypeSpec.Builder.maybeAddApplyArgumentStringsFun(
     }
     val compilerArgumentsClass = level.getCompilerArgumentsClassName()
 
-    function("applyArgumentStrings") {
+    function("applyCommandLineArguments") {
+        addAnnotation(ANNOTATION_DELICATE_BUILDTOOLS_API)
         addModifiers(KModifier.OVERRIDE)
-        if (parentClass == null) {
-            addModifiers(KModifier.OPEN)
-        }
         addParameter("arguments", listTypeNameOf<String>())
-        addStatement(
-            "val compilerArgs: %T = %M(arguments)",
-            compilerArgumentsClass,
-            MemberName("org.jetbrains.kotlin.cli.common.arguments", "parseCommandLineArguments")
-        )
         if (!generateCompatLayer) {
+            addStatement("val compilerArgs = toCompilerArguments()")
+            addStatement(
+                "%M(arguments, compilerArgs, false)",
+                MemberName("org.jetbrains.kotlin.cli.common.arguments", "parseCommandLineArguments")
+            )
+            addStatement(
+                "%M(this, compilerArgs)",
+                MemberName("org.jetbrains.kotlin.buildtools.internal.arguments", "handleCustomPluginArguments")
+            )
             addStatement("collectRestrictedArgViolations(compilerArgs, %T())", compilerArgumentsClass)
             addStatement(
                 "%M(compilerArgs.errors).forEach { _argumentValidationErrors.add(it) }",
                 MemberName("org.jetbrains.kotlin.cli.common.arguments", "validateArgumentsAllErrors"),
             )
+            // has to run before the values are applied, so that values previously set through the typed argument API
+            // are still observable
+            addStatement("argumentParseDiagnostics.record(compilerArgs, arguments) { toCompilerArguments() }")
+            addStatement("applyCompilerArguments(compilerArgs)")
         } else {
-            addStatement(
-                "%M(compilerArgs.errors)?.let { throw %M(it) }",
-                MemberName("org.jetbrains.kotlin.cli.common.arguments", "validateArguments"),
-                MemberName("org.jetbrains.kotlin.buildtools.api", "CompilerArgumentsParseException"),
-            )
+            addStatement("error(\"Will never be called, it's handled in JvmCompilerArgumentsImplV1Adapter\")")
         }
-        addStatement("applyCompilerArguments(compilerArgs)")
     }
 }
 

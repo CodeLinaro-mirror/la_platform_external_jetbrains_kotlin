@@ -8,6 +8,7 @@ package org.jetbrains.kotlin.analysis.low.level.api.fir.compiler.based
 import org.jetbrains.kotlin.analysis.low.level.api.fir.AbstractFirOutOfContentRootLazyBodiesCalculatorTest
 import org.jetbrains.kotlin.analysis.low.level.api.fir.AbstractLLSourceAnnotationArgumentsCalculatorTest
 import org.jetbrains.kotlin.analysis.low.level.api.fir.AbstractLLSourceLikeLazyBodiesCalculatorTest
+import org.jetbrains.kotlin.analysis.low.level.api.fir.AbstractLLSourceLikeRawFirBuilderLazyBodiesTest
 import org.jetbrains.kotlin.analysis.low.level.api.fir.AbstractLLSourceLikeStubBasedResolutionTest
 import org.jetbrains.kotlin.analysis.low.level.api.fir.diagnostic.compiler.based.*
 import org.jetbrains.kotlin.generators.dsl.TestGroup
@@ -19,12 +20,12 @@ import org.jetbrains.kotlin.generators.util.TestGeneratorUtil.canFreezeIDE
 import org.jetbrains.kotlin.spec.utils.GeneralConfiguration
 import org.jetbrains.kotlin.spec.utils.tasks.detectDirsWithTestsMapFileOnly
 import org.jetbrains.kotlin.test.utils.CUSTOM_TEST_DATA_EXTENSION_PATTERN
-import org.jetbrains.kotlin.testFederation.AffectedByCompilerPlugins
+import org.jetbrains.kotlin.testFederation.MustRunOnChangesInCompilerPlugins
 
 fun main(args: Array<String>) {
     val generatedTestRoot = args[0]
     generateTestGroupSuiteWithJUnit5(args) {
-        testGroup(generatedTestRoot, "compiler/fir/raw-fir/psi2fir/testData") {
+        testGroup(generatedTestRoot, "compiler/fir/raw-fir/testData") {
             testClass<AbstractLLSourceLikeLazyBodiesCalculatorTest> {
                 model("rawBuilder", pattern = KT_OR_KTS)
             }
@@ -40,26 +41,30 @@ fun main(args: Array<String>) {
             testClass<AbstractLLSourceLikeStubBasedResolutionTest> {
                 model("rawBuilder", pattern = KT_OR_KTS)
             }
+
+            testClass<AbstractLLSourceLikeRawFirBuilderLazyBodiesTest> {
+                model("rawBuilder", pattern = KT_OR_KTS)
+            }
         }
 
         testGroup(generatedTestRoot, "plugins/scripting/scripting-tests/testData") {
             this.run {
                 fun TestGroup.TestClass.scriptDiagnosticsInit() {
                     model(
-                        "diagnostics/testScripts",
+                        "diagnostics/scriptsWithCustomDefinitions",
                         pattern = TestGeneratorUtil.KTS,
                         excludedPattern = CUSTOM_TEST_DATA_EXTENSION_PATTERN,
                     )
                 }
 
                 testClass<AbstractLLScriptWithCustomDefDiagnosticsTest>(
-                    annotations = listOf(provider<AffectedByCompilerPlugins>())
+                    annotations = listOf(provider<MustRunOnChangesInCompilerPlugins>())
                 ) {
                     scriptDiagnosticsInit()
                 }
 
                 testClass<AbstractLLReversedScriptWithCustomDefDiagnosticsTest>(
-                    annotations = listOf(provider<AffectedByCompilerPlugins>())
+                    annotations = listOf(provider<MustRunOnChangesInCompilerPlugins>())
                 ) {
                     scriptDiagnosticsInit()
                 }
@@ -75,13 +80,13 @@ fun main(args: Array<String>) {
                 }
 
                 testClass<AbstractLLReplDiagnosticsTest>(
-                    annotations = listOf(provider<AffectedByCompilerPlugins>())
+                    annotations = listOf(provider<MustRunOnChangesInCompilerPlugins>())
                 ) {
                     replDiagnosticsInit()
                 }
 
                 testClass<AbstractLLReversedReplDiagnosticsTest>(
-                    annotations = listOf(provider<AffectedByCompilerPlugins>())
+                    annotations = listOf(provider<MustRunOnChangesInCompilerPlugins>())
                 ) {
                     replDiagnosticsInit()
                 }
@@ -91,22 +96,58 @@ fun main(args: Array<String>) {
             this.run {
                 fun TestGroup.TestClass.scriptCustomDefBackBoxInit() {
                     model(
-                        "codegen/testScripts",
+                        "codegen/scriptsWithCustomDefinitions",
                         excludedPattern = CUSTOM_TEST_DATA_EXTENSION_PATTERN,
                         pattern = KT_OR_KTS,
                     )
                 }
 
                 testClass<AbstractLLScriptWithCustomDefBlackBoxTest>(
-                    annotations = listOf(provider<AffectedByCompilerPlugins>())
+                    annotations = listOf(provider<MustRunOnChangesInCompilerPlugins>())
                 ) {
                     scriptCustomDefBackBoxInit()
                 }
 
                 testClass<AbstractLLReversedScriptWithCustomDefBlackBoxTest>(
-                    annotations = listOf(provider<AffectedByCompilerPlugins>())
+                    annotations = listOf(provider<MustRunOnChangesInCompilerPlugins>())
                 ) {
                     scriptCustomDefBackBoxInit()
+                }
+            }
+
+            this.run {
+                fun TestGroup.TestClass.scriptBlackBoxInit() {
+                    model("codegen/scripting", pattern = TestGeneratorUtil.KTS)
+                }
+
+                testClass<AbstractLLScriptBlackBoxTest> {
+                    scriptBlackBoxInit()
+                }
+
+                testClass<AbstractLLReversedScriptBlackBoxTest> {
+                    scriptBlackBoxInit()
+                }
+            }
+
+            this.run {
+                fun TestGroup.TestClass.diagnosticsGeneralInit() {
+                    model(
+                        "diagnostics/general",
+                        excludedPattern = CUSTOM_TEST_DATA_EXTENSION_PATTERN,
+                        pattern = KT_OR_KTS.canFreezeIDE,
+                    )
+                }
+
+                testClass<AbstractLLDiagnosticsTest>("LLDiagnosticsForScriptsTestGenerated") {
+                    diagnosticsGeneralInit()
+                }
+
+                testClass<AbstractLLReversedDiagnosticsTest>("LLReversedDiagnosticsForScriptsTestGenerated") {
+                    diagnosticsGeneralInit()
+                }
+
+                testClass<AbstractLLPartialDiagnosticsTest>("LLPartialDiagnosticsForScriptsTestGenerated") {
+                    diagnosticsGeneralInit()
                 }
             }
         }
@@ -114,10 +155,12 @@ fun main(args: Array<String>) {
         testGroup(generatedTestRoot, "compiler/testData/diagnostics") {
             fun TestGroup.TestClass.modelInitWasmJs() {
                 model("wasmTests", excludedPattern = CUSTOM_TEST_DATA_EXTENSION_PATTERN)
+                model("tests/defaultArguments", excludedPattern = CUSTOM_TEST_DATA_EXTENSION_PATTERN)
             }
 
             fun TestGroup.TestClass.modelInitWasmWasi() {
                 model("wasmWasiTests", excludedPattern = CUSTOM_TEST_DATA_EXTENSION_PATTERN)
+                model("tests/defaultArguments", excludedPattern = CUSTOM_TEST_DATA_EXTENSION_PATTERN)
             }
 
             testClass<AbstractLLWasmJsDiagnosticsTest>(suiteTestClassName = "LLWasmJsDiagnosticsFe10TestGenerated") {
@@ -169,6 +212,11 @@ fun main(args: Array<String>) {
                     excludeDirs = listOf("native"),
                     pattern = KT_OR_KTS.canFreezeIDE,
                 )
+                model(
+                    "diagnostics/testsWithAnyBackend/tailrec",
+                    excludedPattern = CUSTOM_TEST_DATA_EXTENSION_PATTERN,
+                    pattern = KT_OR_KTS.canFreezeIDE,
+                )
             }
 
             testClass<AbstractLLDiagnosticsTest> {
@@ -209,20 +257,6 @@ fun main(args: Array<String>) {
 
             testClass<AbstractLLReversedBlackBoxTest>(suiteTestClassName = "LLReversedBlackBoxModernJdkTestGenerated") {
                 model("codegen/boxModernJdk")
-            }
-
-            this.run {
-                fun TestGroup.TestClass.scriptBlackBoxInit() {
-                    model("codegen/script", pattern = TestGeneratorUtil.KTS)
-                }
-
-                testClass<AbstractLLScriptBlackBoxTest> {
-                    scriptBlackBoxInit()
-                }
-
-                testClass<AbstractLLReversedScriptBlackBoxTest> {
-                    scriptBlackBoxInit()
-                }
             }
 
             testClass<AbstractLLMetadataDiagnosticsTest> {

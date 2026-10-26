@@ -153,6 +153,8 @@ val actualJvmCompilerArguments by compilerArgumentsLevel(CompilerArgumentsLevelN
                         "The target version of the generated JVM bytecode (1.8 and 9-24), with 1.8 as the default.",
                 KotlinReleaseVersion.v2_3_0..KotlinReleaseVersion.v2_3_20 to
                         "The target version of the generated JVM bytecode (1.8 and 9–25), with 1.8 as the default.",
+                KotlinReleaseVersion.v2_4_0..KotlinReleaseVersion.v2_4_20 to
+                        "The target version of the generated JVM bytecode (1.8 and 9–26), with 1.8 as the default.",
             )
         )
 
@@ -228,13 +230,13 @@ to force diagnostics to be reported.""".asReleaseDependent()
     }
 
     compilerArgument {
-        name = "Xir-do-not-clear-binding-context"
-        compilerName = "doNotClearBindingContext"
-        description = "When using the IR backend, do not clear BindingContext between 'psi2ir' and lowerings.".asReleaseDependent()
+        name = "Xvalhalla-value-classes"
+        description = ("Compile value classes to behave as experimental Project Valhalla value classes. Requires JVM target 28 or " +
+                "later and the '-Xjvm-enable-preview' flag.").asReleaseDependent()
         valueType = BooleanType.defaultFalse
 
         lifecycle(
-            introducedVersion = KotlinReleaseVersion.v1_4_30,
+            introducedVersion = KotlinReleaseVersion.v2_5_0,
         )
     }
 
@@ -529,9 +531,7 @@ The default value is 'enable'.""".asReleaseDependent()
         valueType = StringType.defaultNull
         valueDescription = "{all|all-compatibility|disable}".asReleaseDependent()
 
-        additionalAnnotations(
-            Deprecated("This flag is deprecated. Use `-jvm-default` instead")
-        )
+        deprecatedMessage = "Use `-jvm-default` instead."
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v1_2_50,
@@ -660,6 +660,10 @@ This also sets the value of '-jvm-target' to be equal to the selected JDK versio
                         """Compile against the specified JDK API version, similarly to javac's '-release'. This requires JDK 9 or newer.
 The supported versions depend on the JDK used; for JDK 17+, the supported versions are 1.8 and 9–25.
 This also sets the value of '-jvm-target' to be equal to the selected JDK version.""",
+                KotlinReleaseVersion.v2_4_0..KotlinReleaseVersion.v2_4_20 to
+                        """Compile against the specified JDK API version, similarly to javac's '-release'. This requires JDK 9 or newer.
+The supported versions depend on the JDK used; for JDK 17+, the supported versions are 1.8 and 9–26.
+This also sets the value of '-jvm-target' to be equal to the selected JDK version.""",
             )
         )
         valueType = StringType.defaultNull
@@ -711,21 +715,6 @@ The default value is 'indy' if language version is 2.0+, and 'class' otherwise."
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v2_2_0,
-        )
-    }
-
-    @OptIn(ExperimentalArgumentApi::class)
-    compilerArgument {
-        name = "Xklib"
-        compilerName = "klibLibraries"
-        description = "Paths to cross-platform libraries in the .klib format.".asReleaseDependent()
-        valueType = StringType.defaultNull
-        valueDescription = "<path>".asReleaseDependent()
-        argumentType = SearchPathType.defaultNull
-        delimiter = KotlinCompilerArgument.Delimiter.PathSeparator
-
-        lifecycle(
-            introducedVersion = KotlinReleaseVersion.v1_4_0,
         )
     }
 
@@ -816,31 +805,6 @@ This works like '--enable-preview' in Java. All class files are marked as compil
         )
     }
 
-    compilerArgument {
-        name = "Xsuppress-deprecated-jvm-target-warning"
-        description = """Suppress warnings about deprecated JVM target versions.
-This option has no effect and will be deleted in a future version.""".asReleaseDependent()
-        valueType = BooleanType.defaultFalse
-
-        lifecycle(
-            introducedVersion = KotlinReleaseVersion.v1_5_0,
-        )
-    }
-
-    compilerArgument {
-        name = "Xtype-enhancement-improvements-strict-mode"
-        compilerName = "typeEnhancementImprovementsInStrictMode"
-        description = """Enable strict mode for improvements to type enhancement for loaded Java types based on nullability annotations,
-including the ability to read type-use annotations from class files.
-See KT-45671 for more details.""".asReleaseDependent()
-        valueType = BooleanType.defaultFalse
-
-        additionalAnnotations(Enables(LanguageFeature.TypeEnhancementImprovementsInStrictMode))
-
-        lifecycle(
-            introducedVersion = KotlinReleaseVersion.v1_5_0,
-        )
-    }
 
     compilerArgument {
         name = "Xvalidate-bytecode"
@@ -852,36 +816,6 @@ See KT-45671 for more details.""".asReleaseDependent()
         )
     }
 
-    compilerArgument {
-        name = "Xenhance-type-parameter-types-to-def-not-null"
-        description =
-            "Enhance not-null-annotated type parameter types to definitely-non-nullable types ('@NotNull T' => 'T & Any').".asReleaseDependent()
-        valueType = BooleanType.defaultFalse
-
-        additionalAnnotations(Enables(LanguageFeature.ProhibitUsingNullableTypeParameterAgainstNotNullAnnotated))
-
-        lifecycle(
-            introducedVersion = KotlinReleaseVersion.v1_6_0,
-        )
-    }
-
-    compilerArgument {
-        name = "Xlink-via-signatures"
-        description = """Link JVM IR symbols via signatures instead of descriptors.
-This mode is slower, but it can be useful for troubleshooting problems with the JVM IR backend.
-This option is deprecated and will be deleted in future versions.
-It has no effect when -language-version is 2.0 or higher.""".asReleaseDependent()
-        valueType = BooleanType.defaultFalse
-
-        additionalAnnotations(
-            Deprecated("This flag is deprecated")
-        )
-
-        lifecycle(
-            introducedVersion = KotlinReleaseVersion.v1_7_0,
-            deprecatedVersion = KotlinReleaseVersion.v2_0_0,
-        )
-    }
 
     compilerArgument {
         name = "Xdebug"
@@ -918,21 +852,11 @@ inside suspend functions and lambdas to distinguish them from user code by debug
     }
 
     compilerArgument {
-        name = "Xvalue-classes"
-        description = "Enable experimental value classes.".asReleaseDependent()
-        valueType = BooleanType.defaultFalse
-
-        additionalAnnotations(Enables(LanguageFeature.JvmInlineMultiFieldValueClasses))
-
-        lifecycle(
-            introducedVersion = KotlinReleaseVersion.v1_8_20,
-        )
-    }
-
-    compilerArgument {
         name = "Xuse-inline-scopes-numbers"
         description = "Use inline scopes numbers for inline marker variables.".asReleaseDependent()
         valueType = BooleanType.defaultFalse
+
+        additionalAnnotations(Enables(LanguageFeature.JvmInlineScopesNumbers))
 
         lifecycle(
             introducedVersion = KotlinReleaseVersion.v2_0_0,
@@ -1003,17 +927,38 @@ The default value is 'inline'.""",
         )
     }
 
-    @OptIn(ExperimentalArgumentApi::class)
     compilerArgument {
-        name = "Xcommon-fragments-metadata-destination"
+        name = "Xuse-metadata-on-incremental-classpath"
         description = """
-            Specifies the destination for common fragments metadata.
-            This metadata is used solely for incremental compilation and should not be used directly.
+            Use fragment metadata found on the compilation classpath to perform incremental compilation.
+            This flag is intended for incremental compilation only and should not be used directly.
         """.trimIndent().asReleaseDependent()
-        valueType = PathType.defaultNull
-        argumentType = StringType.defaultNull
+        valueType = BooleanType.defaultFalse
+
         lifecycle(
-            introducedVersion = KotlinReleaseVersion.v2_4_20,
+            introducedVersion = KotlinReleaseVersion.v2_5_0,
+        )
+    }
+
+    compilerArgument {
+        name = "Xjava-direct"
+        description = "Experimental direct java support.".asReleaseDependent()
+        valueType = BooleanType.defaultFalse
+
+        lifecycle(
+            introducedVersion = KotlinReleaseVersion.v2_5_0,
+        )
+    }
+
+    compilerArgument {
+        name = "Xdirect-java-actualization"
+        description = "Enable experimental direct Java actualization support.".asReleaseDependent()
+        valueType = BooleanType.defaultFalse
+
+        additionalAnnotations(Enables(LanguageFeature.DirectJavaActualization))
+
+        lifecycle(
+            introducedVersion = KotlinReleaseVersion.v2_5_0,
         )
     }
 }

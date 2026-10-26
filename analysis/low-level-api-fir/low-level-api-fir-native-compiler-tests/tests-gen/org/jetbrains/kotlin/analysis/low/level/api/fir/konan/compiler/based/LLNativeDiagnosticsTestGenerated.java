@@ -49,9 +49,21 @@ public class LLNativeDiagnosticsTestGenerated extends AbstractLLNativeDiagnostic
   }
 
   @Test
+  @TestMetadata("crossModuleVolatile.kt")
+  public void testCrossModuleVolatile() {
+    run("crossModuleVolatile.kt");
+  }
+
+  @Test
   @TestMetadata("dynamic.kt")
   public void testDynamic() {
     run("dynamic.kt");
+  }
+
+  @Test
+  @TestMetadata("eagerInitialization.kt")
+  public void testEagerInitialization() {
+    run("eagerInitialization.kt");
   }
 
   @Test
@@ -91,6 +103,12 @@ public class LLNativeDiagnosticsTestGenerated extends AbstractLLNativeDiagnostic
   }
 
   @Test
+  @TestMetadata("friendModuleAccessToInternalVolatileVal.kt")
+  public void testFriendModuleAccessToInternalVolatileVal() {
+    run("friendModuleAccessToInternalVolatileVal.kt");
+  }
+
+  @Test
   @TestMetadata("identifiers.kt")
   public void testIdentifiers() {
     run("identifiers.kt");
@@ -100,6 +118,12 @@ public class LLNativeDiagnosticsTestGenerated extends AbstractLLNativeDiagnostic
   @TestMetadata("identityHashCodeOnValueClass.kt")
   public void testIdentityHashCodeOnValueClass() {
     run("identityHashCodeOnValueClass.kt");
+  }
+
+  @Test
+  @TestMetadata("interfaceCompanionBlockProperty.kt")
+  public void testInterfaceCompanionBlockProperty() {
+    run("interfaceCompanionBlockProperty.kt");
   }
 
   @Test
@@ -208,6 +232,12 @@ public class LLNativeDiagnosticsTestGenerated extends AbstractLLNativeDiagnostic
   @TestMetadata("oldAtomicTypes.kt")
   public void testOldAtomicTypes() {
     run("oldAtomicTypes.kt");
+  }
+
+  @Test
+  @TestMetadata("prohibitKotlinPackageInNative.kt")
+  public void testProhibitKotlinPackageInNative() {
+    run("prohibitKotlinPackageInNative.kt");
   }
 
   @Test

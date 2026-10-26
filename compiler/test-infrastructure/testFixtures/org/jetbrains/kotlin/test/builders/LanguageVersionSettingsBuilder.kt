@@ -53,8 +53,7 @@ class LanguageVersionSettingsBuilder {
 
     fun configureUsingDirectives(
         directives: RegisteredDirectives,
-        environmentConfigurators: List<AbstractEnvironmentConfigurator>,
-        useK2: Boolean
+        environmentConfigurators: List<AbstractEnvironmentConfigurator>
     ) {
         val apiVersion = if (ALLOW_MULTIPLE_API_VERSIONS_SETTING in directives) {
             directives[LanguageSettingsDirectives.API_VERSION].lastOrNull()
@@ -97,13 +96,10 @@ class LanguageVersionSettingsBuilder {
                 """.trimIndent()
             }
         }
-        when {
-            useK2 && this.languageVersion < LanguageVersion.KOTLIN_2_0 -> this.languageVersion = LanguageVersion.LATEST_STABLE
-            !useK2 && this.languageVersion > LanguageVersion.KOTLIN_1_9 -> this.languageVersion = LanguageVersion.KOTLIN_1_9
-        }
 
         val analysisFlags = listOfNotNull(
             analysisFlag(AnalysisFlags.optIn, directives[LanguageSettingsDirectives.OPT_IN].takeIf { it.isNotEmpty() }),
+            analysisFlag(AnalysisFlags.escapingFunctionsList, directives[LanguageSettingsDirectives.UNSTABLE_CAPTURE].takeIf { it.isNotEmpty() }),
             analysisFlag(AnalysisFlags.warningLevels, directives[LanguageSettingsDirectives.SUPPRESS_WARNINGS].associateWith { WarningLevel.Disabled }),
             analysisFlag(AnalysisFlags.ignoreDataFlowInAssert, trueOrNull(LanguageSettingsDirectives.IGNORE_DATA_FLOW_IN_ASSERT in directives)),
             analysisFlag(AnalysisFlags.explicitApiMode, directives.singleOrZeroValue(LanguageSettingsDirectives.EXPLICIT_API_MODE)),
@@ -115,9 +111,15 @@ class LanguageVersionSettingsBuilder {
             analysisFlag(AnalysisFlags.stdlibCompilation, trueOrNull(LanguageSettingsDirectives.STDLIB_COMPILATION in directives)),
             analysisFlag(AnalysisFlags.lenientMode, trueOrNull(LanguageSettingsDirectives.LENIENT_MODE in directives)),
             analysisFlag(AnalysisFlags.headerMode, trueOrNull(LanguageSettingsDirectives.HEADER_MODE in directives)),
+            analysisFlag(
+                AnalysisFlags.firAggressivePruning,
+                directives[LanguageSettingsDirectives.FIR_AGGRESSIVE_PRUNING].singleOrNull()
+                    ?: trueOrNull(LanguageSettingsDirectives.HEADER_MODE in directives)
+            ),
             analysisFlag(AnalysisFlags.ideMode, trueOrNull(LanguageSettingsDirectives.IDE_MODE in directives)),
 
             analysisFlag(JvmAnalysisFlags.jvmDefaultMode, directives.singleOrZeroValue(LanguageSettingsDirectives.JVM_DEFAULT_MODE)),
+            analysisFlag(JvmAnalysisFlags.valhallaValueClasses, trueOrNull(LanguageSettingsDirectives.VALHALLA_VALUE_CLASSES in directives)),
             analysisFlag(JvmAnalysisFlags.inheritMultifileParts, trueOrNull(LanguageSettingsDirectives.INHERIT_MULTIFILE_PARTS in directives)),
             analysisFlag(JvmAnalysisFlags.sanitizeParentheses, trueOrNull(LanguageSettingsDirectives.SANITIZE_PARENTHESES in directives)),
             analysisFlag(JvmAnalysisFlags.enableJvmPreview, trueOrNull(LanguageSettingsDirectives.ENABLE_JVM_PREVIEW in directives)),
@@ -129,8 +131,8 @@ class LanguageVersionSettingsBuilder {
         analysisFlags.forEach { withFlag(it.first, it.second) }
 
         environmentConfigurators.forEach {
-            it.provideAdditionalAnalysisFlags(directives, languageVersion).entries.forEach { [flag, value] ->
-                withFlag(flag, value)
+            it.provideAdditionalAnalysisFlags(directives, languageVersion).entries.forEach { [flag, element] ->
+                withFlag(flag, element)
             }
         }
 
@@ -142,6 +144,10 @@ class LanguageVersionSettingsBuilder {
             } else {
                 LanguageFeature.State.ENABLED
             }
+        }
+
+        if (LanguageSettingsDirectives.USE_INLINE_SCOPES_NUMBERS in directives) {
+            specificFeatures[LanguageFeature.JvmInlineScopesNumbers] = LanguageFeature.State.ENABLED
         }
 
         if (LanguageSettingsDirectives.PROGRESSIVE_MODE in directives) {

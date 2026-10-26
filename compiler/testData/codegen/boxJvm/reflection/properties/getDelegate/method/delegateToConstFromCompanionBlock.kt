@@ -1,6 +1,6 @@
 // TARGET_BACKEND: JVM
 // WITH_REFLECT
-// LANGUAGE: +CompanionBlocksAndExtensions
+// LANGUAGE: +CompanionBlocks
 
 import kotlin.test.assertEquals
 import kotlin.reflect.jvm.isAccessible
@@ -16,8 +16,7 @@ class A {
 }
 
 fun box(): String {
-    // TODO: uncomment when KT-85767 is fixed.
-    // assertEquals(1, (A::s).apply { isAccessible = true }.getDelegate())
+    assertEquals(1, (A::s).apply { isAccessible = true }.getDelegate())
 
     return "OK"
 }

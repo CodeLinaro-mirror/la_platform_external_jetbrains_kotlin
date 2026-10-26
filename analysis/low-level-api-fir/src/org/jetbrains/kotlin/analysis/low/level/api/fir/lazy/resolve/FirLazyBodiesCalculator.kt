@@ -36,9 +36,9 @@ import org.jetbrains.kotlin.fir.symbols.FirBasedSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirClassSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirPropertySymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirReceiverParameterSymbol
+import org.jetbrains.kotlin.fir.types.ConeTypeParameterType
 import org.jetbrains.kotlin.fir.types.builder.buildResolvedTypeRef
 import org.jetbrains.kotlin.fir.types.builder.buildTypeProjectionWithVariance
-import org.jetbrains.kotlin.fir.types.impl.ConeTypeParameterTypeImpl
 import org.jetbrains.kotlin.fir.util.listMultimapOf
 import org.jetbrains.kotlin.fir.utils.exceptions.withFirEntry
 import org.jetbrains.kotlin.fir.utils.exceptions.withFirSymbolEntry
@@ -55,14 +55,14 @@ import kotlin.contracts.contract
 
 @LLFirInternals
 object FirLazyBodiesCalculator {
-    fun calculateBodies(designation: FirDesignation) {
+    internal fun calculateBodies(designation: FirDesignation) {
         designation.target.transformSingle(
             FirTargetLazyBodiesCalculatorTransformer,
             designation.path.toPersistentList(),
         )
     }
 
-    fun calculateContracts(designation: FirDesignation) {
+    internal fun calculateContracts(designation: FirDesignation) {
         designation.target.transformSingle(
             FirTargetLazyContractsCalculatorTransformer,
             designation.path.toPersistentList(),
@@ -619,7 +619,7 @@ private fun rebindPropertyRef(
             source = expression.source
             variance = Variance.INVARIANT
             typeRef = buildResolvedTypeRef {
-                coneType = ConeTypeParameterTypeImpl(it.symbol.toLookupTag(), false)
+                coneType = ConeTypeParameterType(it.symbol.toLookupTag(), false)
             }
         }
     })
@@ -863,7 +863,7 @@ private fun <E : FirElement> FirTransformer<PersistentList<FirDeclaration>>.recu
     data: PersistentList<FirDeclaration>,
 ): E {
     if (element is FirFile || element is FirScript || element is FirRegularClass || element is FirReplSnippet) {
-        val newList = data.add(element as FirDeclaration)
+        val newList = data.adding(element as FirDeclaration)
         element.transformChildren(this, newList)
     }
 

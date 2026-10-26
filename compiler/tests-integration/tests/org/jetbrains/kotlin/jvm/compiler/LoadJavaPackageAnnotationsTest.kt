@@ -16,11 +16,11 @@
 
 package org.jetbrains.kotlin.jvm.compiler
 
+import org.jetbrains.kotlin.CoreEnvironmentDeprecation
 import org.jetbrains.kotlin.cli.jvm.compiler.EnvironmentConfigFiles
 import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
 import org.jetbrains.kotlin.cli.jvm.config.addJavaSourceRoots
 import org.jetbrains.kotlin.cli.jvm.config.addJvmClasspathRoot
-import org.jetbrains.kotlin.cli.jvm.javac.registerJavac
 import org.jetbrains.kotlin.config.*
 import org.jetbrains.kotlin.incremental.components.NoLookupLocation
 import org.jetbrains.kotlin.load.java.lazy.descriptors.LazyJavaPackageFragment
@@ -31,44 +31,43 @@ import org.jetbrains.kotlin.test.ConfigurationKind
 import org.jetbrains.kotlin.test.KotlinTestUtils
 import org.jetbrains.kotlin.test.MockLibraryUtilExt
 import org.jetbrains.kotlin.test.TestJdkKind
-import org.jetbrains.kotlin.test.testFramework.KtUsefulTestCase
+import org.jetbrains.kotlin.test.testFramework.runWithDisposable
 import org.jetbrains.kotlin.test.util.KtTestUtil
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertInstanceOf
+import org.junit.jupiter.api.assertNotNull
 import java.io.File
 
-class LoadJavaPackageAnnotationsTest : KtUsefulTestCase() {
+class LoadJavaPackageAnnotationsTest {
     companion object {
         private const val TEST_DATA_PATH = "compiler/testData/loadJavaPackageAnnotations/"
     }
 
-    private fun doTest(useJavac: Boolean, configurator: (CompilerConfiguration) -> Unit) {
+    private fun doTest(configurator: (CompilerConfiguration) -> Unit): Unit = runWithDisposable { testRootDisposable ->
         val configuration = KotlinTestUtils.newConfiguration(
             ConfigurationKind.ALL, TestJdkKind.FULL_JDK, KtTestUtil.getAnnotationsJar()
         ).apply {
-            if (useJavac) {
-                put(JVMConfigurationKeys.USE_JAVAC, true)
-            }
             languageVersionSettings = LanguageVersionSettingsImpl(
                 LanguageVersion.LATEST_STABLE,
                 ApiVersion.LATEST_STABLE,
             )
             configurator(this)
         }
+
+        @OptIn(CoreEnvironmentDeprecation::class)
         val environment = KotlinCoreEnvironment.createForTests(
             testRootDisposable,
             configuration,
             EnvironmentConfigFiles.JVM_CONFIG_FILES
-        ).apply {
-            if (useJavac) {
-                registerJavac()
-            }
-        }
+        )
 
         @Suppress("DEPRECATION_ERROR")
         val moduleDescriptor = JvmResolveUtil.analyze(environment).moduleDescriptor
 
         val packageFragmentDescriptor = moduleDescriptor.getPackage(FqName("test")).fragments
             .singleOrNull { it.getMemberScope().getContributedClassifier(Name.identifier("A"), NoLookupLocation.FROM_TEST) != null }
-            .let { assertInstanceOf(it, LazyJavaPackageFragment::class.java) }
+            .let { assertInstanceOf<LazyJavaPackageFragment>(it) }
 
         val annotation = packageFragmentDescriptor.annotations.findAnnotation(FqName("test.Ann"))
         assertNotNull(annotation)
@@ -76,33 +75,21 @@ class LoadJavaPackageAnnotationsTest : KtUsefulTestCase() {
         val singleAnnotation = packageFragmentDescriptor.annotations.singleOrNull()
         assertNotNull(singleAnnotation)
 
-        assertEquals(FqName("test.Ann"), singleAnnotation!!.fqName)
+        assertEquals(FqName("test.Ann"), singleAnnotation.fqName)
     }
 
+    @Test
     fun testAnnotationFromSource() {
-        doTest(useJavac = false) {
+        doTest {
             it.addJavaSourceRoots(listOf(File(TEST_DATA_PATH)))
         }
     }
 
-    fun testAnnotationFromSourceWithJavac() {
-        doTest(useJavac = true) {
-            it.addJavaSourceRoots(listOf(File(TEST_DATA_PATH)))
-        }
-    }
-
+    @Test
     fun testAnnotationFromCompiledCode() {
         val jar = prepareJar()
 
-        doTest(useJavac = false) {
-            it.addJvmClasspathRoot(jar)
-        }
-    }
-
-    fun testAnnotationFromCompiledCodeWithJavac() {
-        val jar = prepareJar()
-
-        doTest(useJavac = true) {
+        doTest {
             it.addJvmClasspathRoot(jar)
         }
     }

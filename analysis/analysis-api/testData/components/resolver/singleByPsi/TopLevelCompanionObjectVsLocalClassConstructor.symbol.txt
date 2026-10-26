@@ -1,7 +1,8 @@
 KtNameReferenceExpression(92,100): 'Conflict'
   isImplicitReferenceToCompanion: true
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Conflict.Companion
     ]

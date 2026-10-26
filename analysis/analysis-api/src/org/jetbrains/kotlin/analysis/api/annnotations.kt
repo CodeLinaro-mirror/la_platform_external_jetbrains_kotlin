@@ -96,7 +96,7 @@ public annotation class KaContextParameterApi
  * Marks an API as only available in the K2 implementation of the Analysis API.
  * In the K1 implementation, the behavior is undefined.
  */
-@Deprecated("The annotation is obsolete since K1 doesn't provide any implementations anymore")
+@Deprecated("The annotation is obsolete since K1 doesn't provide any implementations anymore", level = DeprecationLevel.ERROR)
 @Target(
     AnnotationTarget.CLASS,
     AnnotationTarget.PROPERTY,
@@ -126,7 +126,6 @@ internal annotation class KaNoContextParameterBridgeRequired
     AnnotationTarget.PROPERTY,
     AnnotationTarget.FUNCTION,
 )
-@OptIn(KaContextParameterApi::class)
 internal annotation class KaCustomContextParameterBridge
 
 /**
@@ -154,7 +153,9 @@ public annotation class KaSpiExtensionPoint
 /**
  * Marks a component-based API as obsolete. Such APIs are already migrated to the new context-parameter-based API but preserved for comparability.
  *
+ * The old API could be marked as obsolete even if the new one is still experimental.
+ *
  * @see org.jetbrains.kotlin.analysis.api.session.analyze
  */
-@Target(AnnotationTarget.CLASS)
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)
 internal annotation class KaObsoleteComponentApi

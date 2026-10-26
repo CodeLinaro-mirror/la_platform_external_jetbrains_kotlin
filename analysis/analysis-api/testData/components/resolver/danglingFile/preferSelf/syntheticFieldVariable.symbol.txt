@@ -1,7 +1,8 @@
 KtNameReferenceExpression(27,32): 'field'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       var field: kotlin.Int
     ]

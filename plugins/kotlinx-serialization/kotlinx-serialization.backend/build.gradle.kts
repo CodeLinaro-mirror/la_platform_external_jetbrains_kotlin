@@ -1,6 +1,8 @@
 description = "Kotlin Serialization Compiler Plugin (Backend)"
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
 }
 
@@ -19,12 +21,10 @@ dependencies {
     compileOnly(project(":compiler:cli-base"))
 
     implementation(project(":compiler:backend.common.jvm"))
-    implementation(project(":compiler:frontend"))
     implementation(project(":core:descriptors"))
     implementation(project(":core:deserialization"))
     implementation(project(":core:language.targets.jvm"))
     implementation(project(":kotlinx-serialization-compiler-plugin.common"))
-    implementation(project(":kotlinx-serialization-compiler-plugin.k1"))
 
     compileOnly(intellijCore())
 }
@@ -35,8 +35,6 @@ sourceSets {
     "main" { projectDefault() }
     "test" { none() }
 }
-
-optInToK1Deprecation()
 
 runtimeJar()
 sourcesJar()

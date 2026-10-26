@@ -9,7 +9,6 @@ import org.jetbrains.kotlin.KtFakeSourceElementKind
 import org.jetbrains.kotlin.KtSourceElement
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.descriptors.Visibilities
-import org.jetbrains.kotlin.fakeElement
 import org.jetbrains.kotlin.fir.FirModuleData
 import org.jetbrains.kotlin.fir.declarations.FirDeclarationOrigin
 import org.jetbrains.kotlin.fir.declarations.FirVariable
@@ -46,12 +45,13 @@ interface DestructuringContext<T> {
 }
 
 context(c: DestructuringContext<T>)
-fun <T> AbstractRawFirBuilder<*>.addDestructuringVariables(
+fun <T> AbstractRawFirBuilder<*, *>.addDestructuringVariables(
     destination: MutableList<in FirVariable>,
+    context: Context<*>,
     moduleData: FirModuleData,
     container: FirVariable,
     entries: List<T>,
-    isNameBased: Boolean,
+    kind: DestructuringKind,
     isTmpVariable: Boolean,
     forceLocal: Boolean,
     configure: (FirVariable) -> Unit = {}
@@ -61,10 +61,11 @@ fun <T> AbstractRawFirBuilder<*>.addDestructuringVariables(
     }
     for ([index, entry] in entries.withIndex()) {
         destination += buildDestructuringVariable(
+            context,
             moduleData,
             container,
             entry,
-            isNameBased,
+            kind,
             forceLocal,
             index,
             configure,
@@ -72,12 +73,19 @@ fun <T> AbstractRawFirBuilder<*>.addDestructuringVariables(
     }
 }
 
+enum class DestructuringKind {
+    NameBased,
+    PositionalWithSquareBrackets,
+    PositionalWithParentheses,
+}
+
 context(c: DestructuringContext<T>)
-fun <T> AbstractRawFirBuilder<*>.buildDestructuringVariable(
+fun <T> AbstractRawFirBuilder<*, *>.buildDestructuringVariable(
+    context: Context<*>,
     moduleData: FirModuleData,
     container: FirVariable,
     entry: T,
-    isNameBased: Boolean,
+    kind: DestructuringKind,
     forceLocal: Boolean,
     index: Int,
     configure: (FirVariable) -> Unit = {}
@@ -88,13 +96,13 @@ fun <T> AbstractRawFirBuilder<*>.buildDestructuringVariable(
             localEntries -> FirLocalPropertySymbol()
             else -> FirRegularPropertySymbol(callableIdForName(entry.name))
         }
-        withContainerSymbol(symbol, localEntries) {
+        context.withContainerSymbol(symbol, localEntries) {
             this.moduleData = moduleData
             origin = FirDeclarationOrigin.Source
             returnTypeRef = entry.returnTypeRef
             name = entry.name
             initializer = interceptExpressionBuilding(entry.source) {
-                if (isNameBased) {
+                if (kind == DestructuringKind.NameBased) {
                     val entryFakeSource = entry.source.fakeElement(KtFakeSourceElementKind.DesugaredNameBasedDestructuring)
                     val initializerFakeSource = entry.initializerSource?.fakeElement(KtFakeSourceElementKind.DesugaredNameBasedDestructuring) ?: entryFakeSource
 
@@ -117,7 +125,12 @@ fun <T> AbstractRawFirBuilder<*>.buildDestructuringVariable(
                         }
                     }
                 } else {
-                    container.toComponentCall(entry.source, index)
+                    container.toComponentCall(
+                        entrySource = entry.source,
+                        index = index,
+                        initializerName = entry.initializerName ?: entry.name,
+                        isShortFormWithParentheses = kind == DestructuringKind.PositionalWithParentheses
+                    )
                 }
             }
             this.isVar = entry.isVar
@@ -126,7 +139,7 @@ fun <T> AbstractRawFirBuilder<*>.buildDestructuringVariable(
             isLocal = localEntries
             context.containerSymbolIfAny?.let { entry.extractAnnotationsTo(this, it) }
             if (!localEntries) {
-                dispatchReceiverType = currentDispatchReceiverType()
+                dispatchReceiverType = currentDispatchReceiverType(context)
                 getter = FirDefaultPropertyGetter(
                     source = source?.fakeElement(KtFakeSourceElementKind.DefaultAccessor.Getter),
                     moduleData = moduleData,

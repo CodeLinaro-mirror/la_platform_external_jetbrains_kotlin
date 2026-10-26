@@ -19,6 +19,7 @@ import org.jetbrains.kotlin.fir.references.impl.FirPropertyFromParameterResolved
 import org.jetbrains.kotlin.fir.symbols.FirBasedSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.*
 import org.jetbrains.kotlin.fir.symbols.lazyResolveToPhase
+import org.jetbrains.kotlin.fir.types.ConeKotlinType
 import org.jetbrains.kotlin.name.Name
 
 private object IsFromVarargKey : FirDeclarationDataKey()
@@ -32,7 +33,6 @@ private object KlibSourceFile : FirDeclarationDataKey()
 private object KlibFileAnnotationsKey : FirDeclarationDataKey()
 private object EvaluatedValue : FirDeclarationDataKey()
 private object CompilerPluginMetadata : FirDeclarationDataKey()
-private object OriginalReplSnippet : FirDeclarationDataKey()
 private object ScriptTopLevelDeclaration : FirDeclarationDataKey()
 private object ReplSnippetTopLevelDeclaration : FirDeclarationDataKey()
 private object ReplPropertyCopy : FirDeclarationDataKey()
@@ -42,6 +42,7 @@ private object IsDeserializedPropertyFromAnnotation : FirDeclarationDataKey()
 private object IsDelegatedProperty : FirDeclarationDataKey()
 private object LambdaArgumentHoldsInTruths : FirDeclarationDataKey()
 private object FileNameForPluginGeneratedCallable : FirDeclarationDataKey()
+private object EqualityBoundType : FirDeclarationDataKey()
 
 var FirProperty.isFromVararg: Boolean? by FirDeclarationDataRegistry.data(IsFromVarargKey)
 var FirProperty.isReferredViaField: Boolean? by FirDeclarationDataRegistry.data(IsReferredViaField)
@@ -50,7 +51,6 @@ var FirProperty.componentFunctionSymbol: FirNamedFunctionSymbol? by FirDeclarati
 var FirClassLikeDeclaration.sourceElement: SourceElement? by FirDeclarationDataRegistry.data(SourceElementKey)
 var FirRegularClass.moduleName: String? by FirDeclarationDataRegistry.data(ModuleNameKey)
 var FirDeclaration.compilerPluginMetadata: Map<String, ByteArray>? by FirDeclarationDataRegistry.data(CompilerPluginMetadata)
-var FirDeclaration.originalReplSnippetSymbol: FirReplSnippetSymbol? by FirDeclarationDataRegistry.data(OriginalReplSnippet)
 var FirAnonymousFunction.lambdaArgumentParent: FirQualifiedAccessExpression? by FirDeclarationDataRegistry.data(LambdaArgumentHoldsInTruths)
 var FirCallableDeclaration.fileNameForPluginGeneratedCallable: String? by FirDeclarationDataRegistry.data(FileNameForPluginGeneratedCallable)
 
@@ -223,6 +223,26 @@ val FirPropertySymbol.hasBackingField: Boolean
         return fir.hasBackingField
     }
 
+/**
+ * Some properties have a backing field only as an implementation detail. For these properties,
+ * annotations cannot be added which target the backing field. Use this extension to determine
+ * if a property's backing field can be annotated.
+ */
+val FirProperty.hasAnnotatableBackingField: Boolean
+    get() = hasBackingField && !(isVal && isLateInit)
+
+/**
+ * Some properties have a backing field only as an implementation detail. For these properties,
+ * annotations cannot be added which target the backing field. Use this extension to determine
+ * if a property's backing field can be annotated.
+ */
+val FirPropertySymbol.hasAnnotatableBackingField: Boolean
+    get() {
+        // Phase must be consistent with "hasBackingField" extension.
+        lazyResolveToPhase(FirResolvePhase.BODY_RESOLVE)
+        return fir.hasAnnotatableBackingField
+    }
+
 fun FirDeclaration.getDanglingTypeConstraintsOrEmpty(): List<DanglingTypeConstraint> {
     return when (this) {
         is FirRegularClass -> danglingTypeConstraints
@@ -243,3 +263,25 @@ val FirProperty.correspondingValueParameterFromPrimaryConstructor: FirValueParam
         val reference = initializer.calleeReference as? FirPropertyFromParameterResolvedNamedReference ?: return null
         return reference.resolvedSymbol as? FirValueParameterSymbol
     }
+
+/**
+ * Note: [equalityBoundType] can be a [org.jetbrains.kotlin.fir.types.ConeErrorType].
+ * It means that `EqualityBound` annotation was found on the parameter of `equals`,
+ * but its argument could not be resolved during [FirResolvePhase.TYPES] phase for whatever reason.
+ */
+var FirValueParameter.equalityBoundType: ConeKotlinType? by FirDeclarationDataRegistry.data(EqualityBoundType)
+val FirValueParameterSymbol.equalityBoundType: ConeKotlinType?
+    get() {
+        lazyResolveToPhase(FirResolvePhase.STATUS)
+        return fir.equalityBoundType
+    }
+
+var FirNamedFunction.equalityBoundTypeOfParameter: ConeKotlinType?
+    get() = valueParameters.singleOrNull()?.equalityBoundType
+    set(value) {
+        valueParameters.singleOrNull()?.equalityBoundType = value
+    }
+
+val FirNamedFunctionSymbol.equalityBoundTypeOfParameter: ConeKotlinType?
+    get() = valueParameterSymbols.singleOrNull()?.equalityBoundType
+

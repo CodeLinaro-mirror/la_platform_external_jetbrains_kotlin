@@ -29,19 +29,21 @@ import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.*
 import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
 import org.jetbrains.kotlin.psi.psiUtil.parents
-import org.jetbrains.kotlin.test.JUnit3RunnerWithInners
-import org.junit.runner.RunWith
 import org.jetbrains.kotlin.test.util.walkRepositoryKotlinFilesWithoutTestData
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
 import java.io.File
 import kotlin.system.measureNanoTime
 
 @TestDataPath("\$PROJECT_ROOT")
-@RunWith(JUnit3RunnerWithInners::class)
 @ObsoleteTestInfrastructure
 class RawFirBuilderTotalKotlinTestCase : AbstractRawFirBuilderTestCase() {
 
+    @Test
     fun testTotalKotlinWithExpressionTrees() {
-        val root = File(testDataPath)
+        // Back from /compiler/fir/raw-fir/<module>
+        val path = "$testDataPath/../../../.."
+        val root = File(path)
         var counter = 0
         var time = 0L
         var totalLength = 0
@@ -57,10 +59,10 @@ class RawFirBuilderTotalKotlinTestCase : AbstractRawFirBuilderTestCase() {
         var ktExpressions = 0
         var ktDeclarations = 0
         var ktReferences = 0
-        println("BASE PATH: $testDataPath")
-        testDataPath.walkRepositoryKotlinFilesWithoutTestData { file ->
+        println("BASE PATH: ${root.normalize().absolutePath}")
+        path.walkRepositoryKotlinFilesWithoutTestData { file ->
             try {
-                val ktFile = createKtFile(file.toRelativeString(root))
+                val ktFile = createKtFile(file.absolutePath)
                 val firFile: FirFile
                 time += measureNanoTime {
                     firFile = ktFile.toFirFile()
@@ -160,16 +162,18 @@ class RawFirBuilderTotalKotlinTestCase : AbstractRawFirBuilderTestCase() {
         println("KT EXPRESSIONS: $ktExpressions")
         println("KT DECLARATIONS: $ktDeclarations")
         println("KT REFERENCES: $ktReferences")
-        assertEquals("# of expression stubs", 0, expressionStubs)
-        assertEquals("# of error expressions", 0, errorExpressions)
-        assertEquals("# of error declarations", 0, errorDeclarations)
-        assertEquals("# of error references", 0, errorReferences)
+        assertEquals(0, expressionStubs) { "# of expression stubs" }
+        assertEquals(0, errorExpressions) { "# of error expressions" }
+        assertEquals(0, errorDeclarations) { "# of error declarations" }
+        assertEquals(0, errorReferences) { "# of error references" }
     }
 
     private fun testConsistency(checkConsistency: FirFile.() -> Unit) {
-        val root = File(testDataPath)
-        testDataPath.walkRepositoryKotlinFilesWithoutTestData { file ->
-            val ktFile = createKtFile(file.toRelativeString(root))
+        // Back from /compiler/fir/raw-fir/<module>
+        val path = "$testDataPath/../../../.."
+        val root = File(path)
+        path.walkRepositoryKotlinFilesWithoutTestData { file ->
+            val ktFile = createKtFile(file.absolutePath)
             val firFile = ktFile.toFirFile()
             try {
                 firFile.checkConsistency()
@@ -180,19 +184,24 @@ class RawFirBuilderTotalKotlinTestCase : AbstractRawFirBuilderTestCase() {
         }
     }
 
+    @Test
     fun testVisitConsistency() {
         testConsistency { checkChildren() }
     }
 
+    @Test
     fun testTransformConsistency() {
         testConsistency { checkTransformedChildren() }
     }
 
+    @Test
     fun testPsiConsistency() {
-        val root = File(testDataPath)
+        // Back from /compiler/fir/raw-fir/<module>
+        val path = "$testDataPath/../../../.."
+        val root = File(path)
         var counter = 0
-        testDataPath.walkRepositoryKotlinFilesWithoutTestData { file ->
-            val ktFile = createKtFile(file.toRelativeString(root))
+        path.walkRepositoryKotlinFilesWithoutTestData { file ->
+            val ktFile = createKtFile(file.absolutePath)
             val firFile: FirFile = ktFile.toFirFile(
                 features = mapOf(LanguageFeature.EnableNameBasedDestructuringShortForm to LanguageFeature.State.ENABLED)
             )

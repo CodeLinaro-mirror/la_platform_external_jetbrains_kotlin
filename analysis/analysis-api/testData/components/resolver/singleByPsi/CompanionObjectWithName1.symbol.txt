@@ -1,7 +1,8 @@
 KtNameReferenceExpression(65,70): 'Inner'
   isImplicitReferenceToCompanion: true
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       my/sample/Inner.Inner
     ]

@@ -1,4 +1,6 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("test-inputs-check")
 }
@@ -6,17 +8,14 @@ plugins {
 dependencies {
     api(project(":compiler:ir.tree"))
     api(project(":compiler:ir.backend.common"))
-    api(project(":compiler:ir.inline"))
     api(project(":compiler:backend.jvm"))
     implementation(project(":compiler:backend.common.jvm"))
-    implementation(project(":compiler:frontend"))
     implementation(project(":compiler:psi:psi-frontend-utils"))
-    implementation(project(":compiler:resolution"))
     implementation(project(":core:descriptors"))
     implementation(project(":core:descriptors.jvm"))
     compileOnly(intellijCore())
 
-    testImplementation(kotlinTest("junit"))
+    testImplementation(kotlinTest("junit5"))
     testImplementation(testFixtures(project(":compiler:ir.backend.common")))
 }
 
@@ -26,5 +25,3 @@ sourceSets {
     "main" { projectDefault() }
     "test" { projectDefault() }
 }
-
-optInToK1Deprecation()

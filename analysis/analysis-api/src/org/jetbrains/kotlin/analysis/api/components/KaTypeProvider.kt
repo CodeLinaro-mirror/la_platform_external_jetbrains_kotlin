@@ -9,7 +9,6 @@ import org.jetbrains.kotlin.analysis.api.*
 import org.jetbrains.kotlin.analysis.api.lifetime.withValidityAssertion
 import org.jetbrains.kotlin.analysis.api.symbols.KaCallableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassifierSymbol
-import org.jetbrains.kotlin.analysis.api.symbols.KaNamedClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaValueParameterSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaFlexibleType
 import org.jetbrains.kotlin.analysis.api.types.KaStarTypeProjection
@@ -26,38 +25,6 @@ public interface KaTypeProvider : KaSessionComponent {
      * [KaType] instances for built-in types.
      */
     public val builtinTypes: KaBuiltinTypes
-
-    /**
-     * Approximates [KaType] to a [denotable][KaTypeInformationProvider.isDenotable] supertype.
-     *
-     * The function returns `null` if the type is already denotable and does not need approximation. Otherwise, for a type `T`, returns a
-     * denotable type `S` such that `T <: S`, with all type arguments of `S` also being denotable.
-     *
-     * @param approximateLocalTypes Whether locally declared types should be approximated to non-local supertypes. Avoiding local type
-     *  approximation is sensible when the resulting [KaType] is analyzed in the same local context.
-     */
-    @KaExperimentalApi
-    @Deprecated(
-        "Use `approximateToDenotableSupertype` instead",
-        ReplaceWith("this.approximateToDenotableSupertype(!approximateLocalTypes)")
-    )
-    public fun KaType.approximateToSuperPublicDenotable(approximateLocalTypes: Boolean): KaType?
-
-    /**
-     * Approximates [KaType] to a [denotable][KaTypeInformationProvider.isDenotable] supertype, or returns the given type itself if it is
-     * already denotable.
-     *
-     * @see approximateToSuperPublicDenotable
-     */
-    @KaExperimentalApi
-    @Deprecated(
-        "Use `approximateToDenotableSupertypeOrSelf` instead",
-        ReplaceWith("this.approximateToDenotableSupertypeOrSelf(!approximateLocalTypes)")
-    )
-    public fun KaType.approximateToSuperPublicDenotableOrSelf(approximateLocalTypes: Boolean): KaType = withValidityAssertion {
-        @Suppress("DEPRECATION")
-        return approximateToSuperPublicDenotable(approximateLocalTypes) ?: this
-    }
 
     /**
      * Approximates [KaType] to a [denotable][KaTypeInformationProvider.isDenotable] supertype.
@@ -200,10 +167,6 @@ public interface KaTypeProvider : KaSessionComponent {
     @KaExperimentalApi
     public val KaValueParameterSymbol.varargArrayType: KaType?
 
-    @KaNoContextParameterBridgeRequired
-    @Deprecated("Use `defaultType` from `KaClassifierSymbol` directly", level = DeprecationLevel.HIDDEN)
-    public val KaNamedClassSymbol.defaultType: KaType get() = defaultType
-
     /**
      * The common supertype of the given [KaType]s.
      *
@@ -258,7 +221,7 @@ public interface KaTypeProvider : KaSessionComponent {
     @Deprecated(
         "Use `withNullability(Boolean)` instead",
         ReplaceWith("withNullability(newNullability.isNullable)"),
-        level = DeprecationLevel.ERROR
+        level = DeprecationLevel.HIDDEN
     )
     @Suppress("DEPRECATION_ERROR")
     public fun KaType.withNullability(newNullability: KaTypeNullability): KaType =
@@ -287,6 +250,12 @@ public interface KaTypeProvider : KaSessionComponent {
      * Collects all the implicit receiver types available at the given [position]. The resulting list is ordered from the outermost to the
      * innermost receiver type.
      */
+    @Deprecated(
+        message = "The API is obsolete. Use `scopeContext` instead.",
+        replaceWith = ReplaceWith(
+            expression = "position.containingKtFile.scopeContext(position).implicitReceivers.map { it.type }",
+        )
+    )
     public fun collectImplicitReceiverTypes(position: KtElement): List<KaType>
 
     /**
@@ -423,257 +392,12 @@ public abstract class KaBuiltinTypes : org.jetbrains.kotlin.analysis.api.types.K
         "builtinTypes",
         "org.jetbrains.kotlin.analysis.api.types.builtinTypes",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
 public val builtinTypes: KaBuiltinTypes
     get() = with(session) { builtinTypes }
-
-/**
- * Approximates [KaType] to a [denotable][KaTypeInformationProvider.isDenotable] supertype.
- *
- * The function returns `null` if the type is already denotable and does not need approximation. Otherwise, for a type `T`, returns a
- * denotable type `S` such that `T <: S`, with all type arguments of `S` also being denotable.
- *
- * @param approximateLocalTypes Whether locally declared types should be approximated to non-local supertypes. Avoiding local type
- *  approximation is sensible when the resulting [KaType] is analyzed in the same local context.
- */
-@KaExperimentalApi
-@Deprecated(
-    "Use `approximateToDenotableSupertype` instead",
-    ReplaceWith("this.approximateToDenotableSupertype(!approximateLocalTypes)")
-)
-context(session: KaSession)
-public fun KaType.approximateToSuperPublicDenotable(approximateLocalTypes: Boolean): KaType? {
-    @Suppress("DEPRECATION")
-    return with(session) {
-        approximateToSuperPublicDenotable(
-            approximateLocalTypes = approximateLocalTypes,
-        )
-    }
-}
-
-/**
- * Approximates [KaType] to a [denotable][KaTypeInformationProvider.isDenotable] supertype, or returns the given type itself if it is
- * already denotable.
- *
- * @see approximateToSuperPublicDenotable
- */
-@KaExperimentalApi
-@Deprecated(
-    "Use `approximateToDenotableSupertypeOrSelf` instead",
-    ReplaceWith("this.approximateToDenotableSupertypeOrSelf(!approximateLocalTypes)")
-)
-context(session: KaSession)
-public fun KaType.approximateToSuperPublicDenotableOrSelf(approximateLocalTypes: Boolean): KaType {
-    @Suppress("DEPRECATION")
-    return with(session) {
-        approximateToSuperPublicDenotableOrSelf(
-            approximateLocalTypes = approximateLocalTypes,
-        )
-    }
-}
-
-/**
- * Approximates [KaType] to a [denotable][KaTypeInformationProvider.isDenotable] supertype.
- *
- * The function returns `null` if the type is already denotable and does not need approximation. Otherwise, for a type `T`, returns a
- * denotable type `S` such that `T <: S`, with all type arguments of `S` also being denotable.
- *
- * @param allowLocalDenotableTypes Whether locally declared types should be approximated to local supertypes instead of non-local ones.
- * Local type approximation is sensible when the resulting [KaType] is analyzed in the same local context.
- */
-@KaExperimentalApi
-@Deprecated(
-    message = "Use the 'org.jetbrains.kotlin.analysis.api.types' endpoint instead.",
-    replaceWith = ReplaceWith(
-        "this.approximateToDenotableSupertype(allowLocalDenotableTypes)",
-        "org.jetbrains.kotlin.analysis.api.types.approximateToDenotableSupertype",
-    ),
-)
-@KaContextParameterApi
-context(session: KaSession)
-public fun KaType.approximateToDenotableSupertype(allowLocalDenotableTypes: Boolean): KaType? {
-    return with(session) {
-        approximateToDenotableSupertype(
-            allowLocalDenotableTypes = allowLocalDenotableTypes,
-        )
-    }
-}
-
-/**
- * Approximates [KaType] to a [denotable][KaTypeInformationProvider.isDenotable] supertype, or returns the given type itself if it is
- * already denotable.
- *
- * @see approximateToDenotableSupertype
- */
-@KaExperimentalApi
-@Deprecated(
-    message = "Use the 'org.jetbrains.kotlin.analysis.api.types' endpoint instead.",
-    replaceWith = ReplaceWith(
-        "this.approximateToDenotableSupertypeOrSelf(allowLocalDenotableTypes)",
-        "org.jetbrains.kotlin.analysis.api.types.approximateToDenotableSupertypeOrSelf",
-    ),
-)
-@KaContextParameterApi
-context(session: KaSession)
-public fun KaType.approximateToDenotableSupertypeOrSelf(allowLocalDenotableTypes: Boolean): KaType {
-    return with(session) {
-        approximateToDenotableSupertypeOrSelf(
-            allowLocalDenotableTypes = allowLocalDenotableTypes,
-        )
-    }
-}
-
-/**
- * Approximates [KaType] to a [denotable][KaTypeInformationProvider.isDenotable] subtype.
- *
- * The function returns `null` if the type is already denotable and does not need approximation. Otherwise, for a type `T`, returns a
- * denotable type `S` such that `S <: T`, with all type arguments of `S` also being denotable.
- */
-@KaExperimentalApi
-@Deprecated(
-    message = "Use the 'org.jetbrains.kotlin.analysis.api.types' endpoint instead.",
-    replaceWith = ReplaceWith(
-        "this.approximateToDenotableSubtype()",
-        "org.jetbrains.kotlin.analysis.api.types.approximateToDenotableSubtype",
-    ),
-)
-@KaContextParameterApi
-context(session: KaSession)
-public fun KaType.approximateToDenotableSubtype(): KaType? {
-    return with(session) {
-        approximateToDenotableSubtype()
-    }
-}
-
-/**
- * Approximates [KaType] to a [denotable][KaTypeInformationProvider.isDenotable] subtype, or returns the given type itself if it is
- * already denotable.
- *
- * @see approximateToDenotableSupertype
- */
-@KaExperimentalApi
-@Deprecated(
-    message = "Use the 'org.jetbrains.kotlin.analysis.api.types' endpoint instead.",
-    replaceWith = ReplaceWith(
-        "this.approximateToDenotableSubtypeOrSelf()",
-        "org.jetbrains.kotlin.analysis.api.types.approximateToDenotableSubtypeOrSelf",
-    ),
-)
-@KaContextParameterApi
-context(session: KaSession)
-public fun KaType.approximateToDenotableSubtypeOrSelf(): KaType {
-    return with(session) {
-        approximateToDenotableSubtypeOrSelf()
-    }
-}
-
-/**
- * Approximates [KaType] to a [denotable][KaTypeInformationProvider.isDenotable] supertype based on the given [position].
- *
- * This [position] is used when approximating local types.
- * If the given type is local, then the function returns the first supertype, which is visible from the given [position].
- * Note that [position] is required to be within [KaAnalysisScopeProvider.analysisScope],
- * otherwise, an exception is thrown.
- *
- * The function returns `null` if the type is already denotable and does not need approximation.
- * Otherwise, for a type `T`, returns a
- * denotable type `S` such that `T <: S`, with all type arguments of `S` also being denotable.
- *
- * Example:
- * ```kotlin
- * <position_1>
- * fun foo() {
- *     open class <position_2> A
- *
- *     fun bar() = <expr>object: A() {}</expr>
- * }
- * ```
- *
- * In the example above we are trying to approximate the type of `object: A() {}` expression,
- * which is a local type `<anonymous>: A`.
- * When this type is approximated using `<position_2>` the function returns `A`, as this type is visible from this position.
- * However, when approximating from `<position_1>`, the function returns `Any`, as `A` is not visible from this position,
- * so the only option left is `Any`.
- */
-@KaExperimentalApi
-@Deprecated(
-    message = "Use the 'org.jetbrains.kotlin.analysis.api.types' endpoint instead.",
-    replaceWith = ReplaceWith(
-        "this.approximateToDenotableSupertype(position)",
-        "org.jetbrains.kotlin.analysis.api.types.approximateToDenotableSupertype",
-    ),
-)
-@KaContextParameterApi
-context(session: KaSession)
-public fun KaType.approximateToDenotableSupertype(position: KtElement): KaType? {
-    return with(session) {
-        approximateToDenotableSupertype(
-            position = position,
-        )
-    }
-}
-
-/**
- * Approximates [KaType] to a [denotable][KaTypeInformationProvider.isDenotable] subtype based on the given [position],
- * or returns the given type itself if it is already denotable.
- *
- * @see approximateToDenotableSupertype
- */
-@KaExperimentalApi
-@Deprecated(
-    message = "Use the 'org.jetbrains.kotlin.analysis.api.types' endpoint instead.",
-    replaceWith = ReplaceWith(
-        "this.approximateToDenotableSupertypeOrSelf(position)",
-        "org.jetbrains.kotlin.analysis.api.types.approximateToDenotableSupertypeOrSelf",
-    ),
-)
-@KaContextParameterApi
-context(session: KaSession)
-public fun KaType.approximateToDenotableSupertypeOrSelf(position: KtElement): KaType {
-    return with(session) {
-        approximateToDenotableSupertypeOrSelf(
-            position = position,
-        )
-    }
-}
-
-/**
- * A [KaType] derived from the given type by enforcing warning-level nullability annotations.
- * If the derived type doesn't differ from the original type, the original type is used.
- *
- * In general, Java type enhancement allows the Kotlin compiler to infer a more specific nullability for a Java type based on its
- * [nullability annotations](https://kotlinlang.org/docs/java-interop.html#nullability-annotations). Normally,
- * only [strict][org.jetbrains.kotlin.load.java.ReportLevel.STRICT]
- * nullability annotations have an impact on a resolved type's nullability.
- * These annotations are already taken into account in [KaType].
- *
- * However, there are also [warning-level][org.jetbrains.kotlin.load.java.ReportLevel.WARN] nullability annotations,
- * such as Android's `RecentlyNullable` and `RecentlyNonNull`.
- * These annotations have weaker constraints and don't affect a resolved type's nullability.
- * [augmentedByWarningLevelAnnotations] is a [KaType] with weak annotations treated as strict ones.
- *
- * See the list of default report levels for different nullability annotations in
- * [NULLABILITY_ANNOTATION_SETTINGS][org.jetbrains.kotlin.load.java.NULLABILITY_ANNOTATION_SETTINGS]
- *
- * ### Examples
- *
- * - For `@androidx.annotation.RecentlyNullable X!` [augmentedByWarningLevelAnnotations] is `X?`.
- * - For `@androidx.annotation.RecentlyNonNull X!` [augmentedByWarningLevelAnnotations] is `X`.
- */
-@KaExperimentalApi
-@Deprecated(
-    message = "Use the 'org.jetbrains.kotlin.analysis.api.types' endpoint instead.",
-    replaceWith = ReplaceWith(
-        "augmentedByWarningLevelAnnotations",
-        "org.jetbrains.kotlin.analysis.api.types.augmentedByWarningLevelAnnotations",
-    ),
-)
-@KaContextParameterApi
-context(session: KaSession)
-public val KaType.augmentedByWarningLevelAnnotations: KaType
-    get() = with(session) { augmentedByWarningLevelAnnotations }
 
 /**
  * The representation of [this] in terms of [KaType].
@@ -688,52 +412,12 @@ public val KaType.augmentedByWarningLevelAnnotations: KaType
         "defaultType",
         "org.jetbrains.kotlin.analysis.api.types.defaultType",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
 public val KaClassifierSymbol.defaultType: KaType
     get() = with(session) { defaultType }
-
-/**
- * The representation of [this] in terms of [KaType].
- *
- * Type parameters are substituted with [KaStarTypeProjection], e.g. `List<*>` for the `List` class.
- *
- * @see KaTypeCreator
- */
-@KaExperimentalApi
-@Deprecated(
-    message = "Use the 'org.jetbrains.kotlin.analysis.api.types' endpoint instead.",
-    replaceWith = ReplaceWith(
-        "defaultTypeWithStarProjections",
-        "org.jetbrains.kotlin.analysis.api.types.defaultTypeWithStarProjections",
-    ),
-)
-@KaContextParameterApi
-context(session: KaSession)
-public val KaClassifierSymbol.defaultTypeWithStarProjections: KaType
-    get() = with(session) { defaultTypeWithStarProjections }
-
-/**
- * The array type that represents the list of arguments passed to this parameter if [this] is a
- * [vararg](https://kotlinlang.org/docs/functions.html#variable-number-of-arguments-varargs) parameter.
- *
- * If [this] is not a `vararg` parameter, [varargArrayType] is `null`.
- * If [this] is an invalid (e.g., in case of multiple `vararg` parameters) or useless (in anonymous functions) `vararg` parameter,
- * [varargArrayType] still contains a type for it.
- */
-@KaExperimentalApi
-@Deprecated(
-    message = "Use the 'org.jetbrains.kotlin.analysis.api.types' endpoint instead.",
-    replaceWith = ReplaceWith(
-        "varargArrayType",
-        "org.jetbrains.kotlin.analysis.api.types.varargArrayType",
-    ),
-)
-@KaContextParameterApi
-context(session: KaSession)
-public val KaValueParameterSymbol.varargArrayType: KaType?
-    get() = with(session) { varargArrayType }
 
 /**
  * The common supertype of the given [KaType]s.
@@ -746,6 +430,7 @@ public val KaValueParameterSymbol.varargArrayType: KaType?
         "commonSupertype",
         "org.jetbrains.kotlin.analysis.api.types.commonSupertype",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -763,6 +448,7 @@ public val Iterable<KaType>.commonSupertype: KaType
         "commonSupertype",
         "org.jetbrains.kotlin.analysis.api.types.commonSupertype",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -780,6 +466,7 @@ public val Array<KaType>.commonSupertype: KaType
         "type",
         "org.jetbrains.kotlin.analysis.api.types.type",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -810,6 +497,7 @@ public val KtTypeReference.type: KaType
         "receiverType",
         "org.jetbrains.kotlin.analysis.api.types.receiverType",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -825,6 +513,7 @@ public val KtDoubleColonExpression.receiverType: KaType?
         "this.withNullability(isMarkedNullable)",
         "org.jetbrains.kotlin.analysis.api.types.withNullability",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -845,6 +534,7 @@ public fun KaType.withNullability(isMarkedNullable: Boolean): KaType {
         "this.upperBoundIfFlexible()",
         "org.jetbrains.kotlin.analysis.api.types.upperBoundIfFlexible",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -863,6 +553,7 @@ public fun KaType.upperBoundIfFlexible(): KaType {
         "this.lowerBoundIfFlexible()",
         "org.jetbrains.kotlin.analysis.api.types.lowerBoundIfFlexible",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -881,6 +572,7 @@ public fun KaType.lowerBoundIfFlexible(): KaType {
         "this.hasCommonSubtypeWith(that)",
         "org.jetbrains.kotlin.analysis.api.types.hasCommonSubtypeWith",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -896,8 +588,16 @@ public fun KaType.hasCommonSubtypeWith(that: KaType): Boolean {
  * Collects all the implicit receiver types available at the given [position]. The resulting list is ordered from the outermost to the
  * innermost receiver type.
  */
+@Deprecated(
+    message = "The API is obsolete. Use `scopeContext` instead.",
+    replaceWith = ReplaceWith(
+        expression = "position.containingKtFile.scopeContext(position).implicitReceivers.map { it.type }",
+        imports = ["org.jetbrains.kotlin.analysis.api.components.scopeContext"],
+    )
+)
 context(session: KaSession)
 public fun collectImplicitReceiverTypes(position: KtElement): List<KaType> {
+    @Suppress("DEPRECATION")
     return with(session) {
         collectImplicitReceiverTypes(
             position = position,
@@ -925,6 +625,7 @@ public fun collectImplicitReceiverTypes(position: KtElement): List<KaType> {
         "this.directSupertypes(shouldApproximate)",
         "org.jetbrains.kotlin.analysis.api.types.directSupertypes",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -954,6 +655,7 @@ public fun KaType.directSupertypes(shouldApproximate: Boolean): Sequence<KaType>
         "directSupertypes",
         "org.jetbrains.kotlin.analysis.api.types.directSupertypes",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -973,6 +675,7 @@ public val KaType.directSupertypes: Sequence<KaType>
         "this.allSupertypes(shouldApproximate)",
         "org.jetbrains.kotlin.analysis.api.types.allSupertypes",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -996,6 +699,7 @@ public fun KaType.allSupertypes(shouldApproximate: Boolean): Sequence<KaType> {
         "allSupertypes",
         "org.jetbrains.kotlin.analysis.api.types.allSupertypes",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)
@@ -1029,6 +733,7 @@ public val KaCallableSymbol.dispatchReceiverType: KaType?
         "arrayElementType",
         "org.jetbrains.kotlin.analysis.api.types.arrayElementType",
     ),
+    level = DeprecationLevel.ERROR,
 )
 @KaContextParameterApi
 context(session: KaSession)

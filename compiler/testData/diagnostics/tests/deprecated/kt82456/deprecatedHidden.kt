@@ -1,5 +1,5 @@
-// RUN_PIPELINE_TILL: BACKEND
-// LANGUAGE: +CompanionBlocksAndExtensions
+// RUN_PIPELINE_TILL: CODEGEN
+// LANGUAGE: +CompanionBlocks +CompanionExtensions
 
  // must resolve to constructors here
 class Object

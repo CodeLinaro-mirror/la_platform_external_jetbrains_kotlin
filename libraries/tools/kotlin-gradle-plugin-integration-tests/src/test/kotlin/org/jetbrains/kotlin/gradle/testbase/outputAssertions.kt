@@ -204,12 +204,19 @@ fun getWarningModeChangeAdvice(warningMode: WarningMode) =
  *
  * Expected to be executed only for the case when [BuildOptions.warningMode] is not set to [WarningMode.Fail]
  */
-fun BuildResult.assertDeprecationWarningsArePresent(warningMode: WarningMode) {
+fun BuildResult.assertDeprecationWarningsArePresent(@Suppress("unused") warningMode: WarningMode) {
     assertOutputContains("[GradleWarningsDetectorPlugin] The plugin is being applied", NO_GRADLE_WARNINGS_DETECTOR_PLUGIN_ERROR_MESSAGE)
+
+    /*
+    This assertion is flaky:
+    Some deprecation warnings may skip when the test-kit daemon is warm, which cannot guarantee the assertion:
+    See: https://youtrack.jetbrains.com/issue/KT-88825
+
     assertOutputContains(
         "[GradleWarningsDetectorPlugin] Some deprecation warnings were found during this build.",
         getWarningModeChangeAdvice(warningMode)
     )
+     */
 }
 
 /**
@@ -433,3 +440,7 @@ private fun BuildResult.extractNativeCustomEnvironment(taskPath: String, toolNam
         val [key, value] = it.split("=")
         key.trim() to value.trim()
     }.toMap()
+
+
+fun BuildResult.extractOutputForTask(taskPath: String): String =
+    output.split("\n(?=[^\n]*> Task :)".toRegex()).filter { it.contains("> Task $taskPath") }.joinToString("\n")

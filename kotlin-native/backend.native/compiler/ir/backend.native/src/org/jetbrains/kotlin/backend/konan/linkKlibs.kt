@@ -1,70 +1,58 @@
 package org.jetbrains.kotlin.backend.konan
 
+import org.jetbrains.kotlin.K1Deprecation
+import org.jetbrains.kotlin.backend.common.IrBuiltInsForLinker
+import org.jetbrains.kotlin.backend.common.IrModuleDependencies
+import org.jetbrains.kotlin.backend.common.LoadedNativeKlibs
 import org.jetbrains.kotlin.backend.common.linkage.issues.checkNoUnboundSymbols
 import org.jetbrains.kotlin.backend.common.linkage.partial.partialLinkageConfig
-import org.jetbrains.kotlin.backend.common.overrides.FakeOverrideChecker
 import org.jetbrains.kotlin.backend.common.phaser.KotlinBackendIrHolder
-import org.jetbrains.kotlin.backend.common.serialization.DescriptorByIdSignatureFinderImpl
 import org.jetbrains.kotlin.backend.common.serialization.DeserializationStrategy
-import org.jetbrains.kotlin.backend.common.serialization.IrModuleDeserializer
 import org.jetbrains.kotlin.backend.common.serialization.kotlinLibrary
 import org.jetbrains.kotlin.backend.konan.driver.NativeBackendPhaseContext
 import org.jetbrains.kotlin.backend.konan.ir.BackendNativeSymbols
-import org.jetbrains.kotlin.backend.konan.ir.konanLibrary
 import org.jetbrains.kotlin.backend.konan.serialization.*
+import org.jetbrains.kotlin.backend.konan.util.sortDeclarationsInFunctionInterfaceFile
 import org.jetbrains.kotlin.builtins.konan.KonanBuiltIns
 import org.jetbrains.kotlin.cli.common.diagnosticsCollector
-import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
 import org.jetbrains.kotlin.config.languageVersionSettings
 import org.jetbrains.kotlin.descriptors.ModuleDescriptor
-import org.jetbrains.kotlin.ir.IrBuiltIns
-import org.jetbrains.kotlin.ir.IrElement
-import org.jetbrains.kotlin.ir.KtDiagnosticReporterWithImplicitIrBasedContext
-import org.jetbrains.kotlin.ir.declarations.DescriptorMetadataSource
+import org.jetbrains.kotlin.ir.*
+import org.jetbrains.kotlin.ir.IrBasedFunctionFactory.Companion.isFunctionInterfaceFile
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
+import org.jetbrains.kotlin.ir.declarations.impl.IrModuleFragmentImpl
 import org.jetbrains.kotlin.ir.objcinterop.IrObjCOverridabilityCondition
+import org.jetbrains.kotlin.ir.util.ExternalDependenciesGenerator
 import org.jetbrains.kotlin.ir.util.ReferenceSymbolTable
 import org.jetbrains.kotlin.ir.util.SymbolTable
-import org.jetbrains.kotlin.konan.config.fakeOverrideValidator
+import org.jetbrains.kotlin.konan.library.isImplicitlyLoadedFromKotlinNativeDistribution
 import org.jetbrains.kotlin.library.KotlinLibrary
 import org.jetbrains.kotlin.library.isHeader
-import org.jetbrains.kotlin.library.metadata.DeserializedKlibModuleOrigin
-import org.jetbrains.kotlin.library.metadata.KlibModuleOrigin
-import org.jetbrains.kotlin.library.metadata.impl.isForwardDeclarationModule
-import org.jetbrains.kotlin.library.metadata.isCInteropLibrary
-import org.jetbrains.kotlin.library.metadata.kotlinLibrary
+import org.jetbrains.kotlin.library.isNativeStdlib
+import org.jetbrains.kotlin.library.metadata.*
 import org.jetbrains.kotlin.library.uniqueName
-import org.jetbrains.kotlin.psi2ir.Psi2IrConfiguration
-import org.jetbrains.kotlin.psi2ir.Psi2IrTranslator
-import org.jetbrains.kotlin.psi2ir.generators.DeclarationStubGeneratorImpl
-import org.jetbrains.kotlin.resolve.BindingContext
 import org.jetbrains.kotlin.resolve.CommonCompilerDeserializationConfiguration
-import org.jetbrains.kotlin.resolve.descriptorUtil.module
 import org.jetbrains.kotlin.serialization.deserialization.DeserializationConfiguration
-import org.jetbrains.kotlin.utils.DFS
-import org.jetbrains.kotlin.utils.mapToSetOrEmpty
 
 internal interface LinkKlibsContext : NativeBackendPhaseContext {
     val symbolTable: SymbolTable?
 
-    val reflectionTypes: KonanReflectionTypes
-
+    @OptIn(K1Deprecation::class)
     val builtIns: KonanBuiltIns
-
-    val bindingContext: BindingContext
-
-    val stdlibModule: ModuleDescriptor
-        get() = this.builtIns.any.module
 }
 
 data class LinkKlibsInput(
         val moduleDescriptor: ModuleDescriptor,
-        val environment: KotlinCoreEnvironment,
 )
 
+/**
+ * @property irModules The list of IR module fragments in the reverse topological order. This list only contains IR modules
+ *   that are treated as "useful", i.e. each of them either was explicitly passed via CLI argument to the compiler or was loaded
+ *   from the Kotlin/Native distribution implicitly and has at least one declaration that has been loaded/linked from it.
+ */
 internal class LinkKlibsOutput(
-        val irModules: Map<String, IrModuleFragment>,
+        val irModules: List<IrModuleFragment>,
         val irModule: IrModuleFragment,
         val irBuiltIns: IrBuiltIns,
         val symbols: BackendNativeSymbols,
@@ -81,185 +69,174 @@ internal fun LinkKlibsContext.linkKlibs(
         input: LinkKlibsInput
 ): LinkKlibsOutput {
     val symbolTable = symbolTable!!
-    val (moduleDescriptor, environment) = input
-    // Translate AST to high level IR.
-
-    val translator = Psi2IrTranslator(
-            config.configuration.languageVersionSettings,
-            Psi2IrConfiguration(ignoreErrors = false),
-    )
-    val generatorContext = translator.createGeneratorContext(
-            moduleDescriptor,
-            bindingContext,
-            config.configuration,
-            symbolTable
-    )
-
-    val forwardDeclarationsModuleDescriptor = moduleDescriptor.allDependencyModules.firstOrNull { it.isForwardDeclarationModule }
+    val moduleDescriptor = input.moduleDescriptor
 
     val libraryToCache = config.libraryToCache
-    val libraryToCacheModule = libraryToCache?.klib?.let {
-        moduleDescriptor.allDependencyModules.single { module -> module.konanLibrary == it }
-    }
+    val stdlibToCache = libraryToCache?.klib?.takeIf { it.isNativeStdlib }
+    require(stdlibToCache == null || !config.cachedLibraries.isLibraryCached(stdlibToCache)) { "The cache for stdlib is already built" }
 
-    val stdlibIsCached = stdlibModule.konanLibrary?.let { config.cachedLibraries.isLibraryCached(it) } == true
-    val stdlibIsBeingCached = libraryToCacheModule == stdlibModule
-    require(!(stdlibIsCached && stdlibIsBeingCached)) { "The cache for stdlib is already built" }
+    val irLinker = createIrLinker(moduleDescriptor)
 
-    val stubGenerator = DeclarationStubGeneratorImpl(
-            moduleDescriptor, symbolTable,
-            generatorContext.irBuiltIns,
-            DescriptorByIdSignatureFinderImpl(moduleDescriptor, KonanManglerDesc),
-            KonanStubGeneratorExtensions
+    scheduleDependenciesForDeserialization(
+            loadedKlibs = config.loadedKlibs,
+            moduleDescriptors = moduleDescriptor.allDependencyModules,
+            libraryToCache = libraryToCache?.klib,
+            linker = irLinker
     )
-    val deserializationConfiguration = CommonCompilerDeserializationConfiguration(config.configuration.languageVersionSettings)
 
-    val irDeserializer = run {
-        val exportedDependencies = (moduleDescriptor.getExportedDependencies(config) + libraryToCacheModule?.let { listOf(it) }.orEmpty()).distinct()
-        val cInteropModuleDeserializerFactory = KonanCInteropModuleDeserializerFactory(
-                deserializationConfiguration = deserializationConfiguration,
-                cachedLibraries = config.cachedLibraries,
-        )
+    // Get the list of all dependencies (including potentially unused platform libraries).
+    val originalModuleDependencies = IrModuleDependencies(irLinker.allModuleFragments)
 
-        // TODO Don't use file names in friend modules detection. Should be done in scope of KT-61096
-        val canonicalFriendPaths = config.friendModuleFiles.mapToSetOrEmpty { it.canonicalPath }
-        val friendModules = config.resolvedLibraries.getFullList()
-                .filter { it.libraryFile.canonicalPath in canonicalFriendPaths }
-                .map { it.uniqueName }
+    @OptIn(InternalSymbolFinderAPI::class)
+    val irBuiltIns = IrBuiltInsForLinker(irLinker, config.configuration.languageVersionSettings)
+    val symbols = BackendNativeSymbols(this, irBuiltIns, config.configuration)
 
-        val friendModulesMap = (
-                listOf(moduleDescriptor.name.asStringStripSpecialMarkers()) +
-                        config.includedLibraries.map { it.uniqueName }
-                ).associateWith { friendModules }
+    ExternalDependenciesGenerator(irLinker.symbolTable, listOf(irLinker)).generateUnboundSymbolsAsDependencies()
+    irLinker.postProcess(irBuiltIns, inOrAfterLinkageStep = true)
 
-        val irDiagnosticReporter = KtDiagnosticReporterWithImplicitIrBasedContext(
-                config.configuration.diagnosticsCollector,
-                config.languageVersionSettings,
-        )
+    // Drop those platform library modules which remain unused (untouched) during the deserialization.
+    val usefulModuleDependencies = originalModuleDependencies.filterOutUnusedPlatformLibraryModules(irLinker)
 
-        KonanIrLinker(
-                currentModule = moduleDescriptor,
-                configuration = config.configuration,
-                symbolTable = symbolTable,
-                friendModules = friendModulesMap,
-                forwardModuleDescriptor = forwardDeclarationsModuleDescriptor,
-                stubGenerator = stubGenerator,
-                cInteropModuleDeserializerFactory = cInteropModuleDeserializerFactory,
-                exportedDependencies = exportedDependencies,
-                partialLinkageConfig = config.configuration.partialLinkageConfig,
-                irDiagnosticReporter = irDiagnosticReporter,
-                libraryBeingCached = config.libraryToCache,
-                externalOverridabilityConditions = listOf(IrObjCOverridabilityCondition),
-        ).also { linker ->
-
-            // context.config.librariesWithDependencies could change at each iteration.
-            var dependenciesCount = 0
-            while (true) {
-                // context.config.librariesWithDependencies could change at each iteration.
-                val libsWithDeps = config.librariesWithDependencies().toSet()
-                val dependencies = moduleDescriptor.allDependencyModules.filter {
-                    libsWithDeps.contains(it.konanLibrary)
-                }
-
-                fun sortDependencies(dependencies: List<ModuleDescriptor>): Collection<ModuleDescriptor> {
-                    return DFS.topologicalOrder(dependencies) {
-                        it.allDependencyModules
-                    }.reversed()
-                }
-
-                for (dependency in sortDependencies(dependencies).filter { it != moduleDescriptor }) {
-                    val kotlinLibrary = (dependency.getCapability(KlibModuleOrigin.CAPABILITY) as? DeserializedKlibModuleOrigin)?.library
-                    val isFullyCachedLibrary = kotlinLibrary != null &&
-                            config.cachedLibraries.isLibraryCached(kotlinLibrary) && kotlinLibrary != config.libraryToCache?.klib
-                    if (isFullyCachedLibrary && kotlinLibrary.isHeader)
-                        linker.deserializeHeadersWithInlineBodies(dependency, kotlinLibrary)
-                    else if (isFullyCachedLibrary)
-                        linker.deserializeOnlyHeaderModule(dependency, kotlinLibrary)
-                    else
-                        linker.deserializeIrModuleHeader(dependency, kotlinLibrary, dependency.name.asString())
-                }
-                if (dependencies.size == dependenciesCount) break
-                dependenciesCount = dependencies.size
-            }
-
-            ensureCStructsAndEnumsAreLoadedForCaching(linker, libraryToCacheModule)
-        }
-    }
-    val symbols = BackendNativeSymbols(
-            this,
-            generatorContext.irBuiltIns,
-            this.config.configuration
-    )
-    val mainModule = translator.generateModuleFragment(generatorContext, environment.getSourceFiles(), listOf(irDeserializer))
-
-    irDeserializer.postProcess(generatorContext.irBuiltIns, inOrAfterLinkageStep = true)
-
-    generateImplForCStructsAndEnums(irDeserializer, generatorContext.irBuiltIns, symbols)
-
-    // Enable lazy IR genration for newly-created symbols inside BE
-    stubGenerator.unboundSymbolGeneration = true
+    // Generate stubs only for useful modules.
+    generateImplForCStructsAndEnums(usefulModuleDependencies, irBuiltIns, symbols)
 
     config.configuration.checkNoUnboundSymbols(symbolTable, "at the end of IR linkage process")
 
-    val modules = irDeserializer.modules
+    // Also, sort modules in RTO according to their actual dependencies DAG.
+    val sortedUsefulModuleDependencies = usefulModuleDependencies.reverseTopoOrder(irLinker)
 
-    if (config.configuration.fakeOverrideValidator) {
-        val fakeOverrideChecker = FakeOverrideChecker(KonanManglerIr, KonanManglerDesc)
-        modules.values.forEach { fakeOverrideChecker.check(it) }
-    }
     // IR linker deserializes files in the order they lie on the disk, which might be inconvenient,
     // so to make the pipeline more deterministic, the files are to be sorted.
     // This concerns in the first place global initializers order for the eager initialization strategy,
     // where the files are being initialized in order one by one.
-    modules.values.forEach { module -> module.files.sortBy { it.fileEntry.name } }
+    sortedUsefulModuleDependencies.sortFilesAndDeclarationsToKeepPipelineDeterministic()
 
-    if (stdlibIsBeingCached) {
+    if (stdlibToCache != null) {
         val maxArity = 255 // See [BuiltInFictitiousFunctionClassFactory].
         (0..maxArity).forEach { arity ->
-            generatorContext.irBuiltIns.functionN(arity)
-            generatorContext.irBuiltIns.suspendFunctionN(arity)
-            generatorContext.irBuiltIns.kFunctionN(arity)
-            generatorContext.irBuiltIns.kSuspendFunctionN(arity)
+            irBuiltIns.functionN(arity)
+            irBuiltIns.suspendFunctionN(arity)
+            irBuiltIns.kFunctionN(arity)
+            irBuiltIns.kSuspendFunctionN(arity)
         }
     }
 
-    mainModule.files.forEach { it.metadata = DescriptorMetadataSource.File(listOf(mainModule.descriptor)) }
-    modules.values.forEach { module ->
-        module.files.forEach { it.metadata = DescriptorMetadataSource.File(listOf(module.descriptor)) }
-    }
+    val irModulesForLinkKlibsOutput: List<IrModuleFragment> = sortedUsefulModuleDependencies.allDependencies
+            .filter { it.name != FORWARD_DECLARATIONS_MODULE_NAME && it.descriptor !== moduleDescriptor }
 
     return if (libraryToCache == null) {
-        LinkKlibsOutput(modules, mainModule, generatorContext.irBuiltIns, symbols, symbolTable, irDeserializer)
-    } else {
-        val libraryName = libraryToCache.klib.location.path
-        val libraryModule = modules[libraryName] ?: error("No module for the library being cached: $libraryName")
+        val mainModule = IrModuleFragmentImpl(moduleDescriptor)
         LinkKlibsOutput(
-                irModules = modules.filterKeys { it != libraryName },
-                irModule = libraryModule,
-                irBuiltIns = generatorContext.irBuiltIns,
+                irModules = irModulesForLinkKlibsOutput,
+                irModule = mainModule,
+                irBuiltIns = irBuiltIns,
                 symbols = symbols,
                 symbolTable = symbolTable,
-                irLinker = irDeserializer
+                irLinker = irLinker
+        )
+    } else {
+        val [libraryModules, otherModules] = irModulesForLinkKlibsOutput.partition { it.kotlinLibrary == libraryToCache.klib }
+        val libraryModule = libraryModules.firstOrNull() ?: error("No module for the library being cached: ${libraryToCache.klib}")
+        LinkKlibsOutput(
+                irModules = otherModules, // TODO(KT-88867): Keep the full list of all IR module fragments in `irModules`
+                irModule = libraryModule,
+                irBuiltIns = irBuiltIns,
+                symbols = symbols,
+                symbolTable = symbolTable,
+                irLinker = irLinker
         )
     }
 }
 
-private fun ensureCStructsAndEnumsAreLoadedForCaching(linker: KonanIrLinker, libraryToCacheModule: ModuleDescriptor?) {
+private fun LinkKlibsContext.createIrLinker(moduleDescriptor: ModuleDescriptor): KonanIrLinker {
+    val symbolTable = symbolTable!!
+    val exportedDependencies = (config.loadedKlibs.exported + config.loadedKlibs.included + listOfNotNull(config.libraryToCache?.klib)).toSet()
+
+    val deserializationConfiguration = CommonCompilerDeserializationConfiguration(config.configuration.languageVersionSettings)
+    val cInteropModuleDeserializerFactory = KonanCInteropModuleDeserializerFactory(
+            deserializationConfiguration = deserializationConfiguration,
+            cachedLibraries = config.cachedLibraries,
+    )
+
+    val friendModuleUniqueNames = config.loadedKlibs.friends.map { it.uniqueName }
+    val includedModuleUniqueNames = config.loadedKlibs.included.map { it.uniqueName }
+
+    val friendModulesMap: Map<String, List<String>> =
+            (listOf(moduleDescriptor.name.asStringStripSpecialMarkers()) + includedModuleUniqueNames).associateWith { friendModuleUniqueNames }
+
+    val irDiagnosticReporter = KtDiagnosticReporterWithImplicitIrBasedContext(
+            config.configuration.diagnosticsCollector,
+            config.languageVersionSettings,
+    )
+
+    return KonanIrLinker(
+            configuration = config.configuration,
+            symbolTable = symbolTable,
+            friendModules = friendModulesMap,
+            cInteropModuleDeserializerFactory = cInteropModuleDeserializerFactory,
+            exportedDependencies = exportedDependencies,
+            partialLinkageConfig = config.configuration.partialLinkageConfig,
+            irDiagnosticReporter = irDiagnosticReporter,
+            libraryBeingCached = config.libraryToCache,
+            externalOverridabilityConditions = listOf(IrObjCOverridabilityCondition),
+    )
+}
+
+private fun LinkKlibsContext.scheduleDependenciesForDeserialization(
+        loadedKlibs: LoadedNativeKlibs,
+        moduleDescriptors: List<ModuleDescriptor>,
+        libraryToCache: KotlinLibrary?,
+        linker: KonanIrLinker,
+) {
+    val libraryToModuleDescriptor: Map<KotlinLibrary, ModuleDescriptor> = moduleDescriptors
+            .filterNot {
+                // The forward declarations module and the current (source-based) modules do not have
+                // associated KLIBs. Also, the current module is not supposed to ever participate in the deserialization process.
+                it.isForwardDeclarationModule || it.klibModuleOrigin is CurrentKlibModuleOrigin
+            }
+            .associateBy { (it.klibModuleOrigin as DeserializedKlibModuleOrigin).library }
+
+    // First, schedule all the dependencies for the deserialization using the CLI-order.
+    for (library in loadedKlibs.all) {
+        val dependencyModuleDescriptor: ModuleDescriptor = libraryToModuleDescriptor[library]
+                ?: error("Could not resolve module descriptor for $library")
+
+        val isFullyCachedLibrary = config.cachedLibraries.isLibraryCached(library) && library != config.libraryToCache?.klib
+
+        when {
+            isFullyCachedLibrary && library.isHeader -> linker.deserializeHeadersWithInlineBodies(dependencyModuleDescriptor, library)
+            isFullyCachedLibrary -> linker.deserializeOnlyHeaderModule(dependencyModuleDescriptor, library)
+            else -> linker.deserializeIrModuleHeader(dependencyModuleDescriptor, library)
+        }
+    }
+
+    // Make sure the library-to-be-cached is also scheduled for deserialization.
+    ensureCStructsAndEnumsAreLoadedForCaching(linker, libraryToCache)
+
+    // Finally, add the forward declarations module (if there is any). It does not have any associated KLIB.
+    moduleDescriptors.firstOrNull { it.isForwardDeclarationModule }?.let {
+        linker.createAndRegisterModuleDeserializer(it, kotlinLibrary = null) { DeserializationStrategy.ALL }
+    }
+}
+
+private fun ensureCStructsAndEnumsAreLoadedForCaching(linker: KonanIrLinker, libraryToCache: KotlinLibrary?) {
     // Unlike other declarations from C-interop Klibs, we generate synthetic implementation for C structs and enums, which is then
     // being lowered, and eventually ends up being compiled into assembly code, much like regular Kotlin classes.
     // Normally it's only for the classes actually used from the lib/app being compiled, but if instead we're building a cache for
     // a C-interop library, we want to load, process and cache everything. The consumer of the cached library will then have all the
     // resulting assembly code for the C structs and enums already available, without a need for any special processing.
-    if (libraryToCacheModule?.kotlinLibrary?.isCInteropLibrary() == true) {
-        val interopModuleDeserializer = linker.getOrCreateDeserializerForModule(libraryToCacheModule, libraryToCacheModule.kotlinLibrary,
-                { DeserializationStrategy.ONLY_REFERENCED }, libraryToCacheModule.name.asString())
-        (interopModuleDeserializer as? KonanInteropModuleDeserializer)?.deserializeAllCStructsAndEnums()
-    }
+    if (libraryToCache?.isCInteropLibrary() != true) return
+    val interopModuleDeserializer = linker.allModuleDeserializers.single { it.moduleFragment.kotlinLibrary == libraryToCache }
+    (interopModuleDeserializer as? KonanInteropModuleDeserializer)?.deserializeAllCStructsAndEnums()
 }
 
-private fun generateImplForCStructsAndEnums(linker: KonanIrLinker, builtIns: IrBuiltIns, symbols: BackendNativeSymbols) {
+private fun generateImplForCStructsAndEnums(
+        usefulModuleDependencies: IrModuleDependencies,
+        builtIns: IrBuiltIns,
+        symbols: BackendNativeSymbols,
+) {
     val implGen = IrImplementationGeneratorForCStructsAndEnums(builtIns, symbols)
-    for (module in linker.modules.values) {
+    for (module in usefulModuleDependencies.allDependencies) {
         if (module.kotlinLibrary?.isCInteropLibrary() == true) {
             for (file in module.files) {
                 for (declaration in file.declarations) {
@@ -272,17 +249,46 @@ private fun generateImplForCStructsAndEnums(linker: KonanIrLinker, builtIns: IrB
     }
 }
 
+private fun IrModuleDependencies.filterOutUnusedPlatformLibraryModules(linker: KonanIrLinker): IrModuleDependencies {
+    val omittedModuleFragments: Set<IrModuleFragment> = linker.allModuleDeserializers.asSequence()
+            .filter { it is CInteropModuleDeserializer && !it.hasAnyLinkedIrDeclarations() }
+            .map { it.moduleFragment }
+            .filter { it.kotlinLibrary?.isImplicitlyLoadedFromKotlinNativeDistribution == true }
+            .toSet()
+
+    return copy(allDependencies = allDependencies - omittedModuleFragments)
+}
+
+private fun IrModuleDependencies.reverseTopoOrder(linker: KonanIrLinker): IrModuleDependencies {
+    return linker.moduleDependencyTracker.reverseTopoOrder(this)
+}
+
+private fun IrModuleDependencies.sortFilesAndDeclarationsToKeepPipelineDeterministic() {
+    allDependencies.forEach { module ->
+        module.files.sortBy { file -> file.fileEntry.name }
+
+        // Sort also synthetic `*Function` classes is special function interface files inside the standard library.
+        // They might be generated and added to files on demand and in the different order (based on the order or
+        // the deserialization queue).
+        if (module.kotlinLibrary?.isNativeStdlib == true) {
+            module.files.forEach { file ->
+                if (file.isFunctionInterfaceFile) sortDeclarationsInFunctionInterfaceFile(file)
+            }
+        }
+    }
+}
+
 internal class KonanCInteropModuleDeserializerFactory(
         private val cachedLibraries: CachedLibraries,
         private val deserializationConfiguration: DeserializationConfiguration,
-) : CInteropModuleDeserializerFactory {
+) : CInteropModuleDeserializerFactory<KonanInteropModuleDeserializer> {
     override fun createIrModuleDeserializer(
-            moduleDescriptor: ModuleDescriptor,
+            moduleFragment: IrModuleFragment,
             klib: KotlinLibrary,
             linker: KonanIrLinker,
-    ): IrModuleDeserializer = KonanInteropModuleDeserializer(
+    ) = KonanInteropModuleDeserializer(
             deserializationConfiguration,
-            moduleDescriptor,
+            moduleFragment,
             klib,
             cachedLibraries.isLibraryCached(klib),
             linker,

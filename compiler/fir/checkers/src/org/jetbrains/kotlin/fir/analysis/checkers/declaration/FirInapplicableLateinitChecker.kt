@@ -6,11 +6,12 @@
 package org.jetbrains.kotlin.fir.analysis.checkers.declaration
 
 import org.jetbrains.kotlin.KtSourceElement
+import org.jetbrains.kotlin.config.LanguageFeature
 import org.jetbrains.kotlin.diagnostics.DiagnosticReporter
 import org.jetbrains.kotlin.diagnostics.reportOn
 import org.jetbrains.kotlin.fir.analysis.checkers.MppCheckerKind
 import org.jetbrains.kotlin.fir.analysis.checkers.context.CheckerContext
-import org.jetbrains.kotlin.fir.analysis.checkers.isBasicSingleFieldValueClass
+import org.jetbrains.kotlin.fir.analysis.checkers.isInlineClass
 import org.jetbrains.kotlin.fir.analysis.diagnostics.FirErrors
 import org.jetbrains.kotlin.fir.declarations.FirProperty
 import org.jetbrains.kotlin.fir.declarations.impl.FirDefaultPropertyGetter
@@ -19,6 +20,7 @@ import org.jetbrains.kotlin.fir.declarations.utils.hasExplicitBackingField
 import org.jetbrains.kotlin.fir.declarations.utils.isAbstract
 import org.jetbrains.kotlin.fir.declarations.utils.isInstanceExtension
 import org.jetbrains.kotlin.fir.declarations.utils.isLateInit
+import org.jetbrains.kotlin.fir.isEnabled
 import org.jetbrains.kotlin.fir.resolve.fullyExpandedType
 import org.jetbrains.kotlin.fir.symbols.impl.FirLocalPropertySymbol
 import org.jetbrains.kotlin.fir.types.*
@@ -30,7 +32,9 @@ object FirInapplicableLateinitChecker : FirPropertyChecker(MppCheckerKind.Common
             return
         }
 
-        if (declaration.isVal) {
+        val isSupportedVal = declaration.isVal && LanguageFeature.LateinitVals.isEnabled()
+
+        if (declaration.isVal && !LanguageFeature.LateinitVals.isEnabled()) {
             reporter.reportError(declaration.source, "is allowed only on mutable properties")
         }
 
@@ -46,11 +50,11 @@ object FirInapplicableLateinitChecker : FirPropertyChecker(MppCheckerKind.Common
             reporter.reportError(declaration.source, "is not allowed on delegated properties")
         }
 
-        if (declaration.returnTypeRef.coneType.canBeNull(context.session)) {
+        if (!isSupportedVal && declaration.returnTypeRef.coneType.canBeNull()) {
             reporter.reportError(declaration.source, "is not allowed on properties of a type with nullable upper bound")
         }
 
-        if (declaration.returnTypeRef.coneType.isPrimitive) {
+        if (!isSupportedVal && declaration.returnTypeRef.coneType.isPrimitive) {
             if (declaration.symbol is FirLocalPropertySymbol) {
                 reporter.reportError(declaration.source, "is not allowed on local variables of primitive types")
             } else {
@@ -71,14 +75,14 @@ object FirInapplicableLateinitChecker : FirPropertyChecker(MppCheckerKind.Common
         }
 
         if (declaration.contextParameters.isNotEmpty()) {
-            reporter.reportError(declaration.source, "is not allowed on properties with context receivers")
+            reporter.reportError(declaration.source, "is not allowed on properties with context parameters")
         }
 
         if (declaration.isAbstract) {
             reporter.reportError(declaration.source, "is not allowed on abstract properties")
         }
 
-        if (declaration.returnTypeRef.coneType.isBasicSingleFieldValueClass(context.session)) {
+        if (declaration.returnTypeRef.coneType.isInlineClass(context.session)) {
             val declarationType = declaration.returnTypeRef.coneType.fullyExpandedType()
             val variables = if (declaration.symbol is FirLocalPropertySymbol) "local variables" else "properties"
             when {
@@ -92,10 +96,14 @@ object FirInapplicableLateinitChecker : FirPropertyChecker(MppCheckerKind.Common
                 )
             }
         }
+
+        if (isSupportedVal && declaration.symbol is FirLocalPropertySymbol) {
+            reporter.reportError(declaration.source, "is only allowed on mutable local variables")
+        }
     }
 
-    private fun FirProperty.hasGetter() = getter != null && getter !is FirDefaultPropertyGetter
-    private fun FirProperty.hasSetter() = setter != null && setter !is FirDefaultPropertySetter
+    private fun FirProperty.hasGetter(): Boolean = getter != null && getter !is FirDefaultPropertyGetter
+    private fun FirProperty.hasSetter(): Boolean = setter != null && setter !is FirDefaultPropertySetter
 
     context(context: CheckerContext)
     private fun DiagnosticReporter.reportError(source: KtSourceElement?, target: String) {

@@ -1,5 +1,5 @@
 /*
- * Copyright 2010-2022 JetBrains s.r.o. and Kotlin Programming Language contributors.
+ * Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
@@ -12,23 +12,18 @@ import org.jetbrains.kotlin.backend.common.linkage.partial.partialLinkageConfig
 import org.jetbrains.kotlin.backend.common.serialization.DeserializationStrategy
 import org.jetbrains.kotlin.backend.common.serialization.checkIsFunctionInterface
 import org.jetbrains.kotlin.backend.common.serialization.encodings.BinarySymbolData
-import org.jetbrains.kotlin.backend.common.serialization.kotlinLibrary
-import org.jetbrains.kotlin.backend.common.serialization.signature.IdSignatureDescriptor
+import org.jetbrains.kotlin.builtins.KotlinBuiltIns
 import org.jetbrains.kotlin.cli.common.diagnosticsCollector
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.languageVersionSettings
 import org.jetbrains.kotlin.config.perfManager
 import org.jetbrains.kotlin.descriptors.ModuleDescriptor
 import org.jetbrains.kotlin.descriptors.impl.ModuleDescriptorImpl
-import org.jetbrains.kotlin.incremental.components.LookupTracker
 import org.jetbrains.kotlin.ir.InternalSymbolFinderAPI
 import org.jetbrains.kotlin.ir.IrBuiltIns
 import org.jetbrains.kotlin.ir.KtDiagnosticReporterWithImplicitIrBasedContext
-import org.jetbrains.kotlin.ir.ObsoleteDescriptorBasedAPI
 import org.jetbrains.kotlin.ir.backend.js.FunctionTypeInterfacePackages
-import org.jetbrains.kotlin.ir.backend.js.JsFactories
 import org.jetbrains.kotlin.ir.backend.js.lower.serialization.ir.JsIrLinker
-import org.jetbrains.kotlin.ir.backend.js.lower.serialization.ir.JsManglerDesc
 import org.jetbrains.kotlin.ir.declarations.IrFile
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
 import org.jetbrains.kotlin.ir.symbols.IrSymbol
@@ -36,6 +31,10 @@ import org.jetbrains.kotlin.ir.util.ExternalDependenciesGenerator
 import org.jetbrains.kotlin.ir.util.IdSignature
 import org.jetbrains.kotlin.ir.util.SymbolTable
 import org.jetbrains.kotlin.library.*
+import org.jetbrains.kotlin.library.metadata.DeserializedKlibModuleOrigin
+import org.jetbrains.kotlin.library.metadata.KlibModuleOrigin
+import org.jetbrains.kotlin.name.Name.special
+import org.jetbrains.kotlin.platform.js.JsPlatforms
 import org.jetbrains.kotlin.storage.LockBasedStorageManager
 import org.jetbrains.kotlin.util.PhaseType
 import org.jetbrains.kotlin.util.tryMeasurePhaseTime
@@ -51,12 +50,8 @@ internal class LoadedJsIr(
         val unorderedModuleFragments: List<IrModuleFragment> = loadedFragments.values.toList()
 
         val orderedAndIndexedModuleFragments: Map<IrModuleFragment, Int> = linker.moduleDependencyTracker.reverseTopoOrder(
-            IrModuleDependencies(
-                all = unorderedModuleFragments,
-                stdlib = unorderedModuleFragments.firstOrNull { it.kotlinLibrary?.isAnyPlatformStdlib == true },
-                included = unorderedModuleFragments.last(),
-            )
-        ).all.mapIndexed { index, moduleFragment -> moduleFragment to index }.toMap()
+            IrModuleDependencies(unorderedModuleFragments)
+        ).allDependencies.mapIndexed { index, moduleFragment -> moduleFragment to index }.toMap()
 
         val orderedLoadedFragments: Map<KotlinLibraryFile, IrModuleFragment> = loadedFragments.entries
             .map { [libraryFile, moduleFragment] -> libraryFile to moduleFragment }
@@ -74,7 +69,7 @@ internal class LoadedJsIr(
     private val irFileSourceNames = hashMapOf<IrModuleFragment, Map<IrFile, KotlinSourceFile>>()
 
     private fun collectSignatureProviders(lib: KotlinLibraryFile, irModule: IrModuleFragment): List<FileSignatureProvider> {
-        val moduleDeserializer = linker.moduleDeserializer(irModule.descriptor)
+        val moduleDeserializer = linker.moduleDeserializer(irModule)
         val deserializers = moduleDeserializer.fileDeserializers()
         val providers = ArrayList<FileSignatureProvider>(deserializers.size)
         val sourceFiles = getIrFileNames(irModule)
@@ -127,15 +122,13 @@ internal class JsIrLinkerLoader(
     private val compilerConfiguration: CompilerConfiguration,
     private val orderedLibraries: List<KotlinLibrary>,
     private val mainModuleFriends: Collection<KotlinLibrary>,
-    private val icContext: PlatformDependentICContext,
+    private val icContext: PlatformDependentICContext<*, *, *, *>,
     private val stubbedSignatures: Set<IdSignature>,
     private val loadBodiesOnlyForMainModule: Boolean,
     private val mainLibrary: KotlinLibrary,
 ) {
-    @OptIn(ObsoleteDescriptorBasedAPI::class)
-    private fun createLinker(loadedModules: Map<ModuleDescriptor, KotlinLibrary>): JsIrLinker {
-        val signaturer = IdSignatureDescriptor(JsManglerDesc)
-        val symbolTable = SymbolTable(signaturer, icContext.createIrFactory())
+    private fun createLinker(): JsIrLinker {
+        val symbolTable = SymbolTable(signaturer = null, icContext.createIrFactory())
         val irDiagnosticReporter = KtDiagnosticReporterWithImplicitIrBasedContext(
             compilerConfiguration.diagnosticsCollector,
             compilerConfiguration.languageVersionSettings,
@@ -161,14 +154,21 @@ internal class JsIrLinkerLoader(
 
             val isBuiltIns = current.isJsStdlib || current.isWasmStdlib
 
-            val lookupTracker = LookupTracker.DO_NOTHING
-            val md = JsFactories.DefaultDeserializedDescriptorFactory.createDescriptorOptionalBuiltIns(
-                current,
-                compilerConfiguration.languageVersionSettings,
+            val moduleName = special("<${current.uniqueName}>")
+            val moduleOrigin = DeserializedKlibModuleOrigin(current)
+            val builtIns = runtimeModule?.builtIns ?: object : KotlinBuiltIns(LockBasedStorageManager.NO_LOCKS) {}
+            val md = ModuleDescriptorImpl(
+                moduleName,
                 LockBasedStorageManager.NO_LOCKS,
-                runtimeModule?.builtIns,
-                lookupTracker = lookupTracker
+                builtIns,
+                capabilities = mapOf(KlibModuleOrigin.CAPABILITY to moduleOrigin),
+                platform = JsPlatforms.defaultJsPlatform
             )
+
+            if (runtimeModule?.builtIns == null) {
+                builtIns.builtInsModule = md
+            }
+
             if (isBuiltIns) runtimeModule = md
 
             descriptors[current] = md
@@ -187,7 +187,7 @@ internal class JsIrLinkerLoader(
         loadAllIr: Boolean = false,
     ): LoadedJsIr = compilerConfiguration.perfManager.tryMeasurePhaseTime(PhaseType.IrLinking) {
         val loadedModules = loadModules()
-        val linker = createLinker(loadedModules)
+        val linker = createLinker()
 
         val irModules = loadedModules.entries.associate { [descriptor, module] ->
             val libraryFile = KotlinLibraryFile(module)
@@ -206,14 +206,13 @@ internal class JsIrLinkerLoader(
             })
         }
 
-        linker.init(null)
         @OptIn(InternalSymbolFinderAPI::class)
         val irBuiltIns = IrBuiltInsForLinker(linker, compilerConfiguration.languageVersionSettings)
 
         if (!loadAllIr) {
             for ([loadingLibFile, loadingSrcFiles] in modifiedFiles) {
                 val loadingIrModule = irModules[loadingLibFile] ?: notFoundIcError("loading fragment", loadingLibFile)
-                val moduleDeserializer = linker.moduleDeserializer(loadingIrModule.descriptor)
+                val moduleDeserializer = linker.moduleDeserializer(loadingIrModule)
                 for (loadingSrcFileSignatures in loadingSrcFiles.values) {
                     for (loadingSignature in loadingSrcFileSignatures.getExportedSignatures()) {
                         if (checkIsFunctionInterface(loadingSignature)) {
@@ -238,7 +237,6 @@ internal class JsIrLinkerLoader(
             }
         }
 
-        @OptIn(ObsoleteDescriptorBasedAPI::class)
         val loadedIr = LoadedJsIr(irModules, irBuiltIns, linker)
 
         // This should be done because referenced declaration from the compiler should be loaded as well

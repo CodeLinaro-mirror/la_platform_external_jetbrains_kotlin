@@ -3,12 +3,6 @@ plugins {
     kotlin("jvm")
 }
 
-repositories {
-    maven("https://redirector.kotlinlang.org/maven/kotlin-dependencies")
-    mavenCentral()
-    gradlePluginPortal()
-}
-
 sourceSets["main"].kotlin {
     srcDir("src/main/kotlin")
     srcDir("../benchmarksReports/src/commonMain/kotlin")
@@ -16,7 +10,7 @@ sourceSets["main"].kotlin {
 
 dependencies {
     val kotlinVersion = project.bootstrapKotlinVersion
-    val kotlinxBenchmarkVersion = "0.4.17"
+    val kotlinxBenchmarkVersion = "0.5.0"
 
     compileOnly(gradleApi())
 

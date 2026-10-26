@@ -12,9 +12,11 @@ import org.jetbrains.kotlin.test.FirParser
 import org.jetbrains.kotlin.test.TestJdkKind
 import org.jetbrains.kotlin.test.TestStepBuilder
 import org.jetbrains.kotlin.test.backend.handlers.*
-import org.jetbrains.kotlin.test.backend.ir.BackendCliJvmFacade
+import org.jetbrains.kotlin.test.backend.ir.CodegenCliJvmFacade
 import org.jetbrains.kotlin.test.backend.ir.IrBackendInput
+import org.jetbrains.kotlin.test.backend.ir.LoweringCliJvmFacade
 import org.jetbrains.kotlin.test.builders.*
+import org.jetbrains.kotlin.test.builders.CompilerStepsNames.JVM_ARTIFACTS_HANDLERS_STEP_NAME
 import org.jetbrains.kotlin.test.directives.*
 import org.jetbrains.kotlin.test.directives.CodegenTestDirectives.DUMP_SMAP
 import org.jetbrains.kotlin.test.directives.CodegenTestDirectives.RUN_DEX_CHECKER
@@ -60,7 +62,9 @@ fun TestConfigurationBuilder.setupJvmPipelineStepsWithoutCompilationErrorHandler
     firHandlersStep(init = {})
     facadeStep(::Fir2IrCliJvmFacade)
     irHandlersStep(init = {})
-    facadeStep(::BackendCliJvmFacade)
+    facadeStep(::LoweringCliJvmFacade)
+    loweredIrHandlersStep(init = {})
+    facadeStep(::CodegenCliJvmFacade)
     jvmArtifactsHandlersStep(init = {})
 }
 
@@ -72,6 +76,7 @@ fun TestConfigurationBuilder.setupJvmPipelineSteps(parser: FirParser) {
     setupJvmPipelineStepsWithoutCompilationErrorHandlers(parser)
     configureFirHandlersStep { commonFirHandlersForCodegenTest() }
     configureIrHandlersStep { commonIrHandlersForCodegenTest() }
+    configureLoweredIrHandlersStep { commonLoweredIrHandlersForCodegenTest() }
     configureJvmArtifactsHandlersStep { useHandlers(::NoJvmSpecificCompilationErrorsHandler) }
 }
 
@@ -171,6 +176,9 @@ fun TestConfigurationBuilder.commonHandlersForCodegenTest() {
     configureIrHandlersStep {
         commonIrHandlersForCodegenTest()
     }
+    configureLoweredIrHandlersStep {
+        commonLoweredIrHandlersForCodegenTest()
+    }
     configureJvmArtifactsHandlersStep {
         commonBackendHandlersForCodegenTest()
     }
@@ -185,10 +193,13 @@ fun TestStepBuilder.HandlersStepBuilder.NonGroupingStage<FirOutputArtifact, Fron
     )
 }
 
-/**
- * Adds a handler which checks that there are no compilation errors reported at the K2 frontend step
- */
 fun TestStepBuilder.HandlersStepBuilder.NonGroupingStage<IrBackendInput, BackendKinds.IrBackend>.commonIrHandlersForCodegenTest() {
+    useHandlers(
+        ::NoIrCompilationErrorsHandler,
+    )
+}
+
+fun TestStepBuilder.HandlersStepBuilder.NonGroupingStage<IrBackendInput, BackendKinds.IrBackend>.commonLoweredIrHandlersForCodegenTest() {
     useHandlers(
         ::NoIrCompilationErrorsHandler,
     )
@@ -295,6 +306,14 @@ fun TestConfigurationBuilder.configureModernJavaWhenNeeded() {
 
     forTestsMatching("compiler/testData/codegen/boxModernJdk/testsWithJava21/*") {
         configureModernJavaTest(TestJdkKind.FULL_JDK_21, JvmTarget.JVM_21)
+    }
+
+    forTestsMatching("compiler/testData/codegen/boxModernJdk/testsWithValhalla/*") {
+        defaultDirectives { configureValhallaDefaultDirectives() }
+        useMetaTestConfigurators(::ValhallaJdkAvailabilitySkipper)
+        configureNamedHandlersStep(JVM_ARTIFACTS_HANDLERS_STEP_NAME, ArtifactKinds.Jvm, skipMissingStep = true) {
+            useHandlers(::JvmWriteFlagsHandler)
+        }
     }
 }
 

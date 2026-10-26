@@ -19,14 +19,14 @@ private val jvmModulePhases1 = createModulePhases(
     ::ExternalPackageParentPatcherLowering,
     ::FragmentSharedVariablesLowering,
     ::ProcessOptionalAnnotations,
-    ::JvmExpectDeclarationRemover,
-    ::ConstEvaluationLowering,
+    ::ExpectDeclarationsRemoveLowering,
     ::FileClassLowering,
     ::JvmStaticInObjectLowering,
     ::RepeatedAnnotationLowering,
 )
 
 private val jvmFilePhases = createFilePhases(
+    ::ConstEvaluationLowering,
     ::TypeAliasAnnotationMethodsLowering,
 
     ::PatchLambdaOffsetsLowering,
@@ -66,8 +66,8 @@ private val jvmFilePhases = createFilePhases(
     ::ForLoopsLowering,
     ::CollectionStubMethodLowering,
     ::JvmSingleAbstractMethodLowering,
-    ::JvmInlineMultiFieldValueClassLowering,
     ::JvmInlineClassLowering,
+    ::JvmTailrecCheckerLowering,
     ::JvmTailrecLowering,
 
     ::MappedEnumWhenLowering,
@@ -92,6 +92,7 @@ private val jvmFilePhases = createFilePhases(
     ::JvmDefaultParameterInjector,
     ::JvmDefaultParameterCleaner,
 
+    ::JvmInterfacePrivateFieldsLowering,
     ::InterfaceLowering,
     ::InheritedDefaultMethodsOnClassesLowering,
     ::GenerateJvmDefaultCompatibilityBridges,

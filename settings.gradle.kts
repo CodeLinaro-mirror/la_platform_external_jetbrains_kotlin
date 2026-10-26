@@ -1,5 +1,4 @@
-import java.io.File
-import java.util.Properties
+import java.util.*
 
 pluginManagement {
     includeBuild("repo/kotlin-build-helpers")
@@ -29,6 +28,7 @@ pluginManagement {
                 includeGroup("com.android.tools")
             }
         }
+
         mavenCentral {
             url = uri("https://cache-redirector.jetbrains.com/maven-central")
         }
@@ -37,6 +37,7 @@ pluginManagement {
 
     plugins {
         id("de.undercouch.download") version "5.1.0"
+        id("com.autonomousapps.dependency-analysis") version "3.6.1"
     }
 }
 
@@ -46,23 +47,25 @@ plugins {
     id("kotlin-bootstrap")
     id("develocity")
     id("jvm-toolchain-provisioning")
-    id("kotlin-daemon-config")
     id("cache-redirector")
 }
 
-val versionPropertiesFile = File(rootProject.projectDir, "gradle/versions.properties")
-val versionProperties = Properties()
-versionPropertiesFile.inputStream().use {
-    versionProperties.load(it)
+gradle.lifecycle.afterProject {
+    if (plugins.hasPlugin("java-base") && !plugins.hasPlugin("common-configuration")) {
+        throw GradleException("common-configuration plugin should be applied to all projects")
+    }
 }
+
 dependencyResolutionManagement {
+    val buildProperties = getKotlinBuildPropertiesForSettings(settings)
+
     components {
         withModule("com.google.code.gson:gson") {
             allVariants {
                 withDependencies {
                     add("com.google.code.gson:gson") {
                         version {
-                            require(versionProperties["versions.gson"] as String)
+                            require(buildProperties.versionsProperty("gson").get())
                         }
                     }
                 }
@@ -74,7 +77,7 @@ dependencyResolutionManagement {
                 withDependencies {
                     add("org.apache.commons:commons-compress") {
                         version {
-                            require(versionProperties["versions.commons-compress"] as String)
+                            require(buildProperties.versionsProperty("commons-compress").get())
                         }
                     }
                 }
@@ -86,7 +89,7 @@ dependencyResolutionManagement {
                 withDependencies {
                     add("commons-io:commons-io") {
                         version {
-                            require(versionProperties["versions.commons-io"] as String)
+                            require(buildProperties.versionsProperty("commons-io").get())
                         }
                     }
                 }
@@ -99,6 +102,40 @@ dependencyResolutionManagement {
             from(files("plugins/compose/compose-runtime-snapshot-versions.toml"))
         }
     }
+    repositories {
+        val composeRuntimeSnapshotVersions = Properties().apply {
+            file("plugins/compose/compose-runtime-snapshot-versions.toml").inputStream().use { load(it) }
+        }
+
+        intellijRepository(buildProperties.versionsProperty("intellijSdk").get())
+        intellijDependencies()
+        kotlinDependencies()
+        teamcityRepository()
+        googleAndroidRepository()
+        composeRuntimeSnapshotVersions.getProperty("snapshot-id")?.let { androidxSnapshotRepository(it.trim('"')) }
+        gradleLibsReleases()
+        gradlePluginPortalRepository()
+        litmuskt()
+        kotlinIdePluginDependencies()
+        mozillaReleases()
+        kotlinFileDependenciesJsc()
+        githubRelease("WasmEdge", "WasmEdge", revisionPrefix = "", groupAlias = "org.wasmedge")
+        githubCommit("webassembly", "testsuite")
+        githubRelease("webassembly", "wabt", revisionPrefix = "")
+        githubTag("google", "breakpad")
+        githubCommit("google", "googletest")
+        nodeJs()
+        yarnDistributions()
+        binaryenDistributions()
+        d8Distributions()
+        wasmtimeDistributions()
+        androidRepository()
+        androidSystemImages()
+        val mirrorRepo: String? = settings.providers.systemProperty("maven.repository.mirror").orNull
+        mirrorRepo?.let(::maven)
+        mavenCentral()
+    }
+    repositoriesMode = RepositoriesMode.FAIL_ON_PROJECT_REPOS
 }
 
 val buildProperties = getKotlinBuildPropertiesForSettings(settings)
@@ -127,8 +164,10 @@ include(
     ":compiler:arguments",
     ":compiler:container",
     ":compiler:resolution.common",
+    ":compiler:resolution.common.js",
     ":compiler:resolution.common.jvm",
     ":compiler:resolution",
+    ":compiler:serialization.common",
     ":compiler:serialization",
     ":compiler:psi:psi-api",
     ":compiler:psi:psi-impl",
@@ -139,6 +178,7 @@ include(
     ":compiler:frontend",
     ":compiler:frontend.common",
     ":compiler:frontend.common-psi",
+    ":compiler:frontend.common-psi:feature-to-flag-map-generator",
     ":compiler:frontend.java",
     ":compiler:frontend:cfg",
     ":kotlin-compiler-runner-unshaded",
@@ -155,7 +195,6 @@ include(
     ":compiler:ir.serialization.js",
     ":compiler:ir.serialization.native",
     ":compiler:ir.serialization.jklib",
-    ":compiler:ir.interpreter",
     ":compiler:ir.inline",
     ":compiler:ir.validation",
     ":compiler:backend.js",
@@ -166,12 +205,11 @@ include(
     ":compiler:backend.jvm.entrypoint",
     ":compiler:backend",
     ":compiler:plugin-api",
-    ":compiler:javac-wrapper",
+    ":compiler:java-direct",
     ":compiler:cli:cli-arguments-generator",
     ":compiler:cli-base",
     ":compiler:cli",
     ":compiler:cli-jvm",
-    ":compiler:cli-jvm:javac-integration",
     ":compiler:cli-js",
     ":compiler:cli-jklib",
     ":compiler:cli-metadata",
@@ -180,18 +218,11 @@ include(
     ":compiler:tests-compiler-utils",
     ":compiler:tests-common",
     ":compiler:tests-integration",
-    ":compiler:tests-mutes",
-    ":compiler:tests-mutes:mutes-junit4",
-    ":compiler:tests-mutes:mutes-junit5",
-    ":compiler:tests-against-klib",
     ":compiler:jklib.tests",
     ":js:js.ast",
     ":js:js.sourcemap",
-    ":js:js.serializer",
     ":js:js.parser",
     ":js:js.config",
-    ":js:js.frontend.common",
-    ":js:js.frontend",
     ":js:js.translator",
     ":js:js.tests",
     ":js:js.tests:klib-compatibility",
@@ -216,6 +247,7 @@ include(
     ":native:external-projects-test-utils:testLibraryC",
     ":native:external-projects-test-utils:testInternalLibrary",
     ":native:external-projects-test-utils:testExtensionsLibrary",
+    ":native:cinterop.deserialization",
     ":core:names",
     ":core:language.model",
     ":core:language.targets",
@@ -250,6 +282,7 @@ include(
     ":dependencies:bootstrap:kotlin-build-tools-impl-bootstrap",
     ":dependencies:bootstrap:kotlin-build-tools-compat-bootstrap",
     ":dependencies:bootstrap:kotlin-build-tools-cri-impl-bootstrap",
+    ":dependencies:bootstrap:typescript-export-standalone-embeddable-bootstrap",
     ":dependencies:bootstrap:kotlin-script-runtime-bootstrap",
     ":dependencies:bootstrap:kotlin-scripting-common-bootstrap",
     ":dependencies:bootstrap:kotlin-scripting-jvm-bootstrap",
@@ -264,7 +297,6 @@ include(
     ":kotlin-allopen-compiler-plugin",
     ":kotlin-allopen-compiler-plugin.embeddable",
     ":kotlin-allopen-compiler-plugin.common",
-    ":kotlin-allopen-compiler-plugin.k1",
     ":kotlin-allopen-compiler-plugin.k2",
     ":kotlin-allopen-compiler-plugin.cli"
 )
@@ -273,7 +305,6 @@ include(
     ":kotlin-noarg-compiler-plugin",
     ":kotlin-noarg-compiler-plugin.embeddable",
     ":kotlin-noarg-compiler-plugin.common",
-    ":kotlin-noarg-compiler-plugin.k1",
     ":kotlin-noarg-compiler-plugin.k2",
     ":kotlin-noarg-compiler-plugin.backend",
     ":kotlin-noarg-compiler-plugin.cli"
@@ -293,7 +324,6 @@ include(
     ":kotlin-sam-with-receiver-compiler-plugin",
     ":kotlin-sam-with-receiver-compiler-plugin.embeddable",
     ":kotlin-sam-with-receiver-compiler-plugin.common",
-    ":kotlin-sam-with-receiver-compiler-plugin.k1",
     ":kotlin-sam-with-receiver-compiler-plugin.k2",
     ":kotlin-sam-with-receiver-compiler-plugin.cli"
 )
@@ -301,7 +331,6 @@ include(
 include(
     ":kotlin-assignment-compiler-plugin",
     ":kotlin-assignment-compiler-plugin.common",
-    ":kotlin-assignment-compiler-plugin.k1",
     ":kotlin-assignment-compiler-plugin.k2",
     ":kotlin-assignment-compiler-plugin.cli",
     ":kotlin-assignment-compiler-plugin.embeddable"
@@ -341,7 +370,6 @@ include(
     ":compiler:tests-different-jdk",
     ":compiler:tests-spec",
     ":generators",
-    ":generators:ide-iml-to-gradle-generator",
     ":generators:test-generator",
     ":generators:tree-generator-common",
     ":tools:kotlinp",
@@ -353,6 +381,7 @@ include(
     ":kotlin-gradle-plugin-api",
     ":kotlin-gradle-plugin-annotations",
     ":kotlin-gradle-plugin-idea",
+    ":kotlin-gradle-plugin-idea-browser-debug",
     ":kotlin-gradle-plugin-idea-proto",
     ":kotlin-gradle-plugin-idea-for-compatibility-tests",
     ":analysis:analysis-tools:deprecated-k1-frontend-internals-for-ide-generator",
@@ -366,6 +395,7 @@ include(
     ":kotlin-gradle-plugin-test-utils-embeddable",
     ":kotlin-gradle-plugin-integration-tests",
     ":kotlin-gradle-plugins-bom",
+    ":kotlin-gradle-plugin-test-coverage",
     ":kotlin-privacy-manifests-plugin",
     ":compiler:build-tools:kotlin-build-statistics",
     ":gradle:android-test-fixes",
@@ -404,6 +434,7 @@ include(
     ":kotlin-scripting-compiler-impl-embeddable",
     ":plugins:scripting:test-script-definition",
     ":plugins:scripting:scripting-tests",
+    ":plugins:scripting:scripting-tests:runtime",
     ":kotlin-scripting-dependencies",
     ":kotlin-scripting-dependencies-maven",
     ":kotlin-scripting-dependencies-maven-all",
@@ -417,6 +448,8 @@ include(
     ":examples:scripting-jvm-maven-deps",
     ":examples:scripting-jvm-maven-deps-host",
     ":examples:scripting-jvm-embeddable-host",
+    ":examples:scripting-jsr223-daemon",
+    ":examples:scripting-jsr223-bta",
     ":libraries:kotlin-prepush-hook",
     ":libraries:tools:mutability-annotations-compat",
     ":plugins:jvm-abi-gen",
@@ -428,8 +461,9 @@ include(
     ":wasm:wasm.frontend",
     ":wasm:wasm.config",
     ":wasm:wasm.debug.browsers",
-    ":repo:test-federation-runtime",
+    ":repo:test-runtime",
     ":repo:codebase-tests",
+    ":repo:auto-code-review",
     ":repo:artifacts-tests"
 )
 
@@ -477,6 +511,7 @@ include(
     ":compiler:fir:raw-fir:raw-fir.common",
     ":compiler:fir:raw-fir:psi2fir",
     ":compiler:fir:raw-fir:light-tree2fir",
+    ":compiler:fir:raw-fir:mp-parsing2fir",
     ":compiler:fir:fir2ir",
     ":compiler:fir:fir2ir:jvm-backend",
     ":compiler:fir:providers",
@@ -489,7 +524,6 @@ include(
     ":compiler:fir:fir-js",
     ":compiler:fir:fir-native",
     ":compiler:fir:modularized-tests",
-    ":compiler:fir:dump",
     ":compiler:fir:checkers",
     ":compiler:fir:checkers:checkers.jvm",
     ":compiler:fir:checkers:checkers.js",
@@ -511,6 +545,7 @@ include(
 )
 
 include(
+    ":compiler:test-coverage",
     ":compiler:test-infrastructure",
     ":compiler:test-infrastructure:grouping-test-engine",
     ":compiler:test-infrastructure-utils",
@@ -521,7 +556,6 @@ include(
 include(
     ":plugins:parcelize:parcelize-compiler",
     ":plugins:parcelize:parcelize-compiler:parcelize.common",
-    ":plugins:parcelize:parcelize-compiler:parcelize.k1",
     ":plugins:parcelize:parcelize-compiler:parcelize.k2",
     ":plugins:parcelize:parcelize-compiler:parcelize.backend",
     ":plugins:parcelize:parcelize-compiler:parcelize.cli",
@@ -532,8 +566,6 @@ include(
 include(
     ":kotlin-lombok-compiler-plugin",
     ":kotlin-lombok-compiler-plugin.embeddable",
-    ":kotlin-lombok-compiler-plugin.common",
-    ":kotlin-lombok-compiler-plugin.k1",
     ":kotlin-lombok-compiler-plugin.k2",
     ":kotlin-lombok-compiler-plugin.cli",
     ":kotlin-lombok"
@@ -543,7 +575,6 @@ include(
     ":kotlinx-serialization-compiler-plugin",
     ":kotlinx-serialization-compiler-plugin.embeddable",
     ":kotlinx-serialization-compiler-plugin.common",
-    ":kotlinx-serialization-compiler-plugin.k1",
     ":kotlinx-serialization-compiler-plugin.k2",
     ":kotlinx-serialization-compiler-plugin.backend",
     ":kotlinx-serialization-compiler-plugin.cli",
@@ -564,7 +595,6 @@ include(
 include(
     ":prepare:ide-plugin-dependencies:allopen-compiler-plugin-for-ide",
     ":prepare:ide-plugin-dependencies:scripting-compiler-plugin-for-ide",
-    ":prepare:ide-plugin-dependencies:allopen-compiler-plugin-tests-for-ide",
     ":prepare:ide-plugin-dependencies:compose-compiler-plugin-for-ide",
     ":prepare:ide-plugin-dependencies:js-plain-objects-compiler-plugin-for-ide",
     ":prepare:ide-plugin-dependencies:incremental-compilation-impl-tests-for-ide",
@@ -591,10 +621,10 @@ include(
     ":prepare:ide-plugin-dependencies:analysis-api-for-ide",
     ":prepare:ide-plugin-dependencies:analysis-api-impl-base-for-ide",
     ":prepare:ide-plugin-dependencies:analysis-api-k2-for-ide",
-    ":prepare:ide-plugin-dependencies:analysis-api-fe10-for-ide",
     ":prepare:ide-plugin-dependencies:analysis-api-platform-interface-for-ide",
     ":prepare:ide-plugin-dependencies:symbol-light-classes-for-ide",
     ":prepare:ide-plugin-dependencies:analysis-api-standalone-for-ide",
+    ":prepare:ide-plugin-dependencies:analysis-api-test-framework-for-ide",
     ":prepare:ide-plugin-dependencies:kotlin-compiler-ir-for-ide",
     ":prepare:ide-plugin-dependencies:kotlin-compiler-common-for-ide",
     ":prepare:ide-plugin-dependencies:kotlin-compiler-fe10-for-ide",
@@ -606,17 +636,32 @@ include(
     ":prepare:analysis-api:kotlin-analysis-api-surface",
     ":prepare:analysis-api:kotlin-analysis-api-platform-interface",
     ":prepare:analysis-api:kotlin-analysis-api-implementation",
+    ":prepare:analysis-api:kotlin-analysis-api-fir-diagnostics",
+    ":prepare:analysis-api:kotlin-analysis-api-standalone-surface",
+    ":prepare:analysis-api:kotlin-analysis-api-standalone-implementation",
     ":prepare:analysis-api:kotlin-analysis-api-intellij-api-surface-components",
     ":prepare:analysis-api:kotlin-analysis-api-intellij-implementation-components",
+    ":prepare:analysis-api:kotlin-analysis-api-allopen-compiler-plugin-support",
+    ":prepare:analysis-api:kotlin-analysis-api-assignment-compiler-plugin-support",
+    ":prepare:analysis-api:kotlin-analysis-api-compose-compiler-plugin-support",
+    ":prepare:analysis-api:kotlin-analysis-api-dataframe-compiler-plugin-support",
+    ":prepare:analysis-api:kotlin-analysis-api-js-plain-objects-compiler-plugin-support",
+    ":prepare:analysis-api:kotlin-analysis-api-kotlinx-serialization-compiler-plugin-support",
+    ":prepare:analysis-api:kotlin-analysis-api-lombok-compiler-plugin-support",
+    ":prepare:analysis-api:kotlin-analysis-api-noarg-compiler-plugin-support",
+    ":prepare:analysis-api:kotlin-analysis-api-parcelize-compiler-plugin-support",
+    ":prepare:analysis-api:kotlin-analysis-api-sam-with-receiver-compiler-plugin-support",
 )
 
 include(
     ":compiler:build-tools:kotlin-build-tools-api",
+    ":compiler:build-tools:kotlin-build-tools-api-jps",
+    ":compiler:build-tools:kotlin-build-tools-api-backports",
     ":compiler:build-tools:kotlin-build-tools-impl",
     ":compiler:build-tools:kotlin-build-tools-compat",
     ":compiler:build-tools:kotlin-build-tools-api-tests",
-    ":compiler:build-tools:kotlin-build-tools-api-forward-compatibility-tests",
-    ":compiler:build-tools:kotlin-build-tools-api-forward-compatibility-tests:shared",
+    ":compiler:build-tools:kotlin-build-tools-api-forward-tests",
+    ":compiler:build-tools:kotlin-build-tools-api-forward-tests:shared",
     ":compiler:build-tools:kotlin-build-tools-jdk-utils",
     ":compiler:build-tools:kotlin-build-tools-generator",
     ":compiler:build-tools:util-kotlinpoet",
@@ -659,24 +704,24 @@ include(":native:swift:swift-export-embeddable")
 include(
     ":js:typescript-export-model",
     ":js:typescript-printer",
-    ":js:typescript-export-standalone"
+    ":js:typescript-export-standalone",
+    ":js:typescript-export-standalone-embeddable"
 )
 
 include(
     ":jps:jps-common",
     ":jps:jps-plugin",
     ":prepare:kotlin-jps-plugin",
-    ":jps:jps-platform-api-signatures"
 )
 
 include(
     ":analysis",
     ":analysis:low-level-api-fir",
-    ":analysis:low-level-api-fir:tests-jdk11",
     ":analysis:low-level-api-fir:low-level-api-fir-compiler-tests",
     ":analysis:low-level-api-fir:low-level-api-fir-native-compiler-tests",
-    ":analysis:analysis-api-fir:analysis-api-fir-generator",
     ":analysis:analysis-api-fir",
+    ":analysis:analysis-api-fir-diagnostics",
+    ":analysis:analysis-api-fir-diagnostics:analysis-api-fir-diagnostics-generator",
     ":analysis:analysis-api",
     ":analysis:analysis-api-impl-base",
     ":analysis:analysis-api-platform-interface",
@@ -687,13 +732,8 @@ include(
     ":analysis:symbol-light-classes",
     ":analysis:light-classes-base",
     ":analysis:analysis-api-standalone",
-    ":analysis:analysis-api-standalone:analysis-api-standalone-base",
-    ":analysis:analysis-api-standalone:analysis-api-fir-standalone-base",
-    ":analysis:decompiled:decompiler-to-psi",
-    ":analysis:decompiled:decompiler-to-stubs",
-    ":analysis:decompiled:decompiler-to-file-stubs",
-    ":analysis:decompiled:decompiler-js",
-    ":analysis:decompiled:decompiler-native",
+    ":analysis:analysis-api-standalone:analysis-api-standalone-fir",
+    ":analysis:decompiled:decompiler",
     ":analysis:decompiled:light-classes-for-decompiled",
     ":tools:ide-plugin-dependencies-validator"
 )
@@ -717,6 +757,7 @@ include(
     ":tools:binary-compatibility-validator",
     ":tools:jdk-api-validator",
     ":tools:kotlin-stdlib-gen",
+    ":tools:kotlin-documentation-model:analyzer",
 
     ":kotlin-test",
     ":kotlin-test:kotlin-test-js-it",
@@ -745,6 +786,8 @@ project(":tools").projectDir = File("$rootDir/libraries/tools")
 project(":tools:binary-compatibility-validator").projectDir = File("$rootDir/libraries/tools/binary-compatibility-validator")
 project(":tools:jdk-api-validator").projectDir = File("$rootDir/libraries/tools/jdk-api-validator")
 project(":tools:kotlin-stdlib-gen").projectDir = File("$rootDir/libraries/tools/kotlin-stdlib-gen")
+project(":tools:kotlin-documentation-model").projectDir = File("$rootDir/libraries/tools/kotlin-documentation-model")
+project(":tools:kotlin-documentation-model:analyzer").projectDir = File("$rootDir/libraries/tools/kotlin-documentation-model/analyzer")
 project(":tools:ide-plugin-dependencies-validator").projectDir = File("$rootDir/libraries/tools/ide-plugin-dependencies-validator")
 
 project(":kotlin-test").projectDir = File("$rootDir/libraries/kotlin.test")
@@ -768,7 +811,6 @@ project(":kotlin-preloader").projectDir = File("$rootDir/compiler/preloader")
 project(":kotlin-build-common").projectDir = File("$rootDir/build-common")
 project(":compiler:cli-base").projectDir = File("$rootDir/compiler/cli/cli-base")
 project(":compiler:cli-jvm").projectDir = File("$rootDir/compiler/cli/cli-jvm")
-project(":compiler:cli-jvm:javac-integration").projectDir = File("$rootDir/compiler/cli/cli-jvm/javac-integration")
 project(":compiler:cli-js").projectDir = File("$rootDir/compiler/cli/cli-js")
 project(":compiler:cli-metadata").projectDir = File("$rootDir/compiler/cli/cli-metadata")
 project(":compiler:cli-jklib").projectDir = File("$rootDir/compiler/cli/cli-jklib")
@@ -799,7 +841,6 @@ project(":compiler:ir.serialization.jvm").projectDir = File("$rootDir/compiler/i
 project(":compiler:ir.serialization.js").projectDir = File("$rootDir/compiler/ir/serialization.js")
 project(":compiler:ir.serialization.native").projectDir = File("$rootDir/compiler/ir/serialization.native")
 project(":compiler:ir.serialization.jklib").projectDir = File("$rootDir/compiler/ir/serialization.jklib")
-project(":compiler:ir.interpreter").projectDir = File("$rootDir/compiler/ir/ir.interpreter")
 project(":kotlin-util-io").projectDir = File("$rootDir/compiler/util-io")
 project(":kotlin-util-klib").projectDir = File("$rootDir/compiler/util-klib")
 project(":kotlin-util-klib-metadata").projectDir = File("$rootDir/compiler/util-klib-metadata")
@@ -827,21 +868,17 @@ project(":kotlin-parcelize-compiler").projectDir = File("$rootDir/prepare/parcel
 project(":kotlin-allopen-compiler-plugin").projectDir = File("$rootDir/plugins/allopen")
 project(":kotlin-allopen-compiler-plugin.embeddable").projectDir = File("$rootDir/plugins/allopen/allopen.embeddable")
 project(":kotlin-allopen-compiler-plugin.common").projectDir = File("$rootDir/plugins/allopen/allopen.common")
-project(":kotlin-allopen-compiler-plugin.k1").projectDir = File("$rootDir/plugins/allopen/allopen.k1")
 project(":kotlin-allopen-compiler-plugin.k2").projectDir = File("$rootDir/plugins/allopen/allopen.k2")
 project(":kotlin-allopen-compiler-plugin.cli").projectDir = File("$rootDir/plugins/allopen/allopen.cli")
 
 project(":kotlin-lombok-compiler-plugin").projectDir = File("$rootDir/plugins/lombok")
 project(":kotlin-lombok-compiler-plugin.embeddable").projectDir = File("$rootDir/plugins/lombok/lombok.embeddable")
 project(":kotlin-lombok-compiler-plugin.cli").projectDir = File("$rootDir/plugins/lombok/lombok.cli")
-project(":kotlin-lombok-compiler-plugin.k1").projectDir = File("$rootDir/plugins/lombok/lombok.k1")
 project(":kotlin-lombok-compiler-plugin.k2").projectDir = File("$rootDir/plugins/lombok/lombok.k2")
-project(":kotlin-lombok-compiler-plugin.common").projectDir = File("$rootDir/plugins/lombok/lombok.common")
 
 project(":kotlin-noarg-compiler-plugin").projectDir = File("$rootDir/plugins/noarg")
 project(":kotlin-noarg-compiler-plugin.embeddable").projectDir = File("$rootDir/plugins/noarg/noarg.embeddable")
 project(":kotlin-noarg-compiler-plugin.common").projectDir = File("$rootDir/plugins/noarg/noarg.common")
-project(":kotlin-noarg-compiler-plugin.k1").projectDir = File("$rootDir/plugins/noarg/noarg.k1")
 project(":kotlin-noarg-compiler-plugin.k2").projectDir = File("$rootDir/plugins/noarg/noarg.k2")
 project(":kotlin-noarg-compiler-plugin.backend").projectDir = File("$rootDir/plugins/noarg/noarg.backend")
 project(":kotlin-noarg-compiler-plugin.cli").projectDir = File("$rootDir/plugins/noarg/noarg.cli")
@@ -863,13 +900,11 @@ project(":kotlin-sam-with-receiver-compiler-plugin").projectDir = File("$rootDir
 project(":kotlin-sam-with-receiver-compiler-plugin.embeddable").projectDir =
     File("$rootDir/plugins/sam-with-receiver/sam-with-receiver.embeddable")
 project(":kotlin-sam-with-receiver-compiler-plugin.common").projectDir = File("$rootDir/plugins/sam-with-receiver/sam-with-receiver.common")
-project(":kotlin-sam-with-receiver-compiler-plugin.k1").projectDir = File("$rootDir/plugins/sam-with-receiver/sam-with-receiver.k1")
 project(":kotlin-sam-with-receiver-compiler-plugin.k2").projectDir = File("$rootDir/plugins/sam-with-receiver/sam-with-receiver.k2")
 project(":kotlin-sam-with-receiver-compiler-plugin.cli").projectDir = File("$rootDir/plugins/sam-with-receiver/sam-with-receiver.cli")
 
 project(":kotlin-assignment-compiler-plugin").projectDir = File("$rootDir/plugins/assign-plugin")
 project(":kotlin-assignment-compiler-plugin.common").projectDir = File("$rootDir/plugins/assign-plugin/assign-plugin.common")
-project(":kotlin-assignment-compiler-plugin.k1").projectDir = File("$rootDir/plugins/assign-plugin/assign-plugin.k1")
 project(":kotlin-assignment-compiler-plugin.k2").projectDir = File("$rootDir/plugins/assign-plugin/assign-plugin.k2")
 project(":kotlin-assignment-compiler-plugin.cli").projectDir = File("$rootDir/plugins/assign-plugin/assign-plugin.cli")
 project(":kotlin-assignment-compiler-plugin.embeddable").projectDir = File("$rootDir/plugins/assign-plugin/assign-plugin.embeddable")
@@ -883,6 +918,8 @@ project(":kotlin-gradle-compiler-types").projectDir = File("$rootDir/libraries/t
 project(":kotlin-gradle-plugin-api").projectDir = File("$rootDir/libraries/tools/kotlin-gradle-plugin-api")
 project(":kotlin-gradle-plugin-annotations").projectDir = File("$rootDir/libraries/tools/kotlin-gradle-plugin-annotations")
 project(":kotlin-gradle-plugin-idea").projectDir = File("$rootDir/libraries/tools/kotlin-gradle-plugin-idea")
+project(":kotlin-gradle-plugin-idea-browser-debug").projectDir =
+    File("$rootDir/libraries/tools/kotlin-gradle-plugin-idea-browser-debug")
 project(":kotlin-gradle-plugin-idea-proto").projectDir = File("$rootDir/libraries/tools/kotlin-gradle-plugin-idea-proto")
 project(":kotlin-gradle-plugin-idea-for-compatibility-tests").projectDir =
     File("$rootDir/libraries/tools/kotlin-gradle-plugin-idea-for-compatibility-tests")
@@ -896,6 +933,7 @@ project(":kotlin-gradle-plugin-test-utils-embeddable").projectDir =
     File("$rootDir/libraries/tools/kotlin-gradle-plugin-test-utils-embeddable")
 project(":kotlin-gradle-plugin-integration-tests").projectDir = File("$rootDir/libraries/tools/kotlin-gradle-plugin-integration-tests")
 project(":kotlin-gradle-plugins-bom").projectDir = File("$rootDir/libraries/tools/kotlin-gradle-plugins-bom")
+project(":kotlin-gradle-plugin-test-coverage").projectDir = File("$rootDir/libraries/tools/kotlin-gradle-plugin-test-coverage")
 project(":kotlin-privacy-manifests-plugin").projectDir = File("$rootDir/libraries/tools/kotlin-privacy-manifests-plugin")
 project(":gradle:android-test-fixes").projectDir = File("$rootDir/libraries/tools/gradle/android-test-fixes")
 project(":gradle:documentation").projectDir = File("$rootDir/libraries/tools/gradle/documentation")
@@ -945,6 +983,8 @@ project(":examples:scripting-jvm-simple-script-host").projectDir = File("$rootDi
 project(":examples:scripting-jvm-maven-deps").projectDir = File("$rootDir/libraries/examples/scripting/jvm-maven-deps/script")
 project(":examples:scripting-jvm-maven-deps-host").projectDir = File("$rootDir/libraries/examples/scripting/jvm-maven-deps/host")
 project(":examples:scripting-jvm-embeddable-host").projectDir = File("$rootDir/libraries/examples/scripting/jvm-embeddable-host")
+project(":examples:scripting-jsr223-daemon").projectDir = File("$rootDir/libraries/examples/scripting/jsr223-daemon")
+project(":examples:scripting-jsr223-bta").projectDir = File("$rootDir/libraries/examples/scripting/jsr223-bta")
 project(":libraries:kotlin-prepush-hook").projectDir = File("$rootDir/libraries/tools/kotlin-prepush-hook")
 project(":plugins:jvm-abi-gen").projectDir = File("$rootDir/plugins/jvm-abi-gen")
 project(":plugins:jvm-abi-gen-embeddable").projectDir = File("$rootDir/plugins/jvm-abi-gen/embeddable")
@@ -958,7 +998,6 @@ project(":kotlinx-serialization-compiler-plugin.embeddable").projectDir =
 project(":kotlinx-serialization-compiler-plugin.cli").projectDir = File("$rootDir/plugins/kotlinx-serialization/kotlinx-serialization.cli")
 project(":kotlinx-serialization-compiler-plugin.backend").projectDir =
     File("$rootDir/plugins/kotlinx-serialization/kotlinx-serialization.backend")
-project(":kotlinx-serialization-compiler-plugin.k1").projectDir = File("$rootDir/plugins/kotlinx-serialization/kotlinx-serialization.k1")
 project(":kotlinx-serialization-compiler-plugin.k2").projectDir = File("$rootDir/plugins/kotlinx-serialization/kotlinx-serialization.k2")
 project(":kotlinx-serialization-compiler-plugin.common").projectDir =
     File("$rootDir/plugins/kotlinx-serialization/kotlinx-serialization.common")
@@ -1040,5 +1079,3 @@ if (buildProperties.isKotlinNativeEnabled.get()) {
     include(":native:native.tests:cli-tests")
     include(":kotlin-native:tools:minidump-analyzer")
 }
-
-include("compiler:test-security-manager")

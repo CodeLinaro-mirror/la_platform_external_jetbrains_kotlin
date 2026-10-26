@@ -1,5 +1,5 @@
 /*
- * Copyright 2010-2025 JetBrains s.r.o. and Kotlin Programming Language contributors.
+ * Copyright 2010-2026 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Use of this source code is governed by the Apache 2.0 license that can be found in the license/LICENSE.txt file.
  */
 
@@ -9,13 +9,11 @@ import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaImplementationDetail
 import org.jetbrains.kotlin.analysis.api.contracts.description.booleans.KaContractBooleanExpression
 import org.jetbrains.kotlin.analysis.api.lifetime.KaLifetimeOwner
-import org.jetbrains.kotlin.contracts.description.EventOccurrencesRange
 
 /**
  * Represents [kotlin.contracts.Effect].
  */
 @KaExperimentalApi
-@OptIn(KaImplementationDetail::class)
 public sealed interface KaContractEffectDeclaration : KaLifetimeOwner
 
 /**
@@ -25,9 +23,6 @@ public sealed interface KaContractEffectDeclaration : KaLifetimeOwner
 @SubclassOptInRequired(KaImplementationDetail::class)
 public interface KaContractCallsInPlaceContractEffectDeclaration : KaContractEffectDeclaration {
     public val valueParameterReference: KaContractParameterValue
-
-    @Deprecated("Use 'invocationKind' instead", level = DeprecationLevel.HIDDEN)
-    public val occurrencesRange: EventOccurrencesRange
 
     /**
      * Describes how many times the [valueParameterReference] is invoked by a function.
@@ -87,6 +82,15 @@ public interface KaContractHoldsInEffectDeclaration : KaContractEffectDeclaratio
 @KaExperimentalApi
 @SubclassOptInRequired(KaImplementationDetail::class)
 public interface KaContractReturnsResultOfEffectDeclaration : KaContractEffectDeclaration {
+    public val valueParameterReference: KaContractParameterValue
+}
+
+/**
+ * Represents [kotlin.contracts.ContractBuilder.returnsParameter].
+ */
+@KaExperimentalApi
+@SubclassOptInRequired(KaImplementationDetail::class)
+public interface KaContractReturnsParameterEffectDeclaration : KaContractEffectDeclaration {
     public val valueParameterReference: KaContractParameterValue
 }
 

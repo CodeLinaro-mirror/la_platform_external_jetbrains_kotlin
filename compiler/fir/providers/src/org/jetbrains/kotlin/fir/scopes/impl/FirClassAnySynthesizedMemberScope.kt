@@ -6,10 +6,10 @@
 package org.jetbrains.kotlin.fir.scopes.impl
 
 import org.jetbrains.kotlin.KtFakeSourceElementKind
+import org.jetbrains.kotlin.config.LanguageFeature
 import org.jetbrains.kotlin.descriptors.EffectiveVisibility
 import org.jetbrains.kotlin.descriptors.Modality
 import org.jetbrains.kotlin.descriptors.Visibilities
-import org.jetbrains.kotlin.fakeElement
 import org.jetbrains.kotlin.fir.FirSession
 import org.jetbrains.kotlin.fir.FirSessionComponent
 import org.jetbrains.kotlin.fir.caches.FirCache
@@ -21,9 +21,10 @@ import org.jetbrains.kotlin.fir.declarations.builder.FirNamedFunctionBuilder
 import org.jetbrains.kotlin.fir.declarations.builder.buildNamedFunction
 import org.jetbrains.kotlin.fir.declarations.builder.buildValueParameter
 import org.jetbrains.kotlin.fir.declarations.impl.FirResolvedDeclarationStatusImpl
+import org.jetbrains.kotlin.fir.declarations.utils.equalityBoundType
 import org.jetbrains.kotlin.fir.declarations.utils.isData
-import org.jetbrains.kotlin.fir.declarations.utils.isExtension
 import org.jetbrains.kotlin.fir.declarations.utils.isInlineOrValue
+import org.jetbrains.kotlin.fir.languageVersionSettings
 import org.jetbrains.kotlin.fir.render
 import org.jetbrains.kotlin.fir.resolve.ScopeSession
 import org.jetbrains.kotlin.fir.resolve.defaultType
@@ -35,6 +36,7 @@ import org.jetbrains.kotlin.fir.scopes.scopeForSupertype
 import org.jetbrains.kotlin.fir.symbols.impl.*
 import org.jetbrains.kotlin.fir.symbols.lazyResolveToPhase
 import org.jetbrains.kotlin.fir.types.ConeClassLikeLookupTag
+import org.jetbrains.kotlin.fir.types.constructStarProjectedType
 import org.jetbrains.kotlin.fir.types.impl.FirImplicitBooleanTypeRef
 import org.jetbrains.kotlin.fir.types.impl.FirImplicitIntTypeRef
 import org.jetbrains.kotlin.fir.types.impl.FirImplicitNullableAnyTypeRef
@@ -57,7 +59,7 @@ class FirClassAnySynthesizedMemberScope(
     private val originForFunctions = when {
         klass.isData -> FirDeclarationOrigin.Synthetic.DataClassMember
         klass.isFullValueClass -> FirDeclarationOrigin.Synthetic.FullValueClassMember
-        klass.isInlineOrValue -> FirDeclarationOrigin.Synthetic.BasicValueClassMember
+        klass.isInlineOrValue -> FirDeclarationOrigin.Synthetic.InlineClassMember
         else -> error("This scope should not be created for non-data and non-value class. ${klass.render()}")
     }
     private val lookupTag = klass.symbol.toLookupTag()
@@ -120,9 +122,8 @@ class FirClassAnySynthesizedMemberScope(
 
     private fun FirNamedFunctionSymbol.matchesSomeAnyMember(name: Name): Boolean {
         return when (name) {
-            OperatorNameConventions.HASH_CODE, OperatorNameConventions.TO_STRING -> {
-                valueParameterSymbols.isEmpty() && !isExtension && fir.contextParameters.isEmpty()
-            }
+            OperatorNameConventions.HASH_CODE -> isHashCode()
+            OperatorNameConventions.TO_STRING -> isToString()
             else -> {
                 lazyResolveToPhase(FirResolvePhase.TYPES)
                 isEquals(session)
@@ -156,12 +157,17 @@ class FirClassAnySynthesizedMemberScope(
                     this.name = Name.identifier("other")
                     origin = originForFunctions
                     moduleData = baseModuleData
+                    resolvePhase = FirResolvePhase.BODY_RESOLVE
                     this.returnTypeRef = FirImplicitNullableAnyTypeRef(null)
                     this.symbol = FirValueParameterSymbol()
                     containingDeclarationSymbol = this@buildNamedFunction.symbol
                     isCrossinline = false
                     isNoinline = false
                     isVararg = false
+                }.apply {
+                    if (session.languageVersionSettings.supportsFeature(LanguageFeature.StrictEquals)) {
+                        equalityBoundType = klass.symbol.constructStarProjectedType()
+                    }
                 }
             )
         }

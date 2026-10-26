@@ -1,5 +1,5 @@
-// RUN_PIPELINE_TILL: BACKEND
-// LANGUAGE: +CompanionBlocksAndExtensions +ContextSensitiveResolutionUsingExpectedType
+// RUN_PIPELINE_TILL: CODEGEN
+// LANGUAGE: +CompanionBlocks +CompanionExtensions +ContextSensitiveResolutionUsingExpectedType
 
 class C {
     companion {

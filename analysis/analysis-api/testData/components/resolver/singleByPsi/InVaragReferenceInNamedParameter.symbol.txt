@@ -1,7 +1,8 @@
 KtNameReferenceExpression(87,88): 'a'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       vararg a: test.A
     ]

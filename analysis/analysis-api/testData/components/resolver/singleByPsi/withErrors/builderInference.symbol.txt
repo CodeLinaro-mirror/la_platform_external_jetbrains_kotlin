@@ -1,7 +1,8 @@
 KtNameReferenceExpression(248,251): 'add'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Target.add(<dispatch receiver>: test.Target<T>, t: T): kotlin.Unit
     ]

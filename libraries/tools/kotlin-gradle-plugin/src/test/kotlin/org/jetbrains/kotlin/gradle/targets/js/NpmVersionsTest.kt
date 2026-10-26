@@ -8,6 +8,8 @@ package org.jetbrains.kotlin.gradle.targets.js
 import org.jetbrains.kotlin.gradle.testing.prettyPrinted
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertAll
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
 class NpmVersionsTest {
@@ -37,6 +39,8 @@ class NpmVersionsTest {
                 "kotlin-web-helpers",
                 "mini-css-extract-plugin",
                 "mocha",
+                "playwright",
+                "playwright-core",
                 "sass",
                 "sass-loader",
                 "source-map-loader",
@@ -62,5 +66,25 @@ class NpmVersionsTest {
         val karmaVersion = NpmVersions().karma.version
         val expectedPrefix = "github:Kotlin/karma#"
         assertTrue(karmaVersion.startsWith(expectedPrefix), "Karma version should start with $expectedPrefix, but was $karmaVersion")
+    }
+
+    @Test
+    fun `verify all dependencies have a requested version`() {
+        val npmVersions = NpmVersions()
+        assertAll(
+            npmVersions.allDependencies.map {
+                { assertContains(npmVersions.requestedVersions, it) }
+            }
+        )
+    }
+
+    @Test
+    fun `verify playwright and playwright-core versions are aligned`() {
+        val npmVersions = NpmVersions()
+        assertEquals(
+            npmVersions.playwright.version,
+            npmVersions.playwrightCore.version,
+            "Playwright and Playwright Core versions should be aligned"
+        )
     }
 }

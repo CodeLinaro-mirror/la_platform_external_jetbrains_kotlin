@@ -9,7 +9,10 @@ package org.jetbrains.kotlin.scripting.compiler.plugin.irLowerings
 
 import org.jetbrains.kotlin.backend.common.ModuleLoweringPass
 import org.jetbrains.kotlin.backend.common.extensions.IrPluginContext
+import org.jetbrains.kotlin.backend.jvm.classNameOverride
+import org.jetbrains.kotlin.backend.jvm.createJvmFileFacadeClass
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
+import org.jetbrains.kotlin.ir.IrElement
 import org.jetbrains.kotlin.ir.IrStatement
 import org.jetbrains.kotlin.ir.UNDEFINED_OFFSET
 import org.jetbrains.kotlin.ir.builders.declarations.addField
@@ -27,10 +30,16 @@ import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.classFqName
 import org.jetbrains.kotlin.ir.types.typeWith
 import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.ir.visitors.IrVisitorVoid
+import org.jetbrains.kotlin.ir.visitors.acceptChildrenVoid
+import org.jetbrains.kotlin.ir.visitors.acceptVoid
+import org.jetbrains.kotlin.load.kotlin.FacadeClassSource
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.renderer.DescriptorRenderer
+import org.jetbrains.kotlin.scripting.compiler.plugin.impl.REPL_SNIPPET_ARTIFACT_PLUGIN_ID
+import kotlin.script.experimental.jvm.REPL_SNIPPET_EVAL_FUN_NAME_STRING
 
-val REPL_SNIPPET_EVAL_FUN_NAME = Name.identifier("\$\$eval")
+val REPL_SNIPPET_EVAL_FUN_NAME = Name.identifier(REPL_SNIPPET_EVAL_FUN_NAME_STRING)
 val REPL_SNIPPET_RESULT_PROP_NAME = Name.identifier("\$\$result")
 
 internal class ReplSnippetsToClassesLowering(val context: IrPluginContext) : ModuleLoweringPass {
@@ -47,6 +56,17 @@ internal class ReplSnippetsToClassesLowering(val context: IrPluginContext) : Mod
         snippets.sortBy { it.name }
         for (irSnippet in snippets) {
             finalizeReplSnippetClass(irSnippet, symbolRemapper)
+        }
+
+        // Patch IrExternalPackageFragment parents on external Kotlin top-level callees referenced from
+        // each snippet's `$$eval` body. Mirrors the K2 JVM `ExternalPackageParentPatcherLowering`, but
+        // runs eagerly on the snippet's `targetClass` so that the JVM codegen's
+        // `require(callee.parent is IrClass)` check at `ExpressionCodegen.visitCall` does not fail
+        // when a snippet references e.g. a classpath-loaded Kotlin top-level `val`/`fun` or an
+        // `@InlineOnly` stdlib operator.
+        for (irSnippet in snippets) {
+            val irSnippetClass = irSnippet.targetClass?.owner ?: continue
+            irSnippetClass.acceptVoid(ReplSnippetExternalPackageParentPatcher())
         }
     }
 
@@ -134,6 +154,17 @@ internal class ReplSnippetsToClassesLowering(val context: IrPluginContext) : Mod
 
         // TODO: find out what problems could arise from copying annotations applicable to file only (KT-74176)
         irSnippetClass.annotations += (irSnippetClass.parent as IrFile).annotations
+
+        addSnippetArtifactMetadata(irSnippet, irSnippetClass)
+    }
+
+    private fun addSnippetArtifactMetadata(irSnippet: IrReplSnippet, irSnippetClass: IrClass) {
+        val artifactBytes = irSnippet.replSnippetArtifactMetadataAttr ?: return
+        context.metadataDeclarationRegistrar.addCustomMetadataExtension(
+            irSnippetClass,
+            REPL_SNIPPET_ARTIFACT_PLUGIN_ID,
+            artifactBytes,
+        )
     }
 }
 
@@ -175,7 +206,7 @@ private class ReplSnippetAccessCallsGenerator(
         irSnippetClassFromState: IrClassSymbol,
         startOffset: Int,
         endOffset: Int,
-    ): IrExpression? {
+    ): IrExpression {
         val getSnippetCall = IrCallImpl(startOffset, endOffset, mapGet.returnType, mapGet.symbol).apply {
             arguments[0] =
                 IrGetObjectValueImpl(
@@ -221,15 +252,40 @@ private class ReplSnippetToClassTransformer(
     override fun visitMemberAccess(expression: IrMemberAccessExpression<*>, data: ScriptLikeToClassTransformerContext): IrExpression {
         val declaration = expression.symbol.owner as? IrDeclaration
         if (declaration != null && declaration in irSnippet.declarationsFromOtherSnippets) {
-            expression.dispatchReceiver = accessCallsGenerator.createAccessToSnippet(
-                (declaration.parent as IrClass).symbol,
-                expression.startOffset, expression.endOffset
-            )
+            expression.dispatchReceiver = declaration.toSnippetReceiverAccess(expression)
             expression.transformChildren(this, data)
             return expression
         }
         return super.visitMemberAccess(expression, data)
     }
+
+    override fun visitRichCallableReference(
+        expression: IrRichCallableReference<*>,
+        data: ScriptLikeToClassTransformerContext,
+    ): IrExpression {
+        val declaration = expression.reflectionTargetSymbol?.owner as? IrDeclaration
+        if (declaration != null && declaration in irSnippet.declarationsFromOtherSnippets) {
+            val function = when (declaration) {
+                is IrProperty -> declaration.getter
+                is IrFunction -> declaration
+                else -> null
+            }
+            val contextCount = function?.parameters?.count { it.kind == IrParameterKind.Context } ?: 0
+            expression.boundValues[contextCount] = declaration.toSnippetReceiverAccess(expression)
+            expression.transformChildren(this, data)
+            return expression
+        }
+
+        return super.visitRichCallableReference(expression, data)
+    }
+
+    private fun IrDeclaration.toSnippetReceiverAccess(expression: IrElement): IrExpression {
+        return accessCallsGenerator.createAccessToSnippet(
+            (parent as IrClass).symbol,
+            expression.startOffset, expression.endOffset
+        )
+    }
+
 
     override fun visitClass(declaration: IrClass, data: ScriptLikeToClassTransformerContext): IrClass {
         declaration.updateVisibilityToPublicIfNeeded()
@@ -274,3 +330,61 @@ private fun makeImplicitReceiversFieldsWithParameters(
             isFinal = true
         } to param
     }
+
+/**
+ * Patches the parent of external Kotlin top-level callables referenced from a snippet's body so that
+ * `ExpressionCodegen.visitCall` does not fail the `require(callee.parent is IrClass)` check.
+ *
+ * Mirrors `org.jetbrains.kotlin.backend.jvm.lower.ExternalPackageParentPatcherLowering` (K2 JVM
+ * file-class facade patching), but runs eagerly as part of REPL snippet-to-class lowering so the
+ * snippet body's IR is rewritten before any later JVM lowering observes the
+ * `IrExternalPackageFragment` parent.
+ *
+ * The patcher only fires for callees that:
+ *  - implement [IrMemberWithContainerSource]; and
+ *  - have a [FacadeClassSource] container; and
+ *  - currently have an [IrExternalPackageFragment] parent.
+ *
+ * The facade name is taken from the deserialized source's `className` / `facadeClassName`, so the
+ * resulting JVM bytecode references the real `*Kt` (or multifile facade) class on the classpath.
+ */
+private class ReplSnippetExternalPackageParentPatcher : IrVisitorVoid() {
+    override fun visitElement(element: IrElement) {
+        element.acceptChildrenVoid(this)
+    }
+
+    override fun visitMemberAccess(expression: IrMemberAccessExpression<*>) {
+        visitElement(expression)
+        val callee = expression.symbol.owner as? IrMemberWithContainerSource ?: return
+        if (callee.parent is IrExternalPackageFragment) {
+            val parentClass = generateOrGetFacadeClass(callee) ?: return
+            parentClass.parent = callee.parent
+            callee.parent = parentClass
+            when (callee) {
+                is IrProperty -> handleProperty(callee, parentClass)
+                is IrSimpleFunction -> callee.correspondingPropertySymbol?.owner?.let { handleProperty(it, parentClass) }
+            }
+        }
+    }
+
+    private fun generateOrGetFacadeClass(declaration: IrMemberWithContainerSource): IrClass? {
+        val deserializedSource = declaration.containerSource ?: return null
+        if (deserializedSource !is FacadeClassSource) return null
+        val facadeName = deserializedSource.facadeClassName ?: deserializedSource.className
+        return createJvmFileFacadeClass(
+            if (deserializedSource.facadeClassName != null) IrDeclarationOrigin.JVM_MULTIFILE_CLASS else IrDeclarationOrigin.FILE_CLASS,
+            facadeName.fqNameForTopLevelClassMaybeWithDollars.shortName(),
+            deserializedSource,
+        ).also {
+            it.createThisReceiverParameter()
+            it.classNameOverride = facadeName
+        }
+    }
+
+    private fun handleProperty(property: IrProperty, newParent: IrClass) {
+        property.parent = newParent
+        property.getter?.parent = newParent
+        property.setter?.parent = newParent
+        property.backingField?.parent = newParent
+    }
+}

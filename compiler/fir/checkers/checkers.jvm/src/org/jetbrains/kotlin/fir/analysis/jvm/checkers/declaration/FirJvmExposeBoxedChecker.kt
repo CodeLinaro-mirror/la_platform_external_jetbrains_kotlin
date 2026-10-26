@@ -6,6 +6,8 @@
 package org.jetbrains.kotlin.fir.analysis.jvm.checkers.declaration
 
 
+import org.jetbrains.kotlin.descriptors.EffectiveVisibility
+import org.jetbrains.kotlin.descriptors.Visibilities
 import org.jetbrains.kotlin.diagnostics.DiagnosticReporter
 import org.jetbrains.kotlin.diagnostics.reportOn
 import org.jetbrains.kotlin.fir.FirSession
@@ -22,11 +24,14 @@ import org.jetbrains.kotlin.fir.expressions.FirExpression
 import org.jetbrains.kotlin.fir.expressions.FirLiteralExpression
 import org.jetbrains.kotlin.fir.java.findJvmNameValue
 import org.jetbrains.kotlin.fir.propertyIfAccessor
+import org.jetbrains.kotlin.fir.resolve.getContainingClass
+import org.jetbrains.kotlin.fir.resolve.getContainingDeclaration
 import org.jetbrains.kotlin.fir.resolve.toRegularClassSymbol
 import org.jetbrains.kotlin.fir.types.FirTypeRef
 import org.jetbrains.kotlin.fir.types.toRegularClassSymbol
 import org.jetbrains.kotlin.name.JvmStandardClassIds
 import org.jetbrains.kotlin.name.Name
+import org.jetbrains.kotlin.resolve.jvm.isValidJavaIdentifier
 
 object FirJvmExposeBoxedChecker : FirBasicDeclarationChecker(MppCheckerKind.Common) {
     override val platformSpecificCheckerEnabledInMetadataCompilation: Boolean
@@ -55,8 +60,12 @@ object FirJvmExposeBoxedChecker : FirBasicDeclarationChecker(MppCheckerKind.Comm
             }
 
             val value = (name as? FirLiteralExpression)?.value as? String
-            if (value != null && !Name.isValidIdentifier(value)) {
-                reporter.reportOn(name.source, FirJvmErrors.ILLEGAL_JVM_NAME)
+            if (value != null) {
+                if (!Name.isValidIdentifier(value)) {
+                    reporter.reportOn(name.source, FirJvmErrors.ILLEGAL_JVM_NAME)
+                } else if (!isValidJavaIdentifier(value)) {
+                    reporter.reportOn(name.source, FirJvmErrors.JVM_EXPOSE_BOXED_NAME_IS_NOT_JAVA_IDENTIFIER, value)
+                }
             }
 
             if (declaration is FirFunction && declaration.nameOrSpecialName.asString() == value) {
@@ -64,13 +73,23 @@ object FirJvmExposeBoxedChecker : FirBasicDeclarationChecker(MppCheckerKind.Comm
             }
         }
 
-        if (declaration is FirClass && declaration.isInterface) {
-            reporter.reportOn(jvmExposeBoxedAnnotation.source, FirJvmErrors.JVM_EXPOSE_BOXED_CANNOT_EXPOSE_OPEN_ABSTRACT)
+        if (declaration is FirClass) {
+            if (declaration.isInterface) {
+                reporter.reportOn(jvmExposeBoxedAnnotation.source, FirJvmErrors.JVM_EXPOSE_BOXED_CANNOT_EXPOSE_OPEN_ABSTRACT)
+            }
+
+            if (declaration.effectiveVisibility.privateApi) {
+                reporter.reportOn(jvmExposeBoxedAnnotation.source, FirJvmErrors.JVM_EXPOSE_BOXED_CANNOT_EXPOSE_PRIVATE)
+            }
         }
 
         if (declaration is FirCallableDeclaration) {
             if (!declaration.isWithInlineClass(context.session)) {
-                reporter.reportOn(jvmExposeBoxedAnnotation.source, FirJvmErrors.USELESS_JVM_EXPOSE_BOXED)
+                reporter.reportOn(
+                    jvmExposeBoxedAnnotation.source,
+                    if (name == null || declaration.cannotRename()) FirJvmErrors.USELESS_JVM_EXPOSE_BOXED
+                    else FirJvmErrors.JVM_EXPOSE_BOXED_CAN_BE_REPLACED_WITH_JVM_NAME
+                )
             } else if (name == null && !declaration.isMangledOrWithResult(context.session)) {
                 if (declaration is FirFunction) {
                     reporter.reportOn(jvmExposeBoxedAnnotation.source, FirJvmErrors.JVM_EXPOSE_BOXED_REQUIRES_NAME)
@@ -99,6 +118,17 @@ object FirJvmExposeBoxedChecker : FirBasicDeclarationChecker(MppCheckerKind.Comm
 
             if (declaration.isLocalDeclaredInBlock) {
                 reporter.reportOn(jvmExposeBoxedAnnotation.source, FirJvmErrors.JVM_EXPOSE_BOXED_CANNOT_EXPOSE_LOCALS)
+            }
+
+            if (declaration.effectiveVisibility.privateApi) {
+                reporter.reportOn(jvmExposeBoxedAnnotation.source, FirJvmErrors.JVM_EXPOSE_BOXED_CANNOT_EXPOSE_PRIVATE)
+            }
+
+            if (declaration is FirConstructor && declaration.isFromSealedClass) {
+                reporter.reportOn(
+                    jvmExposeBoxedAnnotation.source,
+                    FirJvmErrors.JVM_EXPOSE_BOXED_CANNOT_EXPOSE_SEALED_CONSTRUCTOR
+                )
             }
         }
     }
@@ -137,19 +167,19 @@ object FirJvmExposeBoxedChecker : FirBasicDeclarationChecker(MppCheckerKind.Comm
 
     // If the inline class is not return type, it is safe to name both boxed and unboxed versions the same.
     private fun FirCallableDeclaration.canBeOverloadedByExposed(session: FirSession): Boolean {
-        if (receiverParameter?.typeRef?.isInline(session) == true) return true
-        if (contextParameters.any { it.returnTypeRef.isInline(session) }) return true
+        if (propertyIfAccessor.receiverParameter?.typeRef?.isInline(session) == true) return true
+        if (propertyIfAccessor.contextParameters.any { it.returnTypeRef.isInline(session) }) return true
         if (this is FirFunction && valueParameters.any { it.returnTypeRef.isInline(session) }) return true
         // Check dispatch receiver as well - we use `-impl` suffix for them
         if (this !is FirConstructor) {
             val containingClass = containingClassLookupTag()?.toRegularClassSymbol(session)
-            return containingClass?.isBasicValueClass == true
+            return containingClass?.isInlineClass == true
         }
         return false
     }
 
     private fun FirTypeRef.isInline(session: FirSession): Boolean {
         val classSymbol = toRegularClassSymbol(session) ?: return false
-        return classSymbol.isBasicValueClass
+        return classSymbol.isInlineClass
     }
 }

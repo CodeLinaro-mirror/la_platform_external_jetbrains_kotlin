@@ -1,5 +1,5 @@
-// RUN_PIPELINE_TILL: BACKEND
-// LANGUAGE: +CompanionBlocksAndExtensions
+// RUN_PIPELINE_TILL: CODEGEN
+// LANGUAGE: +CompanionBlocks +CompanionExtensions
 // WITH_STDLIB
 companion val String.foo = 1
 companion const val String.bar = 1

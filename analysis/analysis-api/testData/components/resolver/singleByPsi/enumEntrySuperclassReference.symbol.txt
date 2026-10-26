@@ -1,7 +1,8 @@
 KtEnumEntrySuperclassReferenceExpression(127,127): ''
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /EnumWithConstructor
     ]

@@ -423,6 +423,12 @@ public class FirIdeNormalAnalysisSourceLikeModuleSymbolByPsiTestGenerated extend
   }
 
   @Test
+  @TestMetadata("jvmExposeBoxedInternalDeclarations.kt")
+  public void testJvmExposeBoxedInternalDeclarations() {
+    run("jvmExposeBoxedInternalDeclarations.kt");
+  }
+
+  @Test
   @TestMetadata("jvmField.kt")
   public void testJvmField() {
     run("jvmField.kt");
@@ -630,6 +636,24 @@ public class FirIdeNormalAnalysisSourceLikeModuleSymbolByPsiTestGenerated extend
   @TestMetadata("typeParametersStressTest.kt")
   public void testTypeParametersStressTest() {
     run("typeParametersStressTest.kt");
+  }
+
+  @Test
+  @TestMetadata("valueClassAsContextParameter.kt")
+  public void testValueClassAsContextParameter() {
+    run("valueClassAsContextParameter.kt");
+  }
+
+  @Test
+  @TestMetadata("valueClassInSignature.kt")
+  public void testValueClassInSignature() {
+    run("valueClassInSignature.kt");
+  }
+
+  @Test
+  @TestMetadata("valueClassMembers.kt")
+  public void testValueClassMembers() {
+    run("valueClassMembers.kt");
   }
 
   @Test

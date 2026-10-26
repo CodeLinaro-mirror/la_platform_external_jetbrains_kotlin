@@ -1,7 +1,8 @@
 KtNameReferenceExpression(75,78): 'bar'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       kotlin/pckg/bar(): kotlin.Unit
     ]

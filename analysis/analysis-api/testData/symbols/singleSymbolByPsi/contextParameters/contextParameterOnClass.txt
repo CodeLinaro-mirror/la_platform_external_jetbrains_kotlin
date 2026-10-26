@@ -1,6 +1,8 @@
 KaContextParameterSymbol:
+  anchorPsi: KtParameter
   annotations: []
   callableId: null
+  contextParameters: []
   contextReceivers: []
   isActual: false
   isCompanion: false
@@ -13,6 +15,8 @@ KaContextParameterSymbol:
   modality: FINAL
   name: parameter2
   origin: SOURCE
+  psi: KtParameter
+  realPsi: KtParameter
   receiverParameter: null
   returnType: KaUsualClassType:
     annotations: []
@@ -23,6 +27,7 @@ KaContextParameterSymbol:
         type: kotlin/Int
     ]
     type: kotlin/collections/List<kotlin/Int>
+  typeParameters: []
   visibility: PUBLIC
   getContainingFileSymbol: KaFileSymbol(contextParameterOnClass.kt)
   getContainingJvmClassName: null

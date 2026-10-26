@@ -76,6 +76,7 @@ inline val FirRegularClassSymbol.canHaveAbstractDeclaration: Boolean
 
 inline val FirRegularClass.isCompanion: Boolean get() = status.isCompanion
 inline val FirRegularClass.isData: Boolean get() = status.isData
+inline val FirRegularClass.isRichError: Boolean get() = status.isRichError
 
 inline val FirFunction.hasBody: Boolean get() = body != null
 
@@ -85,4 +86,4 @@ val FirCallableDeclaration.isCompanionBlockMember: Boolean
     get() = isStatic && containingClassForStaticMemberAttr != null
 
 val FirCallableDeclaration.isCompanionExtension: Boolean
-    get() = isStatic && receiverParameter != null
+    get() = isStatic && containingClassForStaticMemberAttr == null && receiverParameter != null

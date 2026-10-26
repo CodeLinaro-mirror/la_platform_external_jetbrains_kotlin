@@ -6,7 +6,7 @@
 package org.jetbrains.kotlin.fir.resolve.substitution
 
 import org.jetbrains.kotlin.fir.types.*
-import org.jetbrains.kotlin.fir.types.impl.ConeClassLikeTypeImpl
+import org.jetbrains.kotlin.fir.types.ConeClassLikeTypeImpl
 import org.jetbrains.kotlin.fir.utils.exceptions.withConeTypeEntry
 import org.jetbrains.kotlin.utils.addToStdlib.runIf
 import org.jetbrains.kotlin.utils.exceptions.errorWithAttachment
@@ -52,7 +52,7 @@ abstract class AbstractConeSubstitutor(protected val typeContext: ConeTypeContex
             substitutedType?.attributes?.add(it) ?: it
         }
 
-        return if (substitutedType != null || substitutedAttributes != null) {
+        return runIf(substitutedType != null || substitutedAttributes != null) {
             var result = substitutedType ?: type
 
             if (substitutedAttributes != null) {
@@ -60,21 +60,20 @@ abstract class AbstractConeSubstitutor(protected val typeContext: ConeTypeContex
             }
 
             result
-        } else {
-            null
         }
     }
 
     private fun ConeKotlinType.substituteRecursive(): ConeKotlinType? {
         return when (this) {
             is ConeClassLikeType -> this.substituteArguments()
-            is ConeLookupTagBasedType, is ConeTypeVariableType -> null
+            is ConeTypeParameterType, is ConeTypeVariableType -> null
             is ConeFlexibleType -> this.mapTypesOrNull(typeContext) { substituteOrNull(it) }
             is ConeCapturedType -> this.substitute(::substituteOrNull)
             is ConeDefinitelyNotNullType -> this.substituteOriginal()
             is ConeIntersectionType -> this.substituteIntersectedTypes()
             is ConeStubType -> null
             is ConeIntegerLiteralType -> null
+            is ConeUnionType -> this.substituteUnionType()
         }
     }
 
@@ -91,6 +90,22 @@ abstract class AbstractConeSubstitutor(protected val typeContext: ConeTypeContex
         if (!somethingIsSubstituted && substitutedUpperBound == null) return null
 
         return ConeTypeIntersector.intersectTypes(typeContext, substitutedTypes, substitutedUpperBound ?: upperBoundForApproximation)
+    }
+
+    private fun ConeUnionType.substituteUnionType(): ConeKotlinType? {
+        var somethingIsSubstituted = false
+        val substitutedPrimaryType = substituteOrNull(primaryType)?.also { somethingIsSubstituted = true }
+            ?: primaryType
+
+        val substitutedRichErrorTypes = richErrorTypes.map {
+            substituteOrNull(it)?.also {
+                somethingIsSubstituted = true
+            } ?: it
+        }
+
+        if (!somethingIsSubstituted) return null
+
+        return ConeTypeUnifier.unify(substitutedPrimaryType, substitutedRichErrorTypes, attributes, typeContext)
     }
 
     protected fun ConeDefinitelyNotNullType.substituteOriginal(): ConeKotlinType? {

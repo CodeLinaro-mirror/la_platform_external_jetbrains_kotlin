@@ -31,7 +31,6 @@ internal val KotlinCreateNativeCompileTasksSideEffect = KotlinCompilationSideEff
     val project = compilation.project
     val extension = project.topLevelExtension
     val compilationInfo = KotlinCompilationInfo(compilation)
-    val isMetadataCompilation = compilationInfo.compilation is KotlinMetadataCompilation<*>
     val crossCompilationSharedData = compilation.crossCompilationSharedData
 
     val kotlinNativeCompile = project.registerTask<KotlinNativeCompile>(
@@ -46,11 +45,11 @@ internal val KotlinCreateNativeCompileTasksSideEffect = KotlinCompilationSideEff
             compilation.crossCompilationOnCurrentHostSupported
         }
 
-        task.onlyIf("Cross compilation should be supported on host") {
+        task.onlyIf("Compilation of target '${compilationInfo.targetDisambiguationClassifier}' is supported on this host") {
             enabledOnCurrentHost.get()
         }
 
-        task.onlyIf("Cross compilation should be possible with project dependencies") {
+        task.onlyIf("Cross-compilation of target '${compilationInfo.targetDisambiguationClassifier}' with project dependencies is supported on this host") {
             crossCompilationSharedData.dataForAllDependencies.all { it.crossCompilationSupported }
         }
 
@@ -82,8 +81,6 @@ internal val KotlinCreateNativeCompileTasksSideEffect = KotlinCompilationSideEff
         task.kotlinCompilerArgumentsLogLevel
             .value(project.kotlinPropertiesProvider.kotlinCompilerArgumentsLogLevel)
             .finalizeValueOnRead()
-        // for metadata tasks we should always provide unpackaged klib
-        task.produceUnpackagedKlib.set(isMetadataCompilation || project.kotlinPropertiesProvider.useNonPackedKlibs)
         task.separateKmpCompilation.convention(project.kotlinPropertiesProvider.separateKmpCompilation)
     }
 

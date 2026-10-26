@@ -6,6 +6,7 @@
 package kotlin.reflect.jvm.internal.types
 
 import org.jetbrains.kotlin.builtins.functions.AllowedToUsedOnlyInK1
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.types.TypeCheckerState
 import org.jetbrains.kotlin.types.isError
 import org.jetbrains.kotlin.types.model.*
@@ -196,6 +197,7 @@ object ReflectTypeSystemContext : TypeSystemContext {
             is KClass<*> -> supertypes.map { it as KotlinTypeMarker }
             is KTypeParameter -> upperBounds.map { it as KotlinTypeMarker }
             is CapturedKTypeConstructor -> supertypes.map { it as KotlinTypeMarker }
+            is ErrorTypeParameter -> emptyList()
             else -> error("Unsupported type constructor: $this (${this::class.java.name})")
         }
     }
@@ -289,7 +291,7 @@ object ReflectTypeSystemContext : TypeSystemContext {
     }
 
     override fun captureFromArguments(type: RigidTypeMarker, status: CaptureStatus): RigidTypeMarker? {
-        return captureKTypeFromArguments(type as KType) as AbstractKType?
+        return captureKTypeFromArguments(type as AbstractKType)
     }
 
     override fun captureFromExpression(type: KotlinTypeMarker): KotlinTypeMarker? {
@@ -300,8 +302,22 @@ object ReflectTypeSystemContext : TypeSystemContext {
         return this as TypeArgumentListMarker
     }
 
+    override fun TypeConstructorMarker.isClassWithId(classId: ClassId): Boolean {
+        shouldNotBeCalled()
+    }
+
     override fun TypeConstructorMarker.isAnyConstructor(): Boolean {
         return this == Any::class
+    }
+
+    override fun TypeConstructorMarker.isNonErrorConstructor(): Boolean {
+        // TODO(KT-89093) proper implementation
+        return false
+    }
+
+    override fun TypeConstructorMarker.isRichErrorConstructor(): Boolean {
+        // TODO(KT-89093) proper implementation
+        return false
     }
 
     override fun TypeConstructorMarker.isNothingConstructor(): Boolean {
@@ -336,7 +352,7 @@ object ReflectTypeSystemContext : TypeSystemContext {
         val substitutor = KTypeSubstitutor.create(type as KType)
         return object : TypeCheckerState.SupertypesPolicy.DoCustomTransform() {
             override fun transformType(state: TypeCheckerState, type: KotlinTypeMarker): RigidTypeMarker {
-                return substitutor.substitute(type.lowerBoundIfFlexible() as KType).type as AbstractKType
+                return substitutor.substituteTopLevelType(type.lowerBoundIfFlexible() as KType) as AbstractKType
             }
         }
     }

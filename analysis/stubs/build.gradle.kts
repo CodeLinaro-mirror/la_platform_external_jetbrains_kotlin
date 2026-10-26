@@ -1,14 +1,22 @@
+import org.jetbrains.kotlin.testFederation.SmokeTestConfig
+import org.jetbrains.kotlin.testFederation.smokeTestConfig
+
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("java-test-fixtures")
-    id("project-tests-convention")
     id("test-data-manager")
     id("test-inputs-check")
 }
 
+val jvmAbiGenPlugin = configurations.create("jvmAbiGenPlugin") {
+    isTransitive = false
+}
+
 dependencies {
     implementation(project(":compiler:psi:psi-api"))
-    implementation(project(":analysis:decompiled:decompiler-to-file-stubs"))
+    implementation(project(":analysis:decompiled:decompiler"))
     implementation(intellijCore())
 
     testFixturesApi(testFixtures(project(":compiler:tests-common")))
@@ -16,11 +24,11 @@ dependencies {
     testFixturesApi(testFixtures(project(":analysis:analysis-test-framework")))
     testFixturesApi(testFixtures(project(":analysis:analysis-api-impl-base")))
     testFixturesApi(testFixtures(project(":analysis:low-level-api-fir")))
-    testFixturesApi(testFixtures(project(":analysis:decompiled:decompiler-to-file-stubs")))
-    testFixturesApi(testFixtures(project(":analysis:decompiled:decompiler-to-psi")))
-    testFixturesImplementation(project(":analysis:analysis-internal-utils"))
+    testFixturesApi(project(":analysis:decompiled:decompiler"))
     testFixturesApi(libs.junit.jupiter.api)
     testRuntimeOnly(libs.junit.jupiter.engine)
+
+    jvmAbiGenPlugin(project(":plugins:jvm-abi-gen"))
 }
 
 sourceSets {
@@ -45,7 +53,11 @@ tasks.compileTestKotlin {
 }
 
 projectTests {
-    testTask(jUnitMode = JUnitMode.JUnit5, defineJDKEnvVariables = listOf(JdkMajorVersion.JDK_11_0))
+    testTask(defineJDKEnvVariables = listOf(JdkMajorVersion.JDK_11_0)) {
+        smokeTestConfig = SmokeTestConfig.Enabled(autoSmokeTestPercentage = 5)
+
+        addClasspathProperty(jvmAbiGenPlugin, "kotlin.jvm.abi.jar.path")
+    }
 
     testGenerator("org.jetbrains.kotlin.analysis.stubs.TestGeneratorKt")
 

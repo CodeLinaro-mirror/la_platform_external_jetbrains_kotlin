@@ -1,7 +1,8 @@
 KtNameReferenceExpression(17,24): 'HashSet'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       java/util/HashSet
     ]

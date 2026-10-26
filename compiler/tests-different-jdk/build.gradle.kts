@@ -3,8 +3,9 @@ import org.jetbrains.kotlin.testFederation.TemporaryTestFederationApi
 import org.jetbrains.kotlin.testFederation.smokeTestConfig
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
-    id("project-tests-convention")
     id("test-inputs-check")
 }
 
@@ -14,16 +15,13 @@ dependencies {
     testImplementation(project(":compiler:fir:fir2ir", "testsJarConfig"))
     testRuntimeOnly(testFixtures(project(":compiler:fir:fir2ir")))
 
-    testImplementation(libs.junit4)
+    testImplementation(libs.junit.platform.suite)
     testImplementation(kotlinStdlib())
     testImplementation(project(":libraries:tools:abi-comparator"))
 
     testImplementation(platform(libs.junit.bom))
-    testImplementation(libs.junit.platform.suite)
     testRuntimeOnly(libs.junit.jupiter.engine)
-    testRuntimeOnly(libs.junit.vintage.engine)
 
-    testImplementation(intellijCore())
 }
 
 sourceSets {
@@ -56,9 +54,9 @@ projectTests {
     ) {
         testTask(
             taskName = "codegenTarget${targetInTestClass}Jvm${jvm}Test",
-            jUnitMode = JUnitMode.JUnit5,
             javaLauncher = jdk,
-            maxMetaspaceSizeMb = 1024,
+            maxHeapSize = 6.GiB,
+            maxMetaspaceSize = 1.GiB,
             skipInLocalBuild = false,
             defineJDKEnvVariables = listOf(jdk, JdkMajorVersion.JDK_11_0)
         ) {
@@ -71,8 +69,12 @@ projectTests {
 
             systemProperty("kotlin.test.default.jvm.target", "${if (target <= 8) "1." else ""}$target")
             if (jdk.majorVersion >= 17 && kotlinBuildProperties.isTeamcityBuild.get()) {
-                // Reduce parallelism on JDK 17+ to allow test tasks to have more memory to avoid OOM (KTI-2491), likely caused by KT-69758.
+                // Reduce parallelism on JDK 17+ to allow test tasks to have more memory to avoid OOM (KTI-2491, KTI-3258).
                 systemProperty("junit.jupiter.execution.parallel.config.fixed.threshold", 4)
+            }
+            if (jdk.majorVersion < 25) {
+                // Workaround https://bugs.openjdk.org/browse/JDK-8192647 to avoid OOM (KTI-2491, KTI-3258).
+                jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:GCLockerRetryAllocationCount=100")
             }
             body()
             doFirst {

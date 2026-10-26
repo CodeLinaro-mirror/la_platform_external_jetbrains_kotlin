@@ -9,6 +9,13 @@ import com.intellij.ide.highlighter.JavaFileType
 import org.jetbrains.kotlin.cli.CliDiagnostics
 import org.jetbrains.kotlin.cli.CliDiagnostics.COMPILER_ARGUMENTS_ERROR
 import org.jetbrains.kotlin.cli.CliDiagnostics.COMPILER_ARGUMENTS_WARNING
+import org.jetbrains.kotlin.cli.CliDiagnostics.DEPRECATED_CLI_ARG
+import org.jetbrains.kotlin.cli.CliDiagnostics.REMOVED_CLI_ARG
+import org.jetbrains.kotlin.cli.common.FragmentArgs.FRAGMENTS_ARG_NAME
+import org.jetbrains.kotlin.cli.common.FragmentArgs.FRAGMENT_DEPENDENCIES_ARG_NAME
+import org.jetbrains.kotlin.cli.common.FragmentArgs.FRAGMENT_FRIEND_DEPENDENCIES_ARG_NAME
+import org.jetbrains.kotlin.cli.common.FragmentArgs.FRAGMENT_REFINES_ARG_NAME
+import org.jetbrains.kotlin.cli.common.FragmentArgs.FRAGMENT_SOURCES_ARG_NAME
 import org.jetbrains.kotlin.cli.common.arguments.*
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.cli.common.messages.MessageCollector
@@ -28,7 +35,7 @@ import java.io.File
 
 fun CompilerConfiguration.setupCommonArguments(
     arguments: CommonCompilerArguments,
-    createMetadataVersion: ((IntArray) -> BinaryVersion)? = null
+    createMetadataVersion: ((IntArray) -> BinaryVersion)? = null,
 ) {
     treatWarningsAsErrors = arguments.allWarningsAsErrors
     put(CommonConfigurationKeys.DISABLE_INLINE, arguments.noInline)
@@ -43,7 +50,6 @@ fun CompilerConfiguration.setupCommonArguments(
     put(CommonConfigurationKeys.REPORT_OUTPUT_FILES, arguments.reportOutputFiles)
     put(CommonConfigurationKeys.INCREMENTAL_COMPILATION, incrementalCompilationIsEnabled(arguments))
     put(CommonConfigurationKeys.ALLOW_ANY_SCRIPTS_IN_SOURCE_ROOTS, arguments.allowAnyScriptsInSourceRoots)
-    put(CommonConfigurationKeys.IGNORE_CONST_OPTIMIZATION_ERRORS, arguments.ignoreConstOptimizationErrors)
     put(CLIConfigurationKeys.RENDER_DIAGNOSTIC_INTERNAL_NAME, arguments.renderInternalDiagnosticNames)
 
     val irVerificationMode = arguments.verifyIr?.let { verifyIrString ->
@@ -70,25 +76,18 @@ fun CompilerConfiguration.setupCommonArguments(
     }
     put(CommonConfigurationKeys.ADDITIONAL_IR_CHECKERS, arguments.enableAdditionalIrCheckers.toList())
 
-    @Suppress("DEPRECATION")
-    if (arguments.useFirExperimentalCheckers) {
-        put(CommonConfigurationKeys.USE_FIR_EXPERIMENTAL_CHECKERS, true)
-        this.report(
-            COMPILER_ARGUMENTS_WARNING,
-            "'-Xuse-fir-experimental-checkers' is deprecated and will be removed in a future release"
-        )
-    }
-
     setupMetadataVersion(arguments, createMetadataVersion)
 
     setupLanguageVersionSettings(arguments)
 
+    checkArgumentsLifecycle(arguments)
+
     // It should be called after the language version is initialized because the reporting depends on the current language version
     checkRedundantArguments(arguments)
 
-    val usesK2 = languageVersionSettings.languageVersion.usesK2
-    put(CommonConfigurationKeys.USE_FIR, usesK2)
-    put(CommonConfigurationKeys.USE_LIGHT_TREE, arguments.useFirLT)
+    put(CommonConfigurationKeys.USE_FIR, languageVersionSettings.languageVersion.usesK2)
+    put(CommonConfigurationKeys.PARSER_MODE, @Suppress("DEPRECATION") if (arguments.useFirLT) ParserMode.LightTree else ParserMode.Psi)
+
     buildHmppModuleStructure(arguments)?.let { put(CommonConfigurationKeys.HMPP_MODULE_STRUCTURE, it) }
 
     if (arguments.debugLevelCompilerChecks) {
@@ -97,7 +96,29 @@ fun CompilerConfiguration.setupCommonArguments(
     }
 
     put(CommonConfigurationKeys.DONT_SORT_SOURCE_FILES, arguments.dontSortSourceFiles)
+
+    handleMinimumRuntimeJdkOptOut(arguments)
 }
+
+private fun CompilerConfiguration.handleMinimumRuntimeJdkOptOut(arguments: CommonCompilerArguments) {
+    val optOutOption = CommonCompilerArguments::allowPre17RuntimeJdk.cliArgument
+    val stopsWorkingIn = "2.5.20-Beta1"
+    val requiredRuntimeJdk = 17
+
+    val currentJdkVersion = getRuntimeJdkVersion()
+
+    if (currentJdkVersion < requiredRuntimeJdk && !arguments.allowPre17RuntimeJdk) {
+        report(
+            COMPILER_ARGUMENTS_WARNING,
+            "Running Kotlin compiler using JDK $currentJdkVersion will not be supported in future versions of Kotlin. " +
+                    "Consider upgrading to at least JDK $requiredRuntimeJdk or supplying '$optOutOption' (which will only work until Kotlin $stopsWorkingIn). " +
+                    "See https://jb.gg/kotlin-compiler-jdk-17-migration for more details.",
+        )
+    }
+}
+
+fun getRuntimeJdkVersion(): Int =
+    System.getProperty("java.specification.version")?.substringAfter('.')?.toIntOrNull() ?: 6
 
 fun CompilerConfiguration.setupMetadataVersion(
     arguments: CommonCompilerArguments,
@@ -115,6 +136,7 @@ fun CompilerConfiguration.setupMetadataVersion(
         }
     }
 }
+
 fun CommonCompilerArgumentsConfigurator.Reporter.Companion.fromConfiguration(configuration: CompilerConfiguration): CommonCompilerArgumentsConfigurator.Reporter {
     return object : CommonCompilerArgumentsConfigurator.Reporter {
         override fun reportWarning(message: String) {
@@ -147,12 +169,36 @@ fun CompilerConfiguration.setupLanguageVersionSettings(arguments: CommonCompiler
     languageVersionSettings = arguments.toLanguageVersionSettings(reporter)
 }
 
+private fun CompilerConfiguration.checkArgumentsLifecycle(arguments: CommonCompilerArguments) {
+    for (explicitArgument in arguments.explicitArguments.keys) {
+        val [message, status] = explicitArgument.generateLifecycleWarning(forExtraHelp = false) ?: continue
+
+        val diagnostic = when {
+            status >= ArgumentLifecycleStatus.REMOVED -> {
+                REMOVED_CLI_ARG
+            }
+            status >= ArgumentLifecycleStatus.DEPRECATED -> {
+                DEPRECATED_CLI_ARG
+            }
+            else -> {
+                continue
+            }
+        }
+
+        report(diagnostic, message)
+    }
+}
+
 private fun CompilerConfiguration.checkRedundantArguments(arguments: CommonCompilerArguments) {
     val languageVersion = languageVersionSettings.languageVersion
 
     propertiesLoop@ for ([explicitArgument, values] in arguments.explicitArguments) {
         if (!explicitArgument.changesLanguageFeatures) continue@propertiesLoop
         val effectivePropertyValue = values.lastOrNull() ?: continue@propertiesLoop
+
+        // Ignore deprecated/removed arguments to avoid extra reporting
+        // They are already reported by `checkArgumentsLifecycle`
+        if (explicitArgument.status >= ArgumentLifecycleStatus.DEPRECATED) continue@propertiesLoop
 
         fun checkNecessity(feature: LanguageFeature, ifValueIs: String, state: LanguageFeature.State): Boolean {
             // At first, check if the annotation is relevant. Only Boolean and String types are allowed
@@ -272,12 +318,13 @@ private fun MessageCollector.reportUnsafeInternalArgumentsIfAny(arguments: Commo
     }
 }
 
-private val FRAGMENTS_ARG_NAME = CommonCompilerArguments::fragments.cliArgument
-private val FRAGMENT_REFINES_ARG_NAME = CommonCompilerArguments::fragmentRefines.cliArgument
-private val FRAGMENT_SOURCES_ARG_NAME = CommonCompilerArguments::fragmentSources.cliArgument
-private val FRAGMENT_DEPENDENCIES_ARG_NAME = CommonCompilerArguments::fragmentDependencies.cliArgument
-private val FRAGMENT_FRIEND_DEPENDENCIES_ARG_NAME = CommonCompilerArguments::fragmentFriendDependencies.cliArgument
-private val FRAGMENT_INCREMENTAL_CLASSPATH_ARG_NAME = CommonCompilerArguments::fragmentIncrementalClasspath.cliArgument
+private object FragmentArgs {
+    val FRAGMENTS_ARG_NAME = CommonCompilerArguments::fragments.cliArgument
+    val FRAGMENT_REFINES_ARG_NAME = CommonCompilerArguments::fragmentRefines.cliArgument
+    val FRAGMENT_SOURCES_ARG_NAME = CommonCompilerArguments::fragmentSources.cliArgument
+    val FRAGMENT_DEPENDENCIES_ARG_NAME = CommonCompilerArguments::fragmentDependencies.cliArgument
+    val FRAGMENT_FRIEND_DEPENDENCIES_ARG_NAME = CommonCompilerArguments::fragmentFriendDependencies.cliArgument
+}
 
 private fun CompilerConfiguration.buildHmppModuleStructure(arguments: CommonCompilerArguments): HmppCliModuleStructure? {
     val rawFragments = arguments.fragments
@@ -377,7 +424,6 @@ private fun CompilerConfiguration.buildHmppModuleStructure(arguments: CommonComp
             sourceDependencies = emptyMap(),
             moduleDependencies = emptyMap(),
             friendDependencies = emptyMap(),
-            incrementalDependencies = emptyMap(),
         )
     }
 
@@ -435,9 +481,6 @@ private fun CompilerConfiguration.buildHmppModuleStructure(arguments: CommonComp
     if (arguments.fragmentFriendDependencies.isNotEmpty() && !arguments.separateKmpCompilationScheme) {
         reportError("$FRAGMENT_FRIEND_DEPENDENCIES_ARG_NAME flag could be used only with ${CommonCompilerArguments::separateKmpCompilationScheme.cliArgument}")
     }
-    if (arguments.fragmentIncrementalClasspath.isNotEmpty() && arguments.incrementalCompilation != true) {
-        reportError("$FRAGMENT_INCREMENTAL_CLASSPATH_ARG_NAME flag could be used only with ${CommonCompilerArguments::incrementalCompilation.cliArgument}")
-    }
 
     fun buildFragmentDependencyMap(arguments: Array<String>?, argumentName: String): Map<HmppCliModule, MutableList<String>> {
         return buildMap {
@@ -463,7 +506,6 @@ private fun CompilerConfiguration.buildHmppModuleStructure(arguments: CommonComp
 
     val moduleDependencies = buildFragmentDependencyMap(arguments.fragmentDependencies, FRAGMENT_DEPENDENCIES_ARG_NAME)
     val friendDependencies = buildFragmentDependencyMap(arguments.fragmentFriendDependencies, FRAGMENT_FRIEND_DEPENDENCIES_ARG_NAME)
-    val incrementalDependencies = buildFragmentDependencyMap(arguments.fragmentIncrementalClasspath, FRAGMENT_INCREMENTAL_CLASSPATH_ARG_NAME)
 
-    return HmppCliModuleStructure(modules, sourceDependencies, moduleDependencies, friendDependencies, incrementalDependencies)
+    return HmppCliModuleStructure(modules, sourceDependencies, moduleDependencies, friendDependencies)
 }

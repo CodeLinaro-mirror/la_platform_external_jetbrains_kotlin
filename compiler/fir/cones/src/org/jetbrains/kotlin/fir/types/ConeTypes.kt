@@ -6,7 +6,6 @@
 package org.jetbrains.kotlin.fir.types
 
 import org.jetbrains.kotlin.fir.diagnostics.ConeDiagnostic
-import org.jetbrains.kotlin.fir.types.impl.ConeClassLikeTypeImpl
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.types.model.*
 import org.jetbrains.kotlin.utils.addToStdlib.foldMap
@@ -106,7 +105,7 @@ class ConeErrorType(
     override fun hashCode(): Int = System.identityHashCode(this)
 }
 
-abstract class ConeLookupTagBasedType : ConeSimpleKotlinType() {
+sealed class ConeLookupTagBasedType : ConeSimpleKotlinType() {
     abstract val lookupTag: ConeClassifierLookupTag
     abstract val isMarkedNullable: Boolean
 
@@ -130,8 +129,17 @@ abstract class ConeLookupTagBasedType : ConeSimpleKotlinType() {
     }
 }
 
-abstract class ConeClassLikeType : ConeLookupTagBasedType() {
+sealed class ConeClassLikeType : ConeLookupTagBasedType() {
     abstract override val lookupTag: ConeClassLikeLookupTag
+}
+
+class ConeTypeParameterType(
+    override val lookupTag: ConeTypeParameterLookupTag,
+    override val isMarkedNullable: Boolean,
+    override val attributes: ConeAttributes = ConeAttributes.Empty
+) : ConeLookupTagBasedType() {
+    override val typeArguments: Array<out ConeTypeProjection>
+        get() = EMPTY_ARRAY
 }
 
 /**
@@ -339,5 +347,45 @@ class ConeIntersectionType @DelicateIntersectionConstructor constructor(
     override fun hashCode(): Int {
         if (hashCode != 0) return hashCode
         return intersectedTypes.hashCode().also { hashCode = it }
+    }
+}
+
+@RequiresOptIn("Consider using ConeTypeUnifier")
+annotation class DelicateUnionConstructor
+
+/**
+ * A union type like `String? | MyError | MyOtherError`.
+ *
+ * The contract of the class is
+ *
+ * - [primaryType] must not be a union type
+ * - [richErrorTypes] must not be empty
+ * - no entry of [richErrorTypes] can be a union type.
+ * - [primaryType] can be nullable, no entry of [richErrorTypes] can be nullable.
+ */
+class ConeUnionType @DelicateUnionConstructor constructor(
+    val primaryType: ConeKotlinType,
+    val richErrorTypes: List<ConeKotlinType>,
+    override val attributes: ConeAttributes,
+) : ConeSimpleKotlinType(), ConeTypeConstructorMarker {
+    override val typeArguments: Array<out ConeTypeProjection>
+        get() = EMPTY_ARRAY
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (javaClass != other?.javaClass) return false
+
+        other as ConeUnionType
+
+        if (primaryType != other.primaryType) return false
+        if (richErrorTypes != other.richErrorTypes) return false
+
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = primaryType.hashCode()
+        result = 31 * result + richErrorTypes.hashCode()
+        return result
     }
 }

@@ -24,6 +24,10 @@ import org.jetbrains.kotlin.psi.*
 import org.jetbrains.kotlin.psi.psiUtil.siblings
 import org.jetbrains.kotlin.utils.addToStdlib.firstIsInstanceOrNull
 
+/**
+ * Returns the type reference written after the `:` of the given callable [declaration] (its explicit return type or property type), or
+ * `null` if the type is not written explicitly.
+ */
 fun getTypeReference(declaration: KtCallableDeclaration): KtTypeReference? {
     return declaration.firstChild!!.siblings(forward = true)
         .dropWhile { it.node!!.elementType != KtTokens.COLON }
@@ -31,32 +35,35 @@ fun getTypeReference(declaration: KtCallableDeclaration): KtTypeReference? {
 }
 
 @Deprecated(
-    "Use declaration.setCallableTypeReference(addAfter, typeRef) instead",
-    ReplaceWith(
+    message = "Use declaration.setCallableTypeReference(addAfter, typeRef) instead",
+    replaceWith = ReplaceWith(
         "declaration.setCallableTypeReference(addAfter, typeRef)",
         "org.jetbrains.kotlin.idea.base.psi.setCallableTypeReference",
     ),
+    level = DeprecationLevel.ERROR,
 )
 fun setTypeReference(declaration: KtCallableDeclaration, addAfter: PsiElement?, typeRef: KtTypeReference?): KtTypeReference? {
     return KtPsiMutationService.getInstance().setCallableTypeReference(declaration, addAfter, typeRef)
 }
 
 @Deprecated(
-    "Use setCallableReceiverTypeReference(typeRef) instead",
-    ReplaceWith(
+    message = "Use setCallableReceiverTypeReference(typeRef) instead",
+    replaceWith = ReplaceWith(
         "this.setCallableReceiverTypeReference(typeRef)",
         "org.jetbrains.kotlin.idea.base.psi.setCallableReceiverTypeReference",
     ),
+    level = DeprecationLevel.ERROR,
 )
 fun KtCallableDeclaration.setReceiverTypeReference(typeRef: KtTypeReference?) =
     KtPsiMutationService.getInstance().setCallableReceiverTypeReference(this, typeRef)
 
 @Deprecated(
-    "Use setFunctionTypeReceiverTypeReference(typeRef) instead",
-    ReplaceWith(
+    message = "Use setFunctionTypeReceiverTypeReference(typeRef) instead",
+    replaceWith = ReplaceWith(
         "this.setFunctionTypeReceiverTypeReference(typeRef)",
         "org.jetbrains.kotlin.idea.base.psi.setFunctionTypeReceiverTypeReference",
     ),
+    level = DeprecationLevel.ERROR,
 )
 fun KtFunctionType.setReceiverTypeReference(typeRef: KtTypeReference?) =
     KtPsiMutationService.getInstance().setFunctionTypeReceiverTypeReference(this, typeRef)

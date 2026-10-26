@@ -21,32 +21,19 @@ import org.intellij.lang.annotations.Language
 import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.ir.util.DumpIrTreeOptions
 import org.jetbrains.kotlin.ir.util.DumpIrTreeVisitor
-import org.junit.Assert.assertEquals
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.junit.runners.Parameterized
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedClass
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.File
 
-@RunWith(Parameterized::class)
-class StrongSkippingModeTransformTests(
-    private val intrinsicRememberEnabled: Boolean,
-) : AbstractIrTransformTest() {
-    companion object {
-        @JvmStatic
-        @Parameterized.Parameters(name = "intrinsicRemember = {0}")
-        fun data() = arrayOf<Any>(
-            arrayOf(false),
-            arrayOf(true)
-        )
-    }
+class StrongSkippingModeTransformTests : AbstractIrTransformTest() {
 
     override fun CompilerConfiguration.updateConfiguration() {
         put(
             ComposeConfiguration.FEATURE_FLAGS,
             listOf(
-                FeatureFlag.StrongSkipping.featureName,
                 FeatureFlag.OptimizeNonSkippingGroups.featureName,
-                FeatureFlag.IntrinsicRemember.name(intrinsicRememberEnabled)
             )
         )
     }

@@ -1,13 +1,11 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     id("kotlin")
     id("test-inputs-check")
 }
 
-repositories {
-    mavenCentral()
-}
-
-val signature by configurations.creating
+val signature = configurations.create("signature")
 
 sourceSets {
     "main" { none() }
@@ -18,7 +16,7 @@ dependencies {
     implementation("org.codehaus.mojo:animal-sniffer:1.21")
     implementation(kotlinStdlib())
 
-    testImplementation(kotlinTest("junit"))
+    testImplementation(kotlinTest("junit5"))
     testImplementation(testFixtures(project(":compiler:test-infrastructure-utils")))
 
     signature("org.codehaus.mojo.signature:java16:1.1@signature")
@@ -26,16 +24,18 @@ dependencies {
 
 val signaturesDirectory = layout.buildDirectory.get().asFile.resolve("signatures")
 
-val collectSignatures by tasks.registering(Sync::class) {
+val collectSignatures = tasks.register("collectSignatures", Sync::class) {
     from(signature)
     into(signaturesDirectory)
 }
 
-tasks.test {
-    systemProperty("kotlinVersion", project.version)
-    addDirectoryProperty("signaturesDirectory") {
-        fileProvider(collectSignatures.map { it.destinationDir })
+projectTests {
+    testTask {
+        systemProperty("kotlinVersion", project.version)
+        addDirectoryProperty("signaturesDirectory") {
+            fileProvider(collectSignatures.map { it.destinationDir })
+        }
+        withJvmStdlibAndReflect()
+        withReflectShadowJar()
     }
-    withJvmStdlibAndReflect()
-    withReflectShadowJar()
 }

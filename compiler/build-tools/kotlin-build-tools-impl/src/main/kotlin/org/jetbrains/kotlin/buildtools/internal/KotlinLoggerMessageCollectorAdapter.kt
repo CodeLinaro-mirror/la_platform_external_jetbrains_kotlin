@@ -6,6 +6,7 @@
 package org.jetbrains.kotlin.buildtools.internal
 
 import org.jetbrains.kotlin.buildtools.api.CompilerMessageRenderer
+import org.jetbrains.kotlin.buildtools.api.KotlinCompilationProcessFailedException
 import org.jetbrains.kotlin.buildtools.api.KotlinLogger
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSeverity
 import org.jetbrains.kotlin.cli.common.messages.CompilerMessageSourceLocation
@@ -19,6 +20,8 @@ internal class KotlinLoggerMessageCollectorAdapter(
 
     private val messageRenderer = compilerMessageRenderer.asMessageRenderer()
 
+    private var hasReportedErrors: Boolean = false
+
     override fun clear() {}
 
     override fun report(
@@ -28,6 +31,9 @@ internal class KotlinLoggerMessageCollectorAdapter(
         diagnosticId: String?,
     ) {
         val effectiveSeverity = severity.toEffectiveSeverity(warningsAsErrors)
+        if (effectiveSeverity == CompilerMessageSeverity.ERROR || effectiveSeverity == CompilerMessageSeverity.EXCEPTION) {
+            hasReportedErrors = true
+        }
         val renderedMessage: String = messageRenderer.render(effectiveSeverity, message, location, diagnosticId)
 
         if (renderedMessage.isBlank()) return
@@ -35,7 +41,11 @@ internal class KotlinLoggerMessageCollectorAdapter(
         when (effectiveSeverity) {
             CompilerMessageSeverity.EXCEPTION -> kotlinLogger.error(
                 renderedMessage,
-                RuntimeException(message)
+                if (KotlinToolchainsImpl.getBtaApiVersion() is BtaApiVersion.Before2_4_20) {
+                    RuntimeException(message)
+                } else {
+                    KotlinCompilationProcessFailedException(message)
+                }
             ) // TODO: get the original exception properly and avoid duplication of stacktrace in message
             CompilerMessageSeverity.ERROR -> kotlinLogger.error(renderedMessage)
             CompilerMessageSeverity.STRONG_WARNING, CompilerMessageSeverity.WARNING, CompilerMessageSeverity.FIXED_WARNING -> kotlinLogger.warn(
@@ -62,5 +72,5 @@ internal class KotlinLoggerMessageCollectorAdapter(
             -> this
     }
 
-    override fun hasErrors() = false
+    override fun hasErrors() = hasReportedErrors
 }

@@ -13,12 +13,14 @@ import org.jetbrains.kotlin.fir.symbols.impl.FirClassLikeSymbol
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.Name
 import org.jetbrains.kotlin.name.StandardClassIds
+import org.jetbrains.kotlin.types.ConstantValueKind
 
 /**
  * @see org.jetbrains.kotlin.light.classes.symbol.annotations.GranularAnnotationsBox.Companion
  */
-abstract class FirAnnotationsPlatformSpecificSupportComponent : FirComposableSessionComponent<FirAnnotationsPlatformSpecificSupportComponent> {
-    abstract val requiredAnnotationsWithArguments: Set<ClassId>
+abstract class FirAnnotationsPlatformSpecificSupportComponent :
+    FirComposableSessionComponent<FirAnnotationsPlatformSpecificSupportComponent> {
+    abstract val requiredAnnotationsWithArguments: CompilerRequiredParametersMap
     abstract val requiredAnnotations: Set<ClassId>
     abstract val volatileAnnotations: Set<ClassId>
     protected abstract val repeatableAnnotations: Set<ClassId>
@@ -55,10 +57,18 @@ abstract class FirAnnotationsPlatformSpecificSupportComponent : FirComposableSes
     ): AnnotationsPosition?
 
     class Composed(
-        override val components: List<FirAnnotationsPlatformSpecificSupportComponent>
-    ) : FirAnnotationsPlatformSpecificSupportComponent(), FirComposableSessionComponent.Composed<FirAnnotationsPlatformSpecificSupportComponent> {
-        override val requiredAnnotationsWithArguments: Set<ClassId> =
-            components.flatMapTo(mutableSetOf()) { it.requiredAnnotationsWithArguments }
+        override val components: List<FirAnnotationsPlatformSpecificSupportComponent>,
+    ) : FirAnnotationsPlatformSpecificSupportComponent(),
+        FirComposableSessionComponent.Composed<FirAnnotationsPlatformSpecificSupportComponent> {
+        override val requiredAnnotationsWithArguments: CompilerRequiredParametersMap = buildMap {
+            components.forEach {
+                it.requiredAnnotationsWithArguments.forEach { [key, value] ->
+                    require(!this.containsKey(key))
+                    this[key] = value
+                }
+            }
+        }
+
         override val requiredAnnotations: Set<ClassId> = components.flatMapTo(mutableSetOf()) { it.requiredAnnotations }
         override val volatileAnnotations: Set<ClassId> = components.flatMapTo(mutableSetOf()) { it.volatileAnnotations }
         override val repeatableAnnotations: Set<ClassId> = components.flatMapTo(mutableSetOf()) { it.repeatableAnnotations }
@@ -87,16 +97,61 @@ abstract class FirAnnotationsPlatformSpecificSupportComponent : FirComposableSes
     }
 
     object Default : FirAnnotationsPlatformSpecificSupportComponent() {
-        override val requiredAnnotationsWithArguments: Set<ClassId> = setOf(
-            StandardClassIds.Annotations.Deprecated,
-            StandardClassIds.Annotations.Target,
-            StandardClassIds.Annotations.DeprecatedSinceKotlin,
-            StandardClassIds.Annotations.SinceKotlin,
-            StandardClassIds.Annotations.IntroducedAt,
-        )
+        override val requiredAnnotationsWithArguments: CompilerRequiredParametersMap = buildMap {
+            this[StandardClassIds.Annotations.Deprecated] = [
+                FirCompilerRequiredParameterDescription(
+                    name = StandardClassIds.Annotations.ParameterNames.deprecatedLevel,
+                    kind = FirCraParameterKind.EnumParameter(StandardClassIds.DeprecationLevel, isVararg = false),
+                    position = 2,
+                )
+            ]
 
-        override val requiredAnnotations: Set<ClassId> = requiredAnnotationsWithArguments + setOf(
+            this[StandardClassIds.Annotations.Target] = [
+                FirCompilerRequiredParameterDescription(
+                    name = StandardClassIds.Annotations.ParameterNames.targetAllowedTargets,
+                    kind = FirCraParameterKind.EnumParameter(StandardClassIds.AnnotationTarget, isVararg = true),
+                    position = null,
+                )
+            ]
+
+            this[StandardClassIds.Annotations.DeprecatedSinceKotlin] = [
+                FirCompilerRequiredParameterDescription(
+                    name = StandardClassIds.Annotations.ParameterNames.deprecatedSinceKotlinWarningSince,
+                    kind = FirCraParameterKind.LiteralParameter(ConstantValueKind.String),
+                    position = 0,
+                ),
+                FirCompilerRequiredParameterDescription(
+                    name = StandardClassIds.Annotations.ParameterNames.deprecatedSinceKotlinErrorSince,
+                    kind = FirCraParameterKind.LiteralParameter(ConstantValueKind.String),
+                    position = 1,
+                ),
+                FirCompilerRequiredParameterDescription(
+                    name = StandardClassIds.Annotations.ParameterNames.deprecatedSinceKotlinHiddenSince,
+                    kind = FirCraParameterKind.LiteralParameter(ConstantValueKind.String),
+                    position = 2,
+                ),
+            ]
+
+            this[StandardClassIds.Annotations.SinceKotlin] = [
+                FirCompilerRequiredParameterDescription(
+                    name = StandardClassIds.Annotations.ParameterNames.sinceKotlinVersion,
+                    kind = FirCraParameterKind.LiteralParameter(ConstantValueKind.String),
+                    position = 0,
+                )
+            ]
+
+            this[StandardClassIds.Annotations.NumericClass] = [
+                FirCompilerRequiredParameterDescription(
+                    name = StandardClassIds.Annotations.ParameterNames.actualizations,
+                    kind = FirCraParameterKind.GetClassParameter(isVararg = true),
+                    position = null,
+                )
+            ]
+        }
+
+        override val requiredAnnotations: Set<ClassId> = requiredAnnotationsWithArguments.keys + setOf(
             StandardClassIds.Annotations.WasExperimental,
+            StandardClassIds.Annotations.EqualityBound,
         )
 
         override val volatileAnnotations: Set<ClassId> = setOf(
@@ -124,6 +179,8 @@ abstract class FirAnnotationsPlatformSpecificSupportComponent : FirComposableSes
             return null
         }
     }
+
+    protected typealias CompilerRequiredParametersMap = Map<ClassId, List<FirCompilerRequiredParameterDescription>>
 }
 
 val FirSession.annotationPlatformSupport: FirAnnotationsPlatformSpecificSupportComponent by FirSession.sessionComponentAccessor<FirAnnotationsPlatformSpecificSupportComponent>()

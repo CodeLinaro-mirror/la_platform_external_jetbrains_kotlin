@@ -1,7 +1,6 @@
 plugins {
+    id("common-configuration")
     kotlin("jvm")
-    application
-    id("project-tests-convention")
     id("test-inputs-check")
 }
 
@@ -12,17 +11,11 @@ dependencies {
     testImplementation(platform(libs.junit.bom))
 }
 
-application {
-    mainClass.set("org.jetbrains.kotlin.buildtools.versioncoverage.MainKt")
-}
-
 sourceSets {
     "main" { projectDefault() }
     "test" { projectDefault() }
 }
 
 projectTests {
-    testTask(jUnitMode = JUnitMode.JUnit5) {
-        useJUnitPlatform()
-    }
+    testTask()
 }

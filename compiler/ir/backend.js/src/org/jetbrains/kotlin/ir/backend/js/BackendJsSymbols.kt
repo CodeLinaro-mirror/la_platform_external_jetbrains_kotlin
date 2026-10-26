@@ -24,7 +24,6 @@ import org.jetbrains.kotlin.name.*
 import org.jetbrains.kotlin.util.capitalizeDecapitalize.toLowerCaseAsciiOnly
 import java.util.*
 
-@OptIn(InternalSymbolFinderAPI::class)
 abstract class BackendWebSymbols(
     irBuiltIns: IrBuiltIns,
 ) : PreSerializationWebSymbols, BackendKlibSymbols(irBuiltIns) {
@@ -38,7 +37,6 @@ abstract class BackendWebSymbols(
     val coroutineImplLabelPropertyGetter by CallableIds.coroutineState.getterSymbol()
     val coroutineImplLabelPropertySetter by CallableIds.coroutineState.setterSymbol()
     val coroutineImplResultSymbolGetter by CallableIds.coroutineResult.getterSymbol()
-    val coroutineImplResultSymbolSetter by CallableIds.coroutineResult.setterSymbol()
     val coroutineImplExceptionPropertyGetter by CallableIds.coroutineException.getterSymbol()
     val coroutineImplExceptionPropertySetter by CallableIds.coroutineException.setterSymbol()
     val coroutineImplExceptionStatePropertyGetter by CallableIds.coroutineExceptionState.getterSymbol()
@@ -51,7 +49,6 @@ abstract class BackendWebSymbols(
         .functionSymbol { it.parameters.firstOrNull()?.type?.isFunctionOrKFunction() == false }
 }
 
-@OptIn(InternalSymbolFinderAPI::class)
 class BackendJsSymbols(
     irBuiltIns: IrBuiltIns,
     private val stageController: StageController,
@@ -142,6 +139,8 @@ class BackendJsSymbols(
     val jsMult by CallableIds.jsMult.functionSymbol()
     val jsDiv by CallableIds.jsDiv.functionSymbol()
     val jsMod by CallableIds.jsMod.functionSymbol()
+    val jsIdiv by CallableIds.idiv.functionSymbol()
+    val jsIrem by CallableIds.irem.functionSymbol()
 
     val jsPlusAssign by CallableIds.jsPlusAssign.functionSymbol()
     val jsMinusAssign by CallableIds.jsMinusAssign.functionSymbol()
@@ -210,6 +209,25 @@ class BackendJsSymbols(
     val longFromTwoInts by CallableIds.longFromTwoInts(compileLongAsBigint).functionSymbolOrNull()
     val longLowBits by CallableIds.lowBits(compileLongAsBigint).functionSymbolOrNull()
     val longHighBits by CallableIds.highBits(compileLongAsBigint).functionSymbolOrNull()
+
+    val ulongDivideImpl by CallableIds.ulongDivide(compileLongAsBigint).functionSymbol()
+    val ulongRemainderImpl by CallableIds.ulongRemainder(compileLongAsBigint).functionSymbol()
+    val ulongToDoubleImpl by CallableIds.ulongToDouble(compileLongAsBigint).functionSymbol()
+    val ulongFromUnsignedSafeDoubleImpl by CallableIds.ulongFromUnsignedSafeDouble(compileLongAsBigint).functionSymbol()
+    val ulongToStringWithBaseImpl by run {
+        val functions by CallableIds.ulongToStringWithBase(compileLongAsBigint).functionSymbols()
+        lazy { functions.single { it.owner.parameters.size == 2 } }
+    }
+
+    val ulongDivide by CallableIds.ulongDivide.functionSymbol()
+    val ulongRemainder by CallableIds.ulongRemainder.functionSymbol()
+    val ulongToDouble by CallableIds.ulongToDouble.functionSymbol()
+    val ulongFromUnsignedSafeDouble by CallableIds.ulongFromUnsignedSafeDouble.functionSymbol()
+
+    val ulongToStringWithBase by run {
+        val functions by CallableIds.ulongToString.functionSymbols()
+        lazy { functions.single { it.owner.parameters.size == 2 } }
+    }
 
     // RTTI:
     enum class RuntimeMetadataKind(val namePart: String, val isSpecial: Boolean = false) {
@@ -522,6 +540,8 @@ class BackendJsSymbols(
     val signatureIdSymbol by CallableIds.signatureIdIntrinsic.functionSymbol()
 
     val constructCallableReferenceSymbol by CallableIds.constructCallableReference.functionSymbol()
+
+    val staticInitializationFailureWithClassName by CallableIds.staticInitializationFailureWithClassName.functionSymbol()
 }
 
 private object ClassIds {
@@ -589,6 +609,8 @@ private object CallableIds {
     val jsMult = "jsMult".jsCallableId
     val jsDiv = "jsDiv".jsCallableId
     val jsMod = "jsMod".jsCallableId
+    val idiv = "idiv".jsCallableId
+    val irem = "irem".jsCallableId
     val jsPlusAssign = "jsPlusAssign".jsCallableId
     val jsMinusAssign = "jsMinusAssign".jsCallableId
     val jsMultAssign = "jsMultAssign".jsCallableId
@@ -709,6 +731,12 @@ private object CallableIds {
 
     val longBoxedOne = "ONE".jsBoxedLongId
 
+    val ulongDivide = "ulongDivide".kotlinCallableId
+    val ulongRemainder = "ulongRemainder".kotlinCallableId
+    val ulongToString = "ulongToString".kotlinCallableId
+    val ulongToDouble = "ulongToDouble".kotlinCallableId
+    val ulongFromUnsignedSafeDouble = "ulongFromUnsignedSafeDouble".kotlinCallableId
+
     fun negate(compileLongAsBigint: Boolean) = "negate".jsLongId(compileLongAsBigint)
     fun add(compileLongAsBigint: Boolean) = "add".jsLongId(compileLongAsBigint)
     fun subtract(compileLongAsBigint: Boolean) = "subtract".jsLongId(compileLongAsBigint)
@@ -737,6 +765,11 @@ private object CallableIds {
     fun equalsLong(compileLongAsBigint: Boolean) = "equalsLong".jsLongId(compileLongAsBigint)
     fun compare(compileLongAsBigint: Boolean) = "compare".jsLongId(compileLongAsBigint)
     fun toStringImpl(compileLongAsBigint: Boolean) = "toStringImpl".jsLongId(compileLongAsBigint)
+    fun ulongDivide(compileLongAsBigint: Boolean) = "ulongDivide".jsLongId(compileLongAsBigint)
+    fun ulongRemainder(compileLongAsBigint: Boolean) = "ulongRemainder".jsLongId(compileLongAsBigint)
+    fun ulongToStringWithBase(compileLongAsBigint: Boolean) = "ulongToString".jsLongId(compileLongAsBigint)
+    fun ulongToDouble(compileLongAsBigint: Boolean) = "ulongToDouble".jsLongId(compileLongAsBigint)
+    fun ulongFromUnsignedSafeDouble(compileLongAsBigint: Boolean) = "ulongFromUnsignedSafeDouble".jsLongId(compileLongAsBigint)
 
     // Root functions
     private val String.rootId get() = CallableId(FqName.ROOT, Name.identifier(this))
@@ -791,4 +824,5 @@ private object CallableIds {
     val test = CallableId(StandardClassIds.BASE_TEST_PACKAGE, Name.identifier("test"))
     val suite = CallableId(StandardClassIds.BASE_TEST_PACKAGE, Name.identifier("suite"))
     val EmptyContinuation = CallableId(FqName.fromSegments(listOf("kotlin", "coroutines", "js", "internal")), Name.identifier("EmptyContinuation"))
+    val staticInitializationFailureWithClassName = "staticInitializationFailureWithClassName".jsCallableId
 }

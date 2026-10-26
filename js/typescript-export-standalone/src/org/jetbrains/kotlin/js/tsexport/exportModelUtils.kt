@@ -8,9 +8,11 @@
 package org.jetbrains.kotlin.js.tsexport
 
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
+import org.jetbrains.kotlin.analysis.api.KaIdeApi
 import org.jetbrains.kotlin.analysis.api.KaNonPublicApi
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.annotations.KaAnnotated
+import org.jetbrains.kotlin.analysis.api.annotations.KaAnnotationList
 import org.jetbrains.kotlin.analysis.api.annotations.KaAnnotationValue
 import org.jetbrains.kotlin.analysis.api.base.KaConstantValue
 import org.jetbrains.kotlin.analysis.api.scopes.declaredMemberScope
@@ -29,9 +31,13 @@ import org.jetbrains.kotlin.name.JsStandardClassIds.Annotations.JsExportIgnore
 import org.jetbrains.kotlin.name.JsStandardClassIds.Annotations.JsImplicitExport
 import org.jetbrains.kotlin.name.JsStandardClassIds.Annotations.JsNoRuntime
 import org.jetbrains.kotlin.name.JsStandardClassIds.Annotations.JsStatic
+import org.jetbrains.kotlin.name.StandardClassIds.Annotations.ConsistentCopyVisibility
+import org.jetbrains.kotlin.name.StandardClassIds.Annotations.ExposedCopyVisibility
 import org.jetbrains.kotlin.psi.KtNonPublicApi
 import org.jetbrains.kotlin.util.OperatorNameConventions
 import org.jetbrains.kotlin.utils.addToStdlib.butIf
+import kotlin.contracts.ExperimentalContracts
+import kotlin.contracts.contract
 
 private val reservedWords = setOf(
     "break",
@@ -87,13 +93,21 @@ private val strictModeReservedWords = setOf(
 
 internal val allReservedWords = reservedWords + strictModeReservedWords
 
-private fun KaAnnotated.getSingleAnnotationArgumentString(annotationClassId: ClassId): String? {
-    val annotation = annotations[annotationClassId].singleOrNull() ?: return null
+private fun KaAnnotationList.getSingleAnnotationArgumentString(annotationClassId: ClassId): String? {
+    val annotation = this[annotationClassId].singleOrNull() ?: return null
     return ((annotation.arguments[0].expression as? KaAnnotationValue.ConstantValue)?.value as? KaConstantValue.StringValue)?.value
 }
 
-private fun KaAnnotated.getJsQualifier(): String? =
+private fun KaAnnotated.getSingleAnnotationArgumentString(annotationClassId: ClassId): String? =
+    annotations.getSingleAnnotationArgumentString(annotationClassId)
+
+private fun KaAnnotationList.getJsQualifier(): String? =
     getSingleAnnotationArgumentString(JsStandardClassIds.Annotations.JsQualifier)
+
+private fun KaAnnotated.getJsQualifier(): String? = annotations.getJsQualifier()
+
+internal fun KaAnnotationList.getJsFileName(): String? =
+    getSingleAnnotationArgumentString(JsStandardClassIds.Annotations.JsFileName)
 
 context(_: KaSession)
 private fun KaSymbol.getSingleAnnotationArgumentStringForOverriddenDeclaration(annotationClassId: ClassId): String? {
@@ -126,7 +140,7 @@ internal fun KaNamedSymbol.getExportedIdentifier(): String {
 }
 
 context(_: KaSession)
-internal fun KaDeclarationSymbol.isEffectivelyExported(includingImplicitExport: Boolean = false): Boolean {
+internal fun KaDeclarationSymbol.isEffectivelyExported(config: TypeScriptExportConfig, includingImplicitExport: Boolean = false): Boolean {
     if (isExpect || isJsExportIgnore() || !visibility.isPublicApi) {
         return false
     }
@@ -134,9 +148,14 @@ internal fun KaDeclarationSymbol.isEffectivelyExported(includingImplicitExport: 
         return true
     }
 
+    @OptIn(KaIdeApi::class)
+    if (importableFqName in config.additionalExportedDeclarationNames) {
+        return true
+    }
+
     if (this is KaCallableSymbol && isOverride) {
         return (this is KaNamedFunctionSymbol && isMethodOfAny)
-                || allOverriddenSymbols.any { it.isEffectivelyExported(includingImplicitExport) }
+                || allOverriddenSymbols.any { it.isEffectivelyExported(config, includingImplicitExport) }
     }
 
     val parent = containingDeclaration
@@ -153,12 +172,45 @@ internal fun KaDeclarationSymbol.isEffectivelyExported(includingImplicitExport: 
         return false
     }
 
-    if (parent != null) {
-        return parent.isEffectivelyExported(includingImplicitExport)
+    return when (parent) {
+        null -> containingFileAnnotations?.contains(JsExport) ?: false
+        else -> parent.isEffectivelyExported(config, includingImplicitExport) &&
+                (!isDataClassCopyMethod(parent) || shouldExportDataClassCopy(parent, config, includingImplicitExport))
+    }
+}
+
+@OptIn(ExperimentalContracts::class)
+private fun KaDeclarationSymbol.isDataClassCopyMethod(parent: KaDeclarationSymbol): Boolean {
+    contract {
+        returns(true) implies (parent is KaNamedClassSymbol)
     }
 
-    // FIXME(KT-82224): `containingFile` is always null for declarations deserialized from KLIBs
-    return containingFile?.isJsExport() ?: false
+    return parent is KaNamedClassSymbol &&
+            parent.isData &&
+            this is KaFunctionSymbol &&
+            name == StandardNames.DATA_CLASS_COPY
+}
+
+/**
+ * This is the Analysis API-based version of the same function from org.jetbrains.kotlin.ir.backend.js.ir
+ * The changes here should be synchronized with the original function.
+ *
+ * Also, the same rules are defined on the FIR side for the exportability checks. see [org.jetbrains.kotlin.fir.analysis.checkers.FirVisibilityHelpers]
+ */
+context(_: KaSession)
+private fun shouldExportDataClassCopy(
+    parentDataClass: KaNamedClassSymbol,
+    config: TypeScriptExportConfig,
+    includingImplicitExport: Boolean,
+): Boolean {
+    val primaryConstructor = parentDataClass.declaredMemberScope.constructors.firstOrNull(KaConstructorSymbol::isPrimary) ?: return false
+
+    return when {
+        parentDataClass.isExposedCopyVisibility() -> true
+        primaryConstructor.isEffectivelyExported(config, includingImplicitExport) -> true
+        config.dataClassCopyRespectsConstructorVisibility -> false
+        else -> !parentDataClass.isConsistentCopyVisibility()
+    }
 }
 
 internal val TypeScriptExportConfig.generateNamespacesForPackages: Boolean
@@ -182,9 +234,10 @@ internal fun KaNamedSymbol.getExportedFqName(shouldIncludePackage: Boolean, conf
     }
 }
 
+context(_: KaSession)
 private fun KaNamedSymbol.getTopLevelQualifier(shouldIncludePackage: Boolean): FqName {
-    // TODO(KT-82224): Respect file-level @JsQualifier
     val jsQualifier = (this as? KaAnnotated)?.getJsQualifier()
+        ?: (this as? KaDeclarationSymbol)?.containingFileAnnotations?.getJsQualifier()
     if (jsQualifier != null) {
         return FqName(jsQualifier)
     }
@@ -203,11 +256,8 @@ private fun KaNamedSymbol.getTopLevelQualifier(shouldIncludePackage: Boolean): F
 internal fun KaAnnotated.isJsImplicitExport(): Boolean =
     annotations.contains(JsImplicitExport)
 
-private fun KaAnnotated.isJsExportIgnore(): Boolean =
+internal fun KaAnnotated.isJsExportIgnore(): Boolean =
     annotations.contains(JsExportIgnore)
-
-internal fun KaAnnotated.isJsExport(): Boolean =
-    annotations.contains(JsExport)
 
 internal fun KaAnnotated.isJsStatic(): Boolean =
     annotations.contains(JsStatic)
@@ -221,6 +271,12 @@ internal fun KaAnnotated.isJsNoRuntime(): Boolean =
 internal fun KaAnnotated.noDefaultImplementation(): Boolean =
     annotations.contains(JsDontExportDefaultImplementation)
 
+internal fun KaAnnotated.isExposedCopyVisibility(): Boolean =
+    annotations.contains(ExposedCopyVisibility)
+
+internal fun KaAnnotated.isConsistentCopyVisibility(): Boolean =
+    annotations.contains(ConsistentCopyVisibility)
+
 private val KaSymbolVisibility.isPublicApi: Boolean
     get() = this == KaSymbolVisibility.PUBLIC || this == KaSymbolVisibility.PROTECTED
 
@@ -233,7 +289,8 @@ private val KaNamedFunctionSymbol.isMethodOfAny: Boolean
             OperatorNameConventions.HASH_CODE, OperatorNameConventions.TO_STRING ->
                 valueParameters.isEmpty()
             OperatorNameConventions.EQUALS ->
-                valueParameters.singleOrNull()?.returnType?.fullyExpandedType?.let { it.isAnyType && it.isNullable } == true
+                valueParameters.singleOrNull()?.returnType?.fullyExpandedType
+                    ?.let { it.classId == KaStandardTypeClassIds.ANY && it.isNullable } == true
             else -> false
         }
     }
@@ -281,7 +338,8 @@ private fun KaNamedClassSymbol.shouldContainNotImplementableProperty(
 ): Boolean =
     hasNonExportedAbstractMembers ||
             classId?.packageFqName == StandardNames.COLLECTIONS_PACKAGE_FQ_NAME ||
-            (!config.implementableInterfaces && classKind == KaClassKind.INTERFACE && !isExternal && !isJsNoRuntime())
+            (!config.implementableInterfaces && classKind == KaClassKind.INTERFACE && !isExternal && !isJsNoRuntime()) ||
+            (classKind == KaClassKind.INTERFACE && modality == KaSymbolModality.SEALED)
 
 @OptIn(KaExperimentalApi::class)
 context(_: KaSession)
@@ -489,17 +547,18 @@ private fun KaNamedClassSymbol.collectAllImplementableAndNotImplementableInterfa
     while (stack.isNotEmpty()) {
         val processedClass = stack.removeLast().takeIf { it !in result } ?: continue
 
-        if (!processedClass.isEffectivelyExported(includingImplicitExport = true)) continue
+        if (!processedClass.isEffectivelyExported(config, includingImplicitExport = true)) continue
 
         if (processedClass.hasNonExportedAbstractMembers()) {
             result[processedClass] = false
             continue
         }
 
-        if (processedClass.classKind == KaClassKind.INTERFACE && !processedClass.isJsNoRuntime()) {
+        val isSealed = processedClass.modality == KaSymbolModality.SEALED
+        if (processedClass.classKind == KaClassKind.INTERFACE && (!processedClass.isJsNoRuntime() || isSealed)) {
             if (config.implementableInterfaces) {
                 if (classKind == KaClassKind.INTERFACE) continue
-                result[processedClass] = true
+                result[processedClass] = !isSealed
             } else {
                 result[processedClass] = false
             }
@@ -521,14 +580,16 @@ internal fun KaDeclarationSymbol.exportedVisibility(parent: KaDeclarationSymbol?
         else -> ExportedVisibility.DEFAULT
     }
 
+@OptIn(KaExperimentalApi::class)
 context(_: KaSession)
 internal fun <T : ExportedDeclaration> T.withAttributes(source: KaDeclarationSymbol?, ignoreDoc: Boolean = false): T {
     if (source == null) return this
     if (this is ExportedConstructor && visibility == ExportedVisibility.PRIVATE) return this
 
-    source.getSingleAnnotationArgumentString(StandardClassIds.Annotations.Deprecated)?.let {
-        attributes.add(ExportedAttribute.DeprecatedAttribute(it))
-    }
+    source
+        .getSingleAnnotationArgumentString(StandardClassIds.Annotations.Deprecated)
+        ?.takeIf { source.deprecation?.level != KaDeprecationLevel.HIDDEN }
+        ?.let { attributes.add(ExportedAttribute.DeprecatedAttribute(it)) }
 
     if (source.annotations.contains(JsExportDefault)) {
         attributes.add(ExportedAttribute.DefaultExport)

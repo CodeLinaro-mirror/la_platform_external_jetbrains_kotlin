@@ -73,6 +73,15 @@ object TCTestOutputFilter : TestOutputFilter {
     }
 }
 
+internal object LLDBTestOutputFilter : TestOutputFilter {
+    override fun filter(testOutput: String): TestOutputFilter.FilteredOutput =
+        TestOutputFilter.FilteredOutput(
+            filteredOutput = LLDBSessionSpec.replaceUnstableIds(testOutput),
+            testReport = null
+        )
+
+}
+
 private class TCTestMessageParserCallback : ServiceMessageParserCallback {
     private var afterMessage = false
     private var state: State = State.Begin
@@ -109,9 +118,16 @@ private class TCTestMessageParserCallback : ServiceMessageParserCallback {
         }
 
         state = when (message) {
-            is TestSuiteStarted -> when (state) {
+            is TestSuiteStarted -> when (val state = state) {
                 is State.Begin,
                 is State.TestSuiteFinished -> State.TestSuiteStarted(message.suiteName)
+                is State.TestStarted -> {
+                    // For example, when xcodebuild runs XCTest tests, it restarts the crashed test processes automatically.
+                    // In this case, the log has `testStarted` (before restart) followed by `testSuiteStarted` (after restart).
+                    // The test hasn't finished normally => consider it failed.
+                    failedTests += state.testName
+                    State.TestSuiteStarted(message.suiteName)
+                }
                 else -> unexpectedMessage()
             }
             is TestSuiteFinished -> when (state) {

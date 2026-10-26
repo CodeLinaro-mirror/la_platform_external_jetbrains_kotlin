@@ -1,7 +1,8 @@
 KtNameReferenceExpression(134,146): 'StringBuffer'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       example/StringBuffer
     ]

@@ -22,4 +22,10 @@ internal class WasmAddContinuationToFunctionCallsLowering(
             context.wasmUseStackSwitching -> expression.type
             else -> super.suspendFunctionReturnTypeAtCallSite(expression, newFun)
         }
+
+    override fun loweredSuspendFunctionReturnType(suspendFunReturnType: IrType): IrType =
+        when {
+            context.wasmUseStackSwitching -> suspendFunReturnType
+            else -> super.loweredSuspendFunctionReturnType(suspendFunReturnType)
+        }
 }

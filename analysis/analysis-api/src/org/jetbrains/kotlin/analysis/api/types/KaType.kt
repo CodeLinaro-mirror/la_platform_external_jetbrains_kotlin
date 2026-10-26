@@ -10,6 +10,7 @@ import org.jetbrains.kotlin.analysis.api.KaImplementationDetail
 import org.jetbrains.kotlin.analysis.api.KaNonPublicApi
 import org.jetbrains.kotlin.analysis.api.KaSession
 import org.jetbrains.kotlin.analysis.api.annotations.KaAnnotated
+import org.jetbrains.kotlin.analysis.api.base.KaContextReceiver
 import org.jetbrains.kotlin.analysis.api.base.KaContextReceiversOwner
 import org.jetbrains.kotlin.analysis.api.lifetime.KaLifetimeOwner
 import org.jetbrains.kotlin.analysis.api.lifetime.withValidityAssertion
@@ -94,7 +95,7 @@ public interface KaType : KaLifetimeOwner, KaAnnotated {
     @Deprecated(
         "Use `isMarkedNullable`, `isNullable` or `hasFlexibleNullability` instead. See KDocs for the migration guide",
         ReplaceWith("this.isMarkedNullable"),
-        level = DeprecationLevel.ERROR
+        level = DeprecationLevel.HIDDEN,
     )
     @Suppress("DEPRECATION_ERROR")
     public val nullability: KaTypeNullability
@@ -177,7 +178,7 @@ public interface KaType : KaLifetimeOwner, KaAnnotated {
  */
 @Deprecated(
     "See KDocs for `KaType.nullability` for the migration guide",
-    level = DeprecationLevel.ERROR
+    level = DeprecationLevel.HIDDEN
 )
 public enum class KaTypeNullability(public val isNullable: Boolean) {
     /**
@@ -198,7 +199,7 @@ public enum class KaTypeNullability(public val isNullable: Boolean) {
     public companion object {
         @Deprecated(
             "See KDocs for `KaType.nullability` for the migration guide",
-            level = DeprecationLevel.ERROR
+            level = DeprecationLevel.HIDDEN
         )
         @Suppress("DEPRECATION_ERROR")
         public fun create(isNullable: Boolean): KaTypeNullability = if (isNullable) NULLABLE else NON_NULLABLE
@@ -287,7 +288,7 @@ public abstract class KaFunctionType : KaClassType(), KaContextReceiversOwner {
     public abstract val hasReceiver: Boolean
 
     /**
-     * The function's parameter types, *excluding* receiver types and context receivers.
+     * The function's parameter types, *excluding* receiver types and context parameters.
      *
      * This should not be confused with [typeArguments], which also include the function's return type, or the [symbol]'s type parameters.
      *
@@ -302,7 +303,7 @@ public abstract class KaFunctionType : KaClassType(), KaContextReceiversOwner {
     public abstract val parameterTypes: List<KaType>
 
     /**
-     * The function's value parameters, *excluding* receiver types and context receivers.
+     * The function's value parameters, *excluding* receiver types and context parameters.
      *
      * [parameters] represent the same list of parameters as [parameterTypes] along with their names, if available.
      *
@@ -320,7 +321,7 @@ public abstract class KaFunctionType : KaClassType(), KaContextReceiversOwner {
     /**
      * The function's arity, i.e. the number of [*parameter types*][parameterTypes].
      */
-    @Deprecated("Use `parameters.size` instead. See KT-80545", ReplaceWith("parameters.size"))
+    @Deprecated("Use `parameters.size` instead. See KT-80545", ReplaceWith("parameters.size"), level = DeprecationLevel.ERROR)
     public abstract val arity: Int
 
     /**
@@ -347,8 +348,29 @@ public abstract class KaFunctionType : KaClassType(), KaContextReceiversOwner {
     public abstract val isReflectType: Boolean
 
     /**
+     * The types of the function type's context parameters.
+     *
+     * #### Example
+     *
+     * ```kotlin
+     * context(Foo, Bar) () -> Int
+     * ```
+     *
+     * The function type above has two context parameter types: `Foo` and `Bar`.
+     */
+    public abstract val contextParameterTypes: List<KaType>
+
+    /**
+     * The context receivers of the function type.
+     */
+    @Deprecated("Context receivers in function types are deprecated. Use `contextParameterTypes` instead.")
+    @KaExperimentalApi
+    public abstract override val contextReceivers: List<KaContextReceiver>
+
+    /**
      * Whether the function type has context receiver parameters.
      */
+    @Deprecated("Use `hasContextParameters` instead.", ReplaceWith("hasContextParameters"))
     @KaExperimentalApi
     public abstract val hasContextReceivers: Boolean
 
@@ -468,16 +490,18 @@ public abstract class KaDefinitelyNotNullType : KaType {
      */
     public abstract val original: KaType
 
+    @KaExperimentalApi
+    public abstract override fun createPointer(): KaTypePointer<KaDefinitelyNotNullType>
+
+    //region Implementation details
     @Deprecated(
         "Use `isMarkedNullable`, `isNullable` or `hasFlexibleNullability` instead. See KDocs for the migration guide",
         replaceWith = ReplaceWith("this.isMarkedNullable"),
-        level = DeprecationLevel.ERROR
+        level = DeprecationLevel.HIDDEN
     )
     @Suppress("DEPRECATION_ERROR")
     final override val nullability: KaTypeNullability get() = withValidityAssertion { KaTypeNullability.NON_NULLABLE }
-
-    @KaExperimentalApi
-    public abstract override fun createPointer(): KaTypePointer<KaDefinitelyNotNullType>
+    //endregion
 }
 
 /**

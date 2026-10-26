@@ -8,11 +8,12 @@ package org.jetbrains.kotlin.analysis.api.internals
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaIdeApi
 import org.jetbrains.kotlin.analysis.api.KaImplementationDetail
-import org.jetbrains.kotlin.analysis.api.components.KaUnificationSubstitutorPolicy
 import org.jetbrains.kotlin.analysis.api.symbols.KaClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaTypeParameterSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaSubstitutor
+import org.jetbrains.kotlin.analysis.api.types.KaSubstitutorBuilder
 import org.jetbrains.kotlin.analysis.api.types.KaType
+import org.jetbrains.kotlin.analysis.api.types.KaUnificationSubstitutorPolicy
 
 @KaImplementationDetail
 @SubclassOptInRequired(KaImplementationDetail::class)
@@ -20,18 +21,28 @@ import org.jetbrains.kotlin.analysis.api.types.KaType
 public interface KaInternalsSubstitutorProvider {
     public fun createSubstitutor(mappings: Map<KaTypeParameterSymbol, KaType>): KaSubstitutor
 
+    public fun emptySubstitutor(): KaSubstitutor.Empty
+
+    public fun buildSubstitutor(build: KaSubstitutorBuilder.() -> Unit): KaSubstitutor
+
     public fun createInheritanceTypeSubstitutor(subClass: KaClassSymbol, superClass: KaClassSymbol): KaSubstitutor?
 
     @KaIdeApi
     public fun createSubtypingUnificationSubstitutor(
-        candidateType: KaType,
-        targetType: KaType,
+        leftTypesToRightTypes: List<Pair<KaType, KaType>>,
+        isFreeTypeParameter: (KaTypeParameterSymbol) -> Boolean,
+    ): KaSubstitutor?
+
+    @KaIdeApi
+    public fun createSubtypingUnificationSubstitutor(
+        leftType: KaType,
+        rightType: KaType,
         constructionPolicy: KaUnificationSubstitutorPolicy,
     ): KaSubstitutor?
 
     @KaIdeApi
     public fun createSubtypingUnificationSubstitutor(
-        candidateTypesToTargetTypes: List<Pair<KaType, KaType>>,
+        leftTypesToRightTypes: List<Pair<KaType, KaType>>,
         constructionPolicy: KaUnificationSubstitutorPolicy,
     ): KaSubstitutor?
 }

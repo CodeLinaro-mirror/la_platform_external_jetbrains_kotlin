@@ -1,4 +1,6 @@
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     `java-library`
     id("analysis-api-artifact")
 }
@@ -10,7 +12,6 @@ dependencies {
     implementation(libs.org.jetbrains.annotations)
     implementation(libs.kotlinx.serialization.json)
     implementation(commonDependency("javax.inject"))
-    implementation(commonDependency("org.jline", "jline"))
     implementation(commonDependency("org.fusesource.jansi", "jansi"))
     implementation(commonDependency("com.google.code.findbugs", "jsr305"))
     implementation(commonDependency("org.jetbrains.kotlinx:kotlinx-collections-immutable-jvm"))
@@ -23,14 +24,18 @@ dependencies {
     implementation(libs.guava)
     implementation(libs.auto.value.annotations)
 
-    embedded(project(":dependencies:intellij-core-implementation"))
     embedded(intellijUtilRtJava8()) { isTransitive = false }
-
     embedded(commonDependency("org.jetbrains.intellij.deps.jna:jna")) { isTransitive = false }
     embedded(commonDependency("org.jetbrains.intellij.deps.jna:jna-platform")) { isTransitive = false }
     embedded(commonDependency("org.jetbrains.intellij.deps:log4j")) { isTransitive = false }
     embedded(intellijJDom()) { isTransitive = false }
-    embedded(libs.analysis.api.intellij.patched.kotlinx.coroutines.core.jvm) { isTransitive = false }
+    embedded(libs.intellij.patched.kotlinx.coroutines.core.jvm) { isTransitive = false }
     embedded(libs.intellij.fastutil)
     embedded(libs.intellij.asm)
+}
+
+analysisApiArtifact {
+    content {
+        project(":dependencies:intellij-core-implementation")
+    }
 }

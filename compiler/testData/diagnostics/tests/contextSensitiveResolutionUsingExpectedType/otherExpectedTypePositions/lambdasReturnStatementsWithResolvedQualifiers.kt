@@ -1,6 +1,5 @@
 // RUN_PIPELINE_TILL: FRONTEND
 // ISSUE: KT-75316
-// LANGUAGE: +ContextSensitiveResolutionUsingExpectedType
 
 sealed class MySealed {
     data object X : MySealed()
@@ -53,7 +52,7 @@ fun main(b: Boolean) {
 
     myRun {
         if (b) return@myRun MySealed.X
-        <!ARGUMENT_TYPE_MISMATCH!>Y<!>
+        Y
     }
 }
 

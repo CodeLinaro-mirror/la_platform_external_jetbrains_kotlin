@@ -20,6 +20,7 @@ import org.jetbrains.kotlin.cli.common.arguments.KotlinWasmCompilerArguments
 import org.jetbrains.kotlin.cli.common.messages.MessageCollector
 import org.jetbrains.kotlin.cli.js.K2JSCompiler
 import org.jetbrains.kotlin.cli.js.KotlinWasmCompiler
+import org.jetbrains.kotlin.cli.jvm.plugins.PluginsLoader
 import org.jetbrains.kotlin.config.IncrementalCompilation
 import org.jetbrains.kotlin.config.Services
 import org.jetbrains.kotlin.incremental.components.ExpectActualTracker
@@ -54,11 +55,14 @@ fun makeJsIncrementally(
             cachesDir, buildReporter,
             buildHistoryFile = buildHistoryFile,
             modulesApiHistory = modulesApiHistory,
-            scopeExpansion = scopeExpansion
+            scopeExpansion = scopeExpansion,
         )
         compiler.compile(allKotlinFiles, args, messageCollector, providedChangedFiles ?: ChangedFiles.DeterminableFiles.ToBeComputed)
     }
 }
+
+private fun parseLibrariesArgument(libraries: String?): List<File> =
+    (libraries ?: "").split(File.pathSeparator).filter { it.isNotEmpty() }.map { File(it) }
 
 @Suppress("DEPRECATION")
 inline fun <R> withJsIC(args: CommonCompilerArguments, enabled: Boolean = true, fn: () -> R): R {
@@ -79,9 +83,11 @@ class IncrementalJsCompilerRunner(
     workingDir: File,
     reporter: BuildReporter<BuildTimeMetric, BuildPerformanceMetric>,
     buildHistoryFile: File?,
-    private val modulesApiHistory: ModulesApiHistory,
+    override val modulesApiHistory: ModulesApiHistory,
     private val scopeExpansion: CompileScopeExpansionMode = CompileScopeExpansionMode.NEVER,
     icFeatures: IncrementalCompilationFeatures = IncrementalCompilationFeatures.DEFAULT_CONFIGURATION,
+    pluginsLoader: PluginsLoader? = null,
+    override val lookupTrackerDelegate: LookupTracker = LookupTracker.DO_NOTHING,
 ) : IncrementalCompilerRunner<CommonJsAndWasmCompilerArguments, IncrementalJsCachesManager>(
     workingDir,
     "caches-js",
@@ -89,19 +95,29 @@ class IncrementalJsCompilerRunner(
     buildHistoryFile = buildHistoryFile,
     outputDirs = null,
     icFeatures = icFeatures,
+    pluginsLoader = pluginsLoader,
 ) {
     override val shouldTrackChangesInLookupCache
         get() = false
 
+    override val shouldTrackLibrarySetChanges
+        get() = true
+
     override val shouldStoreFullFqNamesInLookupCache
         get() = icFeatures.withAbiSnapshot
 
-    override fun createCacheManager(icContext: IncrementalCompilationContext, args: CommonJsAndWasmCompilerArguments) =
-        IncrementalJsCachesManager(icContext, KlibMetadataSerializerProtocol, cacheDirectory)
+    override fun createCacheManager(icContext: IncrementalCompilationContext, args: CommonJsAndWasmCompilerArguments): IncrementalJsCachesManager {
+        return IncrementalJsCachesManager(icContext, KlibMetadataSerializerProtocol, cacheDirectory).also { caches ->
+            icContext.compilerGeneratedSyntheticSources.addAll(caches.compilerPluginFilesCache.getSourceFilesGeneratedByPlugins())
+        }
+    }
 
     override fun destinationDir(args: CommonJsAndWasmCompilerArguments): File {
         return File(args.outputDir!!)
     }
+
+    override fun classpathForLibrarySetSnapshot(args: CommonJsAndWasmCompilerArguments): List<File> =
+        parseLibrariesArgument(args.libraries)
 
     override fun calculateSourcesToCompile(
         caches: IncrementalJsCachesManager,
@@ -120,7 +136,7 @@ class IncrementalJsCompilerRunner(
 
         val dirtyFiles = dirtyFilesProvider.getInitializedDirtyFiles(caches, changedFiles)
 
-        val libs = (args.libraries ?: "").split(File.pathSeparator).map { File(it) }
+        val libs = parseLibrariesArgument(args.libraries)
         //TODO(valtman) check for JS
         val classpathChanges = getClasspathChanges(
             libs, changedFiles, lastBuildInfo, modulesApiHistory, reporter,
@@ -190,7 +206,6 @@ class IncrementalJsCompilerRunner(
         val incrementalResults = services[IncrementalResultsConsumer::class.java] as IncrementalResultsConsumerImpl
 
         val jsCache = caches.platformCache
-        jsCache.header = incrementalResults.headerMetadata
 
         jsCache.compareAndUpdate(incrementalResults, changesCollector)
         jsCache.clearCacheForRemovedClasses(changesCollector)
@@ -247,11 +262,10 @@ class IncrementalJsCompilerRunner(
     ) : IncrementalNextRoundChecker {
         val newDirtySources = HashSet<File>()
 
-        private val emptyByteArray = ByteArray(0)
         private val translatedFiles = HashMap<File, TranslationResultValue>()
 
         override fun checkProtoChanges(sourceFile: File, packagePartMetadata: ByteArray) {
-            translatedFiles[sourceFile] = TranslationResultValue(packagePartMetadata, emptyByteArray, emptyByteArray)
+            translatedFiles[sourceFile] = TranslationResultValue(packagePartMetadata)
         }
 
         override fun shouldGoToNextRound(): Boolean {

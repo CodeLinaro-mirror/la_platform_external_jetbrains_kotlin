@@ -7,10 +7,10 @@ package org.jetbrains.kotlin.fir.lightTree.fir
 
 import org.jetbrains.kotlin.KtFakeSourceElementKind
 import org.jetbrains.kotlin.KtSourceElement
-import org.jetbrains.kotlin.fakeElement
 import org.jetbrains.kotlin.fir.FirModuleData
-import org.jetbrains.kotlin.fir.builder.AbstractRawFirBuilder
+import org.jetbrains.kotlin.fir.builder.Context
 import org.jetbrains.kotlin.fir.builder.DestructuringContext
+import org.jetbrains.kotlin.fir.builder.DestructuringKind
 import org.jetbrains.kotlin.fir.builder.FirAnnotationContainerBuilder
 import org.jetbrains.kotlin.fir.builder.addDestructuringVariables
 import org.jetbrains.kotlin.fir.declarations.FirVariable
@@ -21,6 +21,7 @@ import org.jetbrains.kotlin.fir.expressions.FirExpression
 import org.jetbrains.kotlin.fir.expressions.builder.buildAnnotationCallCopy
 import org.jetbrains.kotlin.fir.expressions.builder.buildBlock
 import org.jetbrains.kotlin.fir.generateTemporaryVariable
+import org.jetbrains.kotlin.fir.lightTree.converter.AbstractTreeRawFirBuilder
 import org.jetbrains.kotlin.fir.symbols.FirBasedSymbol
 import org.jetbrains.kotlin.fir.types.FirTypeRef
 import org.jetbrains.kotlin.name.Name
@@ -28,14 +29,15 @@ import org.jetbrains.kotlin.name.SpecialNames
 
 data class DestructuringDeclaration(
     val isVar: Boolean,
-    val isNameBased: Boolean,
+    val kind: DestructuringKind,
     val entries: List<DestructuringEntry>,
     val initializer: FirExpression,
     val source: KtSourceElement,
     val annotations: List<FirAnnotation>,
 ) {
     fun toFirDestructingDeclaration(
-        builder: AbstractRawFirBuilder<*>,
+        builder: AbstractTreeRawFirBuilder<*, *>,
+        context: Context<*>,
         moduleData: FirModuleData,
         tmpVariable: Boolean = true,
     ): FirBlock {
@@ -52,6 +54,7 @@ data class DestructuringDeclaration(
             with(builder) {
                 addDestructuringStatements(
                     statements,
+                    context,
                     moduleData,
                     this@DestructuringDeclaration,
                     baseVariable,
@@ -92,8 +95,9 @@ class DestructuringEntry(
     }
 }
 
-fun AbstractRawFirBuilder<*>.addDestructuringStatements(
+fun AbstractTreeRawFirBuilder<*, *>.addDestructuringStatements(
     destination: MutableList<in FirVariable>,
+    context: Context<*>,
     moduleData: FirModuleData,
     multiDeclaration: DestructuringDeclaration,
     container: FirVariable,
@@ -104,10 +108,11 @@ fun AbstractRawFirBuilder<*>.addDestructuringStatements(
     with(DestructuringEntry.Companion) {
         addDestructuringVariables(
             destination,
+            context,
             moduleData,
             container,
             entries = multiDeclaration.entries,
-            isNameBased = multiDeclaration.isNameBased,
+            kind = multiDeclaration.kind,
             isTmpVariable = isTmpVariable,
             forceLocal = forceLocal,
             configure,

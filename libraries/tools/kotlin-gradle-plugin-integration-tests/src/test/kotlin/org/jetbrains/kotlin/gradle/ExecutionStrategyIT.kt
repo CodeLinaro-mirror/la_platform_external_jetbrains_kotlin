@@ -6,6 +6,7 @@ import org.gradle.kotlin.dsl.withType
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.util.GradleVersion
 import org.jetbrains.kotlin.gradle.internals.asFinishLogMessage
+import org.jetbrains.kotlin.gradle.plugin.diagnostics.KotlinToolingDiagnostics
 import org.jetbrains.kotlin.gradle.plugin.extraProperties
 import org.jetbrains.kotlin.gradle.tasks.AbstractKotlinCompile
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilerExecutionStrategy
@@ -130,9 +131,11 @@ abstract class ExecutionStrategyIT : KGPDaemonsBaseTest() {
                 "build",
                 "-Pkotlin.daemon.jvmargs=-Xmxqwerty",
             ) {
+                assertHasDiagnostic(KotlinToolingDiagnostics.KotlinCompilationInDaemonHasFailed)
+
                 assertOutputContains("Invalid maximum heap size: -Xmxqwerty")
-                assertOutputContains("Failed to compile with Kotlin daemon.")
-                assertOutputContains("Fallback strategy (compiling without Kotlin daemon) is turned off.")
+                assertOutputContains("Failed to compile with Kotlin daemon")
+                assertOutputContains("Fallback strategy (kotlin.daemon.useFallbackStrategy=false, compiling without Kotlin daemon) is turned off.")
             }
         }
     }
@@ -144,7 +147,8 @@ abstract class ExecutionStrategyIT : KGPDaemonsBaseTest() {
             projectName = "kotlinBuiltins",
             gradleVersion = gradleVersion,
             enableKotlinDaemonMemoryLimitInMb = null,
-            addHeapDumpOptions = false
+            addHeapDumpOptions = false,
+            buildOptions = defaultBuildOptions.copy(isolatedProjects = BuildOptions.IsolatedProjectsMode.DISABLED)
         ) {
             setupProject(this)
 
@@ -165,9 +169,11 @@ abstract class ExecutionStrategyIT : KGPDaemonsBaseTest() {
                 "build",
                 "-Pkotlin.daemon.jvmargs=-Xmxqwerty",
             ) {
+                assertHasDiagnostic(KotlinToolingDiagnostics.KotlinCompilationInDaemonHasFailed)
+
                 assertOutputContains("Invalid maximum heap size: -Xmxqwerty")
-                assertOutputContains("Failed to compile with Kotlin daemon.")
-                assertOutputContains("Fallback strategy (compiling without Kotlin daemon) is turned off.")
+                assertOutputContains("Failed to compile with Kotlin daemon")
+                assertOutputContains("Fallback strategy (kotlin.daemon.useFallbackStrategy=false, compiling without Kotlin daemon) is turned off.")
             }
         }
     }
@@ -208,6 +214,7 @@ abstract class ExecutionStrategyIT : KGPDaemonsBaseTest() {
             gradleVersion = gradleVersion,
             buildOptions = defaultBuildOptions.copy(
                 compilerExecutionStrategy = KotlinCompilerExecutionStrategy.IN_PROCESS,
+                runViaBuildToolsApi = false,
             )
         ) {
             subProject("app").kotlinSourcesDir().resolve("classes.kt").modify {
@@ -279,13 +286,13 @@ abstract class ExecutionStrategyIT : KGPDaemonsBaseTest() {
                 assertOutputContains(expectedFinishStrategy.asFinishLogMessage)
                 checkOutput(this@project)
 
+
                 if (testFallbackStrategy) {
+                    assertHasDiagnostic(KotlinToolingDiagnostics.KotlinCompilationInDaemonHasFailed)
                     assertOutputContains("Invalid maximum heap size: -Xmxqwerty")
-                    assertOutputContains("Using fallback strategy: Compile without Kotlin daemon")
+                    assertOutputContains("Using fallback strategy (kotlin.daemon.useFallbackStrategy=true): Compile without Kotlin daemon")
                 } else if (executionStrategy == KotlinCompilerExecutionStrategy.DAEMON) {
-                    // 256m is the default value for Gradle 5.0+
-                    val defaultJvmSettingsForGivenGradleVersion =
-                        if (gradleVersion < GradleVersion.version(TestVersions.Gradle.G_8_0)) "256" else "384"
+                    val defaultJvmSettingsForGivenGradleVersion = "384"
                     assertKotlinDaemonJvmOptions(
                         listOf("-XX:MaxMetaspaceSize=${defaultJvmSettingsForGivenGradleVersion}m", "-ea")
                     )
@@ -349,6 +356,7 @@ class NoActiveThreadsAfterCompilerInvocationIT : KGPDaemonsBaseTest() {
                 // model builder below breaks configuration cache in Gradle 9+,
                 // making it configuration cache friendly isn't necessary for this test
                 configurationCache = BuildOptions.ConfigurationCacheValue.DISABLED,
+                isolatedProjects = BuildOptions.IsolatedProjectsMode.DISABLED,
                 compilerExecutionStrategy = KotlinCompilerExecutionStrategy.IN_PROCESS
             )
         ) {

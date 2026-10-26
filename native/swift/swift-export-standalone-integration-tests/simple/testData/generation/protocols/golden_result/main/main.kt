@@ -2,8 +2,8 @@
 @file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.INHERITANCE_COUPLE::class, "22ExportedKotlinPackages20packagewithprotocolsO4mainE18INHERITANCE_COUPLEC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.INHERITANCE_SINGLE_PROTO::class, "22ExportedKotlinPackages20packagewithprotocolsO4mainE24INHERITANCE_SINGLE_PROTOC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.OBJECT_WITH_INTERFACE_INHERITANCE::class, "22ExportedKotlinPackages20packagewithprotocolsO4mainE33OBJECT_WITH_INTERFACE_INHERITANCEC")
-@file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.ContainerProtocol::class, "_ContainerProtocol")
-@file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.SiblingProtocol::class, "_SiblingProtocol")
+@file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.ContainerProtocol::class, "_ExportedKotlinPackages_packagewithprotocols_ContainerProtocol")
+@file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.SiblingProtocol::class, "_ExportedKotlinPackages_packagewithprotocols_SiblingProtocol")
 @file:kotlin.native.internal.objc.BindClassToObjCName(repeating_conformances.Child1::class, "22ExportedKotlinPackages22repeating_conformancesO4mainE6Child1C")
 @file:kotlin.native.internal.objc.BindClassToObjCName(repeating_conformances.Child2::class, "22ExportedKotlinPackages22repeating_conformancesO4mainE6Child2C")
 @file:kotlin.native.internal.objc.BindClassToObjCName(repeating_conformances.Child3::class, "22ExportedKotlinPackages22repeating_conformancesO4mainE6Child3C")
@@ -19,38 +19,37 @@
 @file:kotlin.native.internal.objc.BindClassToObjCName(repeating_conformances.Parent3::class, "22ExportedKotlinPackages22repeating_conformancesO4mainE7Parent3C")
 @file:kotlin.native.internal.objc.BindClassToObjCName(repeating_conformances.Parent4::class, "22ExportedKotlinPackages22repeating_conformancesO4mainE7Parent4C")
 @file:kotlin.native.internal.objc.BindClassToObjCName(repeating_conformances.Parent5::class, "22ExportedKotlinPackages22repeating_conformancesO4mainE7Parent5C")
-@file:kotlin.native.internal.objc.BindClassToObjCName(repeating_conformances.Barable::class, "_Barable")
-@file:kotlin.native.internal.objc.BindClassToObjCName(repeating_conformances.Foeble::class, "_Foeble")
+@file:kotlin.native.internal.objc.BindClassToObjCName(repeating_conformances.Barable::class, "_ExportedKotlinPackages_repeating_conformances_Barable")
+@file:kotlin.native.internal.objc.BindClassToObjCName(repeating_conformances.Foeble::class, "_ExportedKotlinPackages_repeating_conformances_Foeble")
 @file:kotlin.native.internal.objc.BindClassToObjCName(Bar::class, "4main3BarC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(Foo::class, "4main3FooC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(MyObject::class, "4main8MyObjectC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(SomeBazzable::class, "4main12SomeBazzableC")
-@file:kotlin.native.internal.objc.BindClassToObjCName(Barable::class, "_Barable")
-@file:kotlin.native.internal.objc.BindClassToObjCName(Bazzable::class, "_Bazzable")
-@file:kotlin.native.internal.objc.BindClassToObjCName(ContainerProtocol::class, "_ContainerProtocol")
+@file:kotlin.native.internal.objc.BindClassToObjCName(Barable::class, "_main_Barable")
+@file:kotlin.native.internal.objc.BindClassToObjCName(Bazzable::class, "_main_Bazzable")
+@file:kotlin.native.internal.objc.BindClassToObjCName(ContainerProtocol::class, "_main_ContainerProtocol")
 @file:kotlin.native.internal.objc.BindClassToObjCName(ContainerProtocol.NestedClass::class, "4main30_ContainerProtocol_NestedClassC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.ContainerProtocol.NestedClass::class, "4main74_ExportedKotlinPackages_packagewithprotocols_ContainerProtocol_NestedClassC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.SiblingProtocol.NestedClass::class, "4main72_ExportedKotlinPackages_packagewithprotocols_SiblingProtocol_NestedClassC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.SiblingProtocol.NestedClass.NestedClass::class, "4main72_ExportedKotlinPackages_packagewithprotocols_SiblingProtocol_NestedClassC11NestedClassC")
-@file:kotlin.native.internal.objc.BindClassToObjCName(Foeble::class, "_Foeble")
-@file:kotlin.native.internal.objc.BindClassToObjCName(SealedBazzable::class, "_SealedBazzable")
-@file:kotlin.native.internal.objc.BindClassToObjCName(SealedFoeble::class, "_SealedFoeble")
+@file:kotlin.native.internal.objc.BindClassToObjCName(Foeble::class, "_main_Foeble")
+@file:kotlin.native.internal.objc.BindClassToObjCName(SealedBazzable::class, "_main_SealedBazzable")
+@file:kotlin.native.internal.objc.BindClassToObjCName(SealedFoeble::class, "_main_SealedFoeble")
 @file:kotlin.native.internal.objc.BindClassToObjCName(SealedFoeble.SomeBarable::class, "4main25_SealedFoeble_SomeBarableC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(SealedFoeble.SomeFoeble::class, "4main24_SealedFoeble_SomeFoebleC")
-@file:kotlin.native.internal.objc.BindClassToObjCName(SiblingProtocol::class, "_SiblingProtocol")
+@file:kotlin.native.internal.objc.BindClassToObjCName(SiblingProtocol::class, "_main_SiblingProtocol")
 @file:kotlin.native.internal.objc.BindClassToObjCName(SiblingProtocol.NestedClass::class, "4main28_SiblingProtocol_NestedClassC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(SiblingProtocol.NestedClass.NestedClass::class, "4main28_SiblingProtocol_NestedClassC11NestedClassC")
-@file:kotlin.native.internal.objc.BindClassToObjCName(ContainerProtocol.NestedProtocol::class, "__ContainerProtocol_NestedProtocol")
+@file:kotlin.native.internal.objc.BindClassToObjCName(ContainerProtocol.NestedProtocol::class, "_main__ContainerProtocol_NestedProtocol")
 @file:kotlin.native.internal.objc.BindClassToObjCName(ContainerProtocol.NestedProtocol.NestedClass::class, "4main46__ContainerProtocol_NestedProtocol_NestedClassC")
-@file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.ContainerProtocol.NestedProtocol::class, "__ExportedKotlinPackages_packagewithprotocols_ContainerProtocol_NestedProtocol")
+@file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.ContainerProtocol.NestedProtocol::class, "_main__ExportedKotlinPackages_packagewithprotocols_ContainerProtocol_NestedProtocol")
 @file:kotlin.native.internal.objc.BindClassToObjCName(packagewithprotocols.ContainerProtocol.NestedProtocol.NestedClass::class, "4main90__ExportedKotlinPackages_packagewithprotocols_ContainerProtocol_NestedProtocol_NestedClassC")
-@file:kotlin.native.internal.objc.BindClassToObjCName(SealedFoeble.SealedBarable::class, "__SealedFoeble_SealedBarable")
+@file:kotlin.native.internal.objc.BindClassToObjCName(SealedFoeble.SealedBarable::class, "_main__SealedFoeble_SealedBarable")
 
 import kotlin.native.internal.objc.BindReverseBridgeToMethod
 import kotlin.native.internal.ImportedBridge
 import kotlinx.cinterop.*
 import kotlin.native.internal.ExportedBridge
-import kotlinx.cinterop.internal.convertBlockPtrToKotlinFunction
 import packagewithprotocols.foo as packagewithprotocols_foo
 
 @ImportedBridge("Barable_bar__TypesOfArguments__anyU20main_Foeble____reverse_swift")
@@ -60,8 +59,18 @@ internal external fun Barable_bar__TypesOfArguments__anyU20main_Foeble____revers
 public fun Barable_bar__TypesOfArguments__anyU20main_Foeble____reverse(self: Barable, arg: Foeble): Barable {
     val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
     val __arg = kotlin.native.internal.ref.createRetainedExternalRCRef(arg)
-    val __result = Barable_bar__TypesOfArguments__anyU20main_Foeble____reverse_swift(__self, __arg)
-    return kotlin.native.internal.ref.dereferenceExternalRCRef(__result) as Barable
+    val _result = Barable_bar__TypesOfArguments__anyU20main_Foeble____reverse_swift(__self, __arg)
+    return kotlin.native.internal.ref.dereferenceExternalRCRef(_result) as Barable
+}
+
+@ImportedBridge("Barable_baz_get__reverse_swift")
+internal external fun Barable_baz_get__reverse_swift(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr
+
+@BindReverseBridgeToMethod(Barable::class, "<get-baz>")
+public fun Barable_baz_get__reverse(self: Barable): Foeble {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = Barable_baz_get__reverse_swift(__self)
+    return kotlin.native.internal.ref.dereferenceExternalRCRef(_result) as Foeble
 }
 
 @ImportedBridge("Foeble_bar__TypesOfArguments__anyU20main_Foeble____reverse_swift")
@@ -71,8 +80,18 @@ internal external fun Foeble_bar__TypesOfArguments__anyU20main_Foeble____reverse
 public fun Foeble_bar__TypesOfArguments__anyU20main_Foeble____reverse(self: Foeble, arg: Foeble): Foeble {
     val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
     val __arg = kotlin.native.internal.ref.createRetainedExternalRCRef(arg)
-    val __result = Foeble_bar__TypesOfArguments__anyU20main_Foeble____reverse_swift(__self, __arg)
-    return kotlin.native.internal.ref.dereferenceExternalRCRef(__result) as Foeble
+    val _result = Foeble_bar__TypesOfArguments__anyU20main_Foeble____reverse_swift(__self, __arg)
+    return kotlin.native.internal.ref.dereferenceExternalRCRef(_result) as Foeble
+}
+
+@ImportedBridge("Foeble_baz_get__reverse_swift")
+internal external fun Foeble_baz_get__reverse_swift(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr
+
+@BindReverseBridgeToMethod(Foeble::class, "<get-baz>")
+public fun Foeble_baz_get__reverse(self: Foeble): Foeble {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = Foeble_baz_get__reverse_swift(__self)
+    return kotlin.native.internal.ref.dereferenceExternalRCRef(_result) as Foeble
 }
 
 @ExportedBridge("Bar_bar__TypesOfArguments__anyU20main_Foeble__")

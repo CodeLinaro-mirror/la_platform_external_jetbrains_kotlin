@@ -1,9 +1,15 @@
 @file:Suppress("HasPlatformType")
 
+import org.jetbrains.kotlin.testFederation.SmokeTestConfig
+import org.jetbrains.kotlin.testFederation.smokeTestConfig
+
+
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
-    id("project-tests-convention")
     id("java-test-fixtures")
+    id("test-inputs-check")
 }
 
 sourceSets {
@@ -46,8 +52,8 @@ kotlin {
 
 /* Configure tests */
 
-val k1TestRuntimeClasspath by configurations.creating
-val analysisApiRuntimeClasspath by configurations.creating
+val k1TestRuntimeClasspath = configurations.create("k1TestRuntimeClasspath")
+val analysisApiRuntimeClasspath = configurations.create("analysisApiRuntimeClasspath")
 
 dependencies {
     k1TestRuntimeClasspath(project(":native:objcexport-header-generator-k1"))
@@ -62,6 +68,8 @@ tasks.test.configure {
 }
 
 projectTests {
+    testData(isolated, "testData")
+
     objCExportHeaderGeneratorTestTask("testK1", testDisplayNameTag = "K1") {
         classpath += k1TestRuntimeClasspath
         exclude("**/ObjCExportIntegrationTest.class")
@@ -74,6 +82,10 @@ projectTests {
     ) {
         classpath += analysisApiRuntimeClasspath
         exclude("**/ObjCExportIntegrationTest.class")
+
+        // Ideally, it should be marked as affected by AnalysisApi instead.
+        // But this would be cumbersome and the tests are very fast, so let's keep things simple:
+        smokeTestConfig = SmokeTestConfig.RunAllTests
     }
 }
 

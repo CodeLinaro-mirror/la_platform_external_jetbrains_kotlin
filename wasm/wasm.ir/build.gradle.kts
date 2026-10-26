@@ -4,15 +4,11 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import org.jetbrains.kotlin.testFederation.TemporaryTestFederationApi
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     kotlin("plugin.serialization")
-    id("project-tests-convention")
     id("test-inputs-check")
-}
-
-repositories {
-    githubCommit("webassembly", "testsuite")
-    githubRelease("webassembly", "wabt", revisionPrefix = "")
 }
 
 val wabtVersion = "1.0.19"
@@ -26,12 +22,12 @@ val wabtOS = when {
     else -> error("Unsupported OS: $gradleOs")
 }
 
-val wabt by configurations.creating {
+val wabt = configurations.create("wabt") {
     isCanBeResolved = true
     isCanBeConsumed = false
 }
 
-val testSuite by configurations.creating {
+val testSuite = configurations.create("testSuite") {
     isCanBeResolved = true
     isCanBeConsumed = false
 }
@@ -42,9 +38,10 @@ dependencies {
 
     implementation(kotlinStdlib())
     implementation(kotlinxCollectionsImmutable())
-    testCompileOnly(kotlinTest("junit"))
-    testRuntimeOnly(libs.junit.vintage.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter.api)
+    testRuntimeOnly(libs.junit.jupiter.engine)
     testImplementation(testFixtures(project(":compiler:tests-common")))
     testImplementation(libs.kotlinx.serialization.json)
 
@@ -61,7 +58,7 @@ fun CopySpec.removeFirstLevel() {
     includeEmptyDirs = false
 }
 
-val unzipTestSuite by task<Sync> {
+val unzipTestSuite = tasks.register<Sync>("unzipTestSuite") {
     dependsOn(testSuite)
     from({ zipTree(testSuite.singleFile) }) {
         removeFirstLevel()
@@ -69,7 +66,7 @@ val unzipTestSuite by task<Sync> {
     into(layout.buildDirectory.dir("testsuite"))
 }
 
-val unzipWabt by task<Sync> {
+val unzipWabt = tasks.register<Sync>("unzipWabt") {
     dependsOn(wabt)
     from({ tarTree(resources.gzip(wabt.singleFile)) }) {
         removeFirstLevel()
@@ -88,7 +85,7 @@ tasks.withType<KotlinJvmCompile>().configureEach {
 }
 
 projectTests {
-    testTask(jUnitMode = JUnitMode.JUnit5) {
+    testTask {
         addDirectoryProperty("wabt.bin.path") {
             fileProvider(unzipWabt.map { it.destinationDir.resolve("bin") })
         }

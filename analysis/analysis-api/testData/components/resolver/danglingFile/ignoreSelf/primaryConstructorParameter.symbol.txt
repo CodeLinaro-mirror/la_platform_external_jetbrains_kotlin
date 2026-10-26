@@ -1,7 +1,8 @@
 KtNameReferenceExpression(90,94): 'name'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       name: kotlin.String
     ]

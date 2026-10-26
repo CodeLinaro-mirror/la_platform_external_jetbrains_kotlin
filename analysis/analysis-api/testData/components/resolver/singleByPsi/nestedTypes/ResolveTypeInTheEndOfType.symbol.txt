@@ -1,7 +1,8 @@
 KtNameReferenceExpression(107,109): 'CC'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       foo/bar/baz/AA.BB.CC
     ]

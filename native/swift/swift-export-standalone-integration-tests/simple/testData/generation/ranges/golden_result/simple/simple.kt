@@ -2,7 +2,6 @@
 
 import kotlin.native.internal.ExportedBridge
 import kotlinx.cinterop.*
-import kotlinx.cinterop.internal.convertBlockPtrToKotlinFunction
 
 @ExportedBridge("__root___accept__TypesOfArguments__Swift_ClosedRange_Swift_Int32___")
 public fun __root___accept__TypesOfArguments__Swift_ClosedRange_Swift_Int32___(range: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
@@ -34,6 +33,12 @@ public fun __root___baz(): kotlin.native.internal.NativePtr {
 public fun __root___foo(): kotlin.native.internal.NativePtr {
     val _result = run { foo() }
     return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
+}
+
+@ExportedBridge("__root___foo_opt")
+public fun __root___foo_opt(): kotlin.native.internal.NativePtr {
+    val _result = run { foo_opt() }
+    return if (_result == null) kotlin.native.internal.NativePtr.NULL else kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
 }
 
 @ExportedBridge("__root___unsupported")

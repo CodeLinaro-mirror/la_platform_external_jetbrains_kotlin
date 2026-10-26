@@ -2,9 +2,10 @@
 description = "Annotation Processor for Kotlin"
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("java-test-fixtures")
-    id("project-tests-convention")
 }
 
 dependencies {
@@ -60,10 +61,7 @@ optInToUnsafeDuringIrConstructionAPI()
 
 sourceSets {
     "main" { projectDefault() }
-    "test" {
-        projectDefault()
-        generatedTestDir()
-    }
+    "test" { projectDefault() }
     "testFixtures" { projectDefault() }
 }
 
@@ -73,7 +71,6 @@ projectTests {
     fun kaptTestTask(name: String, javaLauncher: JdkMajorVersion) {
         testTask(
             taskName = name,
-            jUnitMode = JUnitMode.JUnit5,
             javaLauncher = javaLauncher,
             skipInLocalBuild = false,
             // JDK21 is required by KaptStubConverterTestGenerated.testJvmRecord
@@ -90,7 +87,7 @@ projectTests {
     kaptTestTask("testJdk17", JdkMajorVersion.JDK_17_0)
     kaptTestTask("testJdk21", JdkMajorVersion.JDK_21_0)
 
-    testGenerator("org.jetbrains.kotlin.kapt.test.TestGeneratorKt")
+    testGenerator("org.jetbrains.kotlin.kapt.test.TestGeneratorKt", generateTestsInBuildDirectory = true)
 
     testData(isolated, "testData")
     withJvmStdlibAndReflect()

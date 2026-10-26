@@ -8,7 +8,7 @@ import org.gradle.api.artifacts.ConfigurablePublishArtifact
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.artifacts.ModuleDependency
 import org.gradle.api.artifacts.PublishArtifact
-import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedArtifactResult
 import org.gradle.api.attributes.Usage
 import org.gradle.api.component.AdhocComponentWithVariants
 import org.gradle.api.file.ArchiveOperations
@@ -24,9 +24,11 @@ import org.gradle.api.publish.tasks.GenerateModuleMetadata
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.javadoc.Javadoc
 import org.gradle.internal.component.external.model.TestFixturesSupport
+import org.gradle.jvm.JvmLibrary
 import org.gradle.jvm.tasks.Jar
 import org.gradle.kotlin.dsl.*
 import org.gradle.kotlin.dsl.support.serviceOf
+import org.gradle.language.base.artifact.SourcesArtifact
 import plugins.KotlinBuildPublishingPlugin
 import plugins.mainPublicationName
 
@@ -56,13 +58,13 @@ fun Project.testsJar(body: Jar.() -> Unit = {}): TaskProvider<Jar> {
  */
 fun Project.testsJarToBeUsedAlongWithFixtures() {
     // Define a test jar task.
-    val testsJar by tasks.registering(Jar::class) {
+    val testsJar = tasks.register("testsJar", Jar::class) {
         archiveClassifier.set("tests")
         from(sourceSets["test"].output)
     }
 
     // Create a consumable, non-resolvable configuration with a unique capability.
-    val testsJarConfig by configurations.creating {
+    val testsJarConfig = configurations.create("testsJarConfig") {
         isCanBeConsumed = true
         isCanBeResolved = false
         attributes {
@@ -210,36 +212,34 @@ fun Project.emptyJavadocJar() {
  * Also embeds into final '-sources.jar' file source files from embedded dependencies.
  */
 fun Project.sourcesJarWithSourcesFromEmbedded(
-    vararg embeddedDepSourcesJarTasks: TaskProvider<out Jar>,
     body: Jar.() -> Unit = {},
-): TaskProvider<Jar> {
-    val sourcesJarTask = sourcesJar(body)
+): TaskProvider<Jar> = sourcesJar(body)
 
-    sourcesJarTask.configure {
-        val archiveOperations = serviceOf<ArchiveOperations>()
-        embeddedDepSourcesJarTasks.forEach { embeddedSourceJarTask ->
-            dependsOn(embeddedSourceJarTask)
-            from(embeddedSourceJarTask.map { archiveOperations.zipTree(it.archiveFile) })
-        }
+
+
+/**
+ * Adds the resolved `-sources.jar` artifacts of every component resolved through [configuration] to this
+ * (sources) jar. Unlike [addEmbeddedSources], which embeds the sources of included *projects*, this embeds
+ * the sources of external Maven *libraries*.
+ */
+fun Jar.addEmbeddedLibrarySources(configuration: Configuration) {
+    val archiveOperations = project.serviceOf<ArchiveOperations>()
+    val dependencyHandler = project.dependencies
+    val allLibrarySources by lazy {
+        val moduleComponentIds = configuration.incoming.resolutionResult.allComponents.map { it.id }
+
+        // Resolve Maven artifacts directly as for non-Gradle artifacts, metadata isn't available
+        dependencyHandler.createArtifactResolutionQuery()
+            .forComponents(moduleComponentIds)
+            .withArtifacts(JvmLibrary::class.java, SourcesArtifact::class.java)
+            .execute()
+            .resolvedComponents
+            .flatMap { it.getArtifacts(SourcesArtifact::class.java) }
+            .filterIsInstance<ResolvedArtifactResult>()
+            .map { archiveOperations.zipTree(it.file) }
     }
 
-    return sourcesJarTask
-}
-
-@JvmOverloads
-fun Jar.addEmbeddedSources(configurationName: String = "embedded") {
-    project.configurations.findByName(configurationName)?.let { embedded ->
-        val allSources by lazy {
-            embedded.resolvedConfiguration
-                .resolvedArtifacts
-                .map { it.id.componentIdentifier }
-                .filterIsInstance<ProjectComponentIdentifier>()
-                .mapNotNull {
-                    project.project(it.projectPath).sources()
-                }
-        }
-        from({ allSources })
-    }
+    from({ allLibrarySources })
 }
 
 @JvmOverloads
@@ -255,6 +255,7 @@ fun Project.javadocJar(body: Jar.() -> Unit = {}): TaskProvider<Jar> {
             dependsOn(it)
             from(it.destinationDir)
         }
+        addEmbeddedJavadoc()
         body()
     }
 
@@ -271,22 +272,8 @@ fun Project.javadocJar(body: Jar.() -> Unit = {}): TaskProvider<Jar> {
  * Also embeds into final '-javadoc.jar' file javadoc files from embedded dependencies.
  */
 fun Project.javadocJarWithJavadocFromEmbedded(
-    vararg embeddedDepJavadocJarTasks: TaskProvider<out Jar>,
     body: Jar.() -> Unit = {},
-): TaskProvider<Jar> {
-    val javadocJarTask = javadocJar(body)
-
-    javadocJarTask.configure {
-        val archiveOperations = serviceOf<ArchiveOperations>()
-        embeddedDepJavadocJarTasks.forEach { embeddedJavadocJarTask ->
-            dependsOn(embeddedJavadocJarTask)
-            from(embeddedJavadocJarTask.map { archiveOperations.zipTree(it.archiveFile) })
-        }
-    }
-
-    return javadocJarTask
-}
-
+): TaskProvider<Jar> = javadocJar(body)
 
 fun Project.standardPublicJars() {
     runtimeJar()
@@ -322,7 +309,7 @@ fun Project.analysisApiPublishingLatch(block: () -> Unit) {
 }
 
 private fun Project.specialPublishingLatch(latchPropertyName: String, block: () -> Unit) {
-    val shouldActivate = rootProject.findProperty(latchPropertyName)?.toString()?.toBoolean() == true
+    val shouldActivate = project.kotlinBuildProperties.booleanProperty(latchPropertyName).getOrElse(false)
     if (shouldActivate) {
         block()
     }
@@ -333,11 +320,9 @@ fun Project.publishJarsForIde(
     libraryDependencies: List<String> = emptyList(),
     jarTaskConfiguration: Jar.() -> Unit = {},
 ) {
-    val projectsDependingOnStableStdlib: Array<String> by rootProject.extra
-
     for (projectName in projects) {
-        check(projectName in projectsDependingOnStableStdlib) {
-            "`$projectName` is used in IntelliJ Kotlin Plugin, it should be added to `extra[\"projectsDependingOnStableStdlib\"]`"
+        check(projectName in CompilerModules.projectsDependingOnStableStdlib) {
+            "`$projectName` is used in IntelliJ Kotlin Plugin, it should be added to `CompilerModules.projectsDependingOnStableStdlib`"
         }
     }
 
@@ -409,7 +394,7 @@ fun Project.publishProjectJars(
 ) {
     apply<JavaPlugin>()
 
-    val fatJarContents by configurations.creating
+    val fatJarContents = configurations.create("fatJarContents")
 
     dependencies {
         for (projectName in projects) {
@@ -423,7 +408,7 @@ fun Project.publishProjectJars(
 
     publish()
 
-    val jar: Jar by tasks
+    val jar = tasks.getByName<Jar>("jar")
 
     jar.apply {
         dependsOn(fatJarContents)
@@ -436,18 +421,7 @@ fun Project.publishProjectJars(
     }
 
     sourcesJar {
-        for (projectPath in projects) {
-            val projectTasks = project(projectPath).tasks
-            if (projectTasks.names.any { it == "compileKotlin" }) {
-                // this is needed in order to declare explicit dependency on code generation tasks
-                dependsOn(projectTasks.named("compileKotlin").map { it.dependsOn })
-            }
-        }
-        from {
-            projects.map {
-                project(it).mainSourceSet.allSource
-            }
-        }
+        addEmbeddedSources("fatJarContents")
     }
 
     javadocJar()
@@ -461,7 +435,7 @@ private fun Project.publishTestJar(
 ) {
     apply<JavaPlugin>()
 
-    val fatJarContents by configurations.creating
+    val fatJarContents = configurations.create("fatJarContents")
 
     dependencies {
         for (projectName in projects) {
@@ -479,7 +453,7 @@ private fun Project.publishTestJar(
 
     publish(sbom = false)
 
-    val jar: Jar by tasks
+    val jar = tasks.getByName<Jar>("jar")
 
     jar.apply {
         dependsOn(fatJarContents)

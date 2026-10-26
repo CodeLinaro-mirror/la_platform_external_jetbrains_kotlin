@@ -1,7 +1,8 @@
 KtNameReferenceExpression(61,68): 'Generic'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionError:
+  lookupLocally: false
+  KaSimpleSymbolResolutionError:
     candidateSymbols = [
       test/Generic
     ]

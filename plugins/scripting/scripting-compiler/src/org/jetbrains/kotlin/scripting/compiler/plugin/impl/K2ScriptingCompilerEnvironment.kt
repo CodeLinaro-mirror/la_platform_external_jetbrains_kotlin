@@ -6,10 +6,10 @@
 package org.jetbrains.kotlin.scripting.compiler.plugin.impl
 
 import com.intellij.openapi.Disposable
-import com.intellij.psi.search.ProjectScope
 import org.jetbrains.kotlin.cli.jvm.compiler.KotlinCoreEnvironment
-import org.jetbrains.kotlin.cli.jvm.compiler.PsiBasedProjectFileSearchScope
+import org.jetbrains.kotlin.jvm.environment.JvmClasspath
 import org.jetbrains.kotlin.cli.jvm.compiler.VfsBasedProjectEnvironment
+import org.jetbrains.kotlin.cli.jvm.compiler.javaInterop
 import org.jetbrains.kotlin.cli.jvm.compiler.toVfsBasedProjectEnvironment
 import org.jetbrains.kotlin.cli.jvm.config.JvmClasspathRoot
 import org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar
@@ -62,6 +62,7 @@ internal interface K2ScriptingCompilerEnvironmentInternal : K2ScriptingCompilerE
     val compilerContext: SharedScriptCompilationContext
     val packagePartProvider: PackagePartProvider
     val sessionFactoryContext: FirJvmSessionFactory.Context
+    fun updateContext(configuration: CompilerConfiguration)
 }
 
 internal open class K2ScriptingCompilerEnvironmentImpl(
@@ -76,8 +77,19 @@ internal open class K2ScriptingCompilerEnvironmentImpl(
     override val extensionRegistrars: List<FirExtensionRegistrar>,
     override val sharedLibrarySession: FirSession,
     override var dummySessionForAnnotationResolution: FirSession?,
-    override val sessionFactoryContext: FirJvmSessionFactory.Context
-) : K2ScriptingCompilerEnvironmentInternal
+    override var sessionFactoryContext: FirJvmSessionFactory.Context
+) : K2ScriptingCompilerEnvironmentInternal {
+
+    override fun updateContext(configuration: CompilerConfiguration) {
+        val previous = sessionFactoryContext
+        sessionFactoryContext = FirJvmSessionFactory.Context(
+            configuration = configuration,
+            projectEnvironment = previous.projectEnvironment,
+            librariesClasspath = previous.librariesClasspath,
+            javaInterop = previous.javaInterop,
+        )
+    }
+}
 
 open class ScriptingModuleDataProvider(private val baseName: String, baseLibraryPaths: List<Path>) : ModuleDataProvider() {
 
@@ -118,14 +130,17 @@ open class ScriptingModuleDataProvider(private val baseName: String, baseLibrary
         return newDependenciesModuleData to newLibraryPaths
     }
 
-    fun addNewScriptModuleData(name: Name): FirModuleData =
+    /**
+     * [isDummy] should be set to true for the module data that should be excluded from the history, e.g. in the session for annotation resolution
+     */
+    fun addNewScriptModuleData(name: Name, isDummy: Boolean = false): FirModuleData =
         FirSourceModuleData(
             name,
             dependencies = moduleDataHistory.filter { it.dependencies.isEmpty() }.asReversed(),
             dependsOnDependencies = emptyList(),
             friendDependencies = moduleDataHistory.filter { it.dependencies.isNotEmpty() },
             JvmPlatforms.defaultJvmPlatform,
-        ).also { moduleDataHistory.add(it) }
+        ).also { if (!isDummy) moduleDataHistory.add(it) }
 }
 
 fun createIsolatedCompilerState(
@@ -200,8 +215,9 @@ fun createCompilerState(
     compilerContext.environment.updateClasspath(classpath.map { JvmClasspathRoot(it) })
     val projectEnvironment = compilerContext.environment.toVfsBasedProjectEnvironment()
     val extensionRegistrars = compilerConfiguration.getCompilerExtensions(FirExtensionRegistrar)
-    val projectFileSearchScope = PsiBasedProjectFileSearchScope(ProjectScope.getLibrariesScope(project))
-    val packagePartProvider = projectEnvironment.getPackagePartProvider(projectFileSearchScope)
+    val librariesClasspath = JvmClasspath.ProjectLibraries()
+    val javaInterop = projectEnvironment.javaInterop(compilerConfiguration, withJavaSources = false)
+    val packagePartProvider = projectEnvironment.getPackagePartProvider(librariesClasspath)
     val predefinedJavaComponents = FirSharableJavaComponents(firCachesFactoryForCliMode)
 
     val moduleDataProvider = ScriptingModuleDataProvider(moduleName.asStringStripSpecialMarkers(), classpath.map(File::toPath))
@@ -209,7 +225,8 @@ fun createCompilerState(
     val sessionFactoryContext = FirJvmSessionFactory.Context(
         configuration = compilerConfiguration,
         projectEnvironment = projectEnvironment,
-        librariesScope = projectFileSearchScope,
+        librariesClasspath = librariesClasspath,
+        javaInterop = javaInterop,
     )
     val sharedLibrarySession = FirJvmSessionFactory.createSharedLibrarySession(
         mainModuleName = moduleName,

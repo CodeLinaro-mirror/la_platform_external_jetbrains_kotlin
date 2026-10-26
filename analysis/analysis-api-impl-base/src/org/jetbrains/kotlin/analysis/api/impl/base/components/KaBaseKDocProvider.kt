@@ -39,6 +39,11 @@ abstract class KaBaseKDocProvider<T : KaSession> : KaBaseSessionComponent<T>(), 
                 ?.let { return it }
         }
 
+        if (symbol is KaPropertyAccessorSymbol) {
+            val containingProperty = symbol.containingDeclaration as? KaPropertySymbol
+            containingProperty?.let { findKDoc(it) }?.let { return it }
+        }
+
         if (symbol is KaCallableSymbol) {
             symbol.allOverriddenSymbols.forEach { overrider ->
                 findKDoc(overrider)?.let {
@@ -56,11 +61,6 @@ abstract class KaBaseKDocProvider<T : KaSession> : KaBaseSessionComponent<T>(), 
                         findKDoc(expectFunction.valueParameters[idx])
                     }?.let { return it }
             }
-        }
-
-        if (symbol is KaPropertyAccessorSymbol) {
-            val containingProperty = symbol.containingDeclaration as? KaPropertySymbol
-            containingProperty?.let { findKDoc(it) }?.let { return it }
         }
 
         symbol.getExpectsForActual().firstNotNullOfOrNull { expectSymbol ->

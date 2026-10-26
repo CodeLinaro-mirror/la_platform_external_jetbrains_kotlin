@@ -1,6 +1,5 @@
 import JdkMajorVersion.JDK_1_8
 import JdkMajorVersion.JDK_21_0
-import TestCompilePaths.KOTLIN_STDLIB_SOURCES_ROOT_PATH
 
 /*
  * Copyright 2000-2018 JetBrains s.r.o. and Kotlin Programming Language contributors.
@@ -8,17 +7,17 @@ import TestCompilePaths.KOTLIN_STDLIB_SOURCES_ROOT_PATH
  */
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     id("java-test-fixtures")
-    id("project-tests-convention")
     id("test-inputs-check")
     id("require-explicit-types")
 }
 
 dependencies {
-    testFixturesApi(libs.junit4)
-    testFixturesCompileOnly(kotlinTest("junit"))
-    testImplementation(libs.junit.jupiter.api)
+    testFixturesApi(platform(libs.junit.bom))
+    testFixturesApi(libs.junit.jupiter.api)
 
     testFixturesApi(testFixtures(project(":compiler:tests-common")))
     testFixturesApi(project(":compiler:fir:checkers"))
@@ -31,10 +30,8 @@ dependencies {
     testFixturesApi(commonDependency("org.jetbrains.kotlin:kotlin-reflect")) { isTransitive = false }
 
     testFixturesCompileOnly(intellijCore())
-    testImplementation(intellijCore())
 
     testRuntimeOnly(libs.junit.jupiter.engine)
-    testRuntimeOnly(libs.junit.vintage.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
@@ -47,7 +44,7 @@ sourceSets {
 }
 
 projectTests {
-    testTask(maxHeapSizeMb = 3072, jUnitMode = JUnitMode.JUnit5, defineJDKEnvVariables = listOf(JDK_1_8, JDK_21_0))
+    testTask(maxHeapSize = testMaxHeapSizeLarge, defineJDKEnvVariables = listOf(JDK_1_8, JDK_21_0))
 
     testGenerator("org.jetbrains.kotlin.fir.TestGeneratorForLegacyFirTestsKt", generateTestsInBuildDirectory = true)
 

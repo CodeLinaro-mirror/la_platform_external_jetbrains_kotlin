@@ -1,7 +1,8 @@
 KtNameReferenceExpression(59,69): 'Annotation'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       test/Annotation
     ]

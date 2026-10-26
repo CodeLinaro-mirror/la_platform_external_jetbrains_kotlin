@@ -309,6 +309,14 @@ open class WasmExpressionBuilder(
         )
     }
 
+    fun buildReturnCall(symbol: WasmImmediate.FuncIdx, location: SourceLocation) {
+        buildInstr(WasmOp.RETURN_CALL, location, symbol)
+    }
+
+    fun buildReturnCallRef(typeRef: WasmImmediate.TypeIdx, location: SourceLocation) {
+        buildInstr(WasmOp.RETURN_CALL_REF, location, typeRef)
+    }
+
     fun buildGetLocal(local: WasmLocal, location: SourceLocation) {
         buildInstr(WasmOp.LOCAL_GET, location, WasmImmediate.LocalIdx.get(local))
     }
@@ -460,21 +468,21 @@ open class WasmExpressionBuilder(
     }
 
     fun buildResume(
-        contType: WasmHeapType,
+        contType: WasmImmediate.TypeIdx,
         contHandle: WasmImmediate.ContHandle,
         location: SourceLocation
     ) {
         buildInstr(
             WasmOp.RESUME,
             location,
-            WasmImmediate.HeapType(contType),
+            contType,
             WasmImmediate.ConstI32(1),
             contHandle
         )
     }
 
     fun buildResumeThrow(
-        contType: WasmHeapType,
+        contType: WasmImmediate.TypeIdx,
         exceptionTag: WasmSymbol<Int>,
         contHandle: WasmImmediate.ContHandle,
         location: SourceLocation
@@ -482,7 +490,7 @@ open class WasmExpressionBuilder(
         buildInstr(
             WasmOp.RESUME_THROW,
             location,
-            WasmImmediate.HeapType(contType),
+            contType,
             WasmImmediate.TagIdx(exceptionTag),
             WasmImmediate.ConstI32(1),
             contHandle

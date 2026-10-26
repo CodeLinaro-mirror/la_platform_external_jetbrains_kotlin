@@ -1,7 +1,9 @@
 CONSTRUCTOR:
   KaSamConstructorSymbol:
+  anchorPsi: KtClass
   annotations: []
   callableId: /IntPredicate
+  contextParameters: []
   contextReceivers: []
   hasStableParameterNames: true
   isActual: false
@@ -13,6 +15,8 @@ CONSTRUCTOR:
   modality: FINAL
   name: IntPredicate
   origin: SAM_CONSTRUCTOR
+  psi: KtClass
+  realPsi: null
   receiverParameter: null
   returnType: KaUsualClassType:
     abbreviation: null
@@ -32,10 +36,11 @@ CONSTRUCTOR:
   typeParameters: []
   valueParameters: [
     KaValueParameterSymbol:
+      anchorPsi: null
       annotations: []
       callableId: null
+      contextParameters: []
       contextReceivers: []
-      generatedPrimaryConstructorProperty: null
       hasDeclaredDefaultValue: false
       hasDefaultValue: false
       isActual: false
@@ -53,13 +58,15 @@ CONSTRUCTOR:
       modality: FINAL
       name: function
       origin: SAM_CONSTRUCTOR
+      primaryConstructorProperty: null
+      psi: null
+      realPsi: null
       receiverParameter: null
       returnType: KaFunctionType:
         abbreviation: null
         annotations: []
         classId: kotlin/Function1
-        contextReceivers: []
-        hasContextReceivers: false
+        contextParameterTypes: []
         hasReceiver: false
         isReflectType: false
         isSuspend: false
@@ -172,6 +179,7 @@ CONSTRUCTOR:
         isMarkedNullable: false
         isNullable: false
         hasFlexibleNullability: false
+      typeParameters: []
       visibility: PUBLIC
       getContainingFileSymbol: KaFileSymbol(samClassInScript.kts)
       getContainingJvmClassName: null
@@ -184,10 +192,12 @@ CONSTRUCTOR:
   getContainingJvmClassName: null
   getContainingModule: KaScriptModule "Script samClassInScript.kts"
   deprecation: null
+  javaMethodName: null
   importableFqName: IntPredicate
 
 FUNCTIONAL INTERFACE:
   KaNamedClassSymbol:
+  anchorPsi: KtClass
   annotations: []
   classId: IntPredicate
   classKind: INTERFACE
@@ -200,10 +210,13 @@ FUNCTIONAL INTERFACE:
   isFun: true
   isInline: false
   isInner: false
+  isValue: false
   location: TOP_LEVEL
   modality: ABSTRACT
   name: IntPredicate
   origin: SOURCE
+  psi: KtClass
+  realPsi: KtClass
   superTypes: [
     KaUsualClassType:
       abbreviation: null

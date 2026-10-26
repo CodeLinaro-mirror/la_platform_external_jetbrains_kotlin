@@ -8,6 +8,7 @@ package org.jetbrains.kotlin.js.test.utils
 import com.intellij.openapi.util.io.FileUtilRt
 import org.jetbrains.kotlin.cli.pipeline.web.WebSerializedKlibPipelineArtifact
 import org.jetbrains.kotlin.config.CompilerConfiguration
+import org.jetbrains.kotlin.io.canonicalPathString
 import org.jetbrains.kotlin.ir.backend.js.ic.JsModuleArtifact
 import org.jetbrains.kotlin.ir.backend.js.ic.JsSrcFileArtifact
 import org.jetbrains.kotlin.ir.backend.js.ic.rebuildCacheForDirtyFiles
@@ -15,7 +16,6 @@ import org.jetbrains.kotlin.ir.backend.js.loadWebKlibs
 import org.jetbrains.kotlin.ir.backend.js.utils.serialization.deserializeJsIrProgramFragment
 import org.jetbrains.kotlin.library.KotlinLibrary
 import org.jetbrains.kotlin.library.loader.KlibPlatformChecker
-import org.jetbrains.kotlin.test.backend.ir.IrBackendFacade
 import org.jetbrains.kotlin.test.directives.JsEnvironmentConfigurationDirectives
 import org.jetbrains.kotlin.test.model.TestFile
 import org.jetbrains.kotlin.test.model.TestModule
@@ -23,7 +23,7 @@ import org.jetbrains.kotlin.test.services.*
 import org.jetbrains.kotlin.test.services.configuration.JsEnvironmentConfigurator
 import org.jetbrains.kotlin.test.services.configuration.klibEnvironmentConfigurator
 import java.io.ByteArrayOutputStream
-import java.io.File
+import kotlin.io.path.Path
 
 private class TestArtifactCache(val moduleName: String, val binaryAsts: MutableMap<String, ByteArray> = mutableMapOf()) {
     fun fetchArtifacts(): JsModuleArtifact {
@@ -86,39 +86,6 @@ class JsIrIncrementalDataProvider(private val testServices: TestServices) : Test
             return FileUtilRt.toSystemIndependentName(realFile.canonicalPath)
         }
 
-    context(_: IrBackendFacade<*>)
-    private fun recordIncrementalDataForRuntimeKlib(module: TestModule) {
-        val runtimeKlibPath = JsEnvironmentConfigurator.getRuntimePathsForModule(module, testServices)
-        val libs = runtimeKlibPath.map {
-            val descriptor = testServices.libraryProvider.getDescriptorByPath(it)
-            testServices.libraryProvider.getCompiledLibraryByDescriptor(descriptor)
-        }
-        val configuration = testServices.compilerConfigurationProvider.getCompilerConfiguration(module)
-
-        runtimeKlibPath.forEach {
-            recordIncrementalData(it, null, libs, configuration)
-        }
-    }
-
-    context(_: IrBackendFacade<*>)
-    fun recordIncrementalData(module: TestModule, library: KotlinLibrary) {
-        recordIncrementalDataForRuntimeKlib(module)
-
-        val dirtyFiles = module.files.map { "/${it.relativePath}" }
-        val path = klibEnvironmentConfigurator.getKlibArtifactFile(testServices, module.name).path
-        val configuration = testServices.compilerConfigurationProvider.getCompilerConfiguration(module)
-
-        val allDependencies = klibEnvironmentConfigurator.getDependencyLibrariesFor(module, testServices)
-            .filterNot { it.libraryFile == library.libraryFile } // Avoid including the library twice.
-
-        recordIncrementalData(
-            path,
-            dirtyFiles,
-            allDependencies + library,
-            configuration,
-        )
-    }
-
     fun recordIncrementalData(module: TestModule, artifact: WebSerializedKlibPipelineArtifact) {
         val configuration = testServices.compilerConfigurationProvider.getCompilerConfiguration(module, CompilationStage.SECOND)
         val klibs = loadWebKlibs(
@@ -150,7 +117,7 @@ class JsIrIncrementalDataProvider(private val testServices: TestServices) : Test
         orderedLibraries: List<KotlinLibrary>,
         configuration: CompilerConfiguration,
     ) {
-        val canonicalPath = File(path).canonicalPath
+        val canonicalPath = Path(path).canonicalPathString()
         val predefinedModuleCache = predefinedKlibHasIcCache[canonicalPath]
         if (predefinedModuleCache != null) {
             icCache[canonicalPath] = predefinedModuleCache
@@ -158,7 +125,7 @@ class JsIrIncrementalDataProvider(private val testServices: TestServices) : Test
         }
 
         val currentLib = orderedLibraries.firstOrNull {
-            File(it.libraryFile.path).canonicalPath == canonicalPath
+            it.path.canonicalPathString() == canonicalPath
         } ?: error("Expected library at $canonicalPath")
 
         val [mainModuleIr, rebuiltFiles] = rebuildCacheForDirtyFiles(
@@ -170,11 +137,11 @@ class JsIrIncrementalDataProvider(private val testServices: TestServices) : Test
 
         val moduleCache = icCache[canonicalPath] ?: TestArtifactCache(mainModuleIr.name.asString())
 
-        for (rebuiltFile in rebuiltFiles) {
-            if (rebuiltFile.first.module == mainModuleIr) {
+        for ([irFile, programFragments] in rebuiltFiles) {
+            if (irFile.module == mainModuleIr) {
                 val output = ByteArrayOutputStream()
-                rebuiltFile.second.serialize(output)
-                moduleCache.binaryAsts[rebuiltFile.first.fileEntry.name] = output.toByteArray()
+                programFragments.serialize(output)
+                moduleCache.binaryAsts[irFile.fileEntry.name] = output.toByteArray()
             }
         }
 

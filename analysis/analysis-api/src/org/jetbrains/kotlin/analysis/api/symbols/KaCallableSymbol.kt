@@ -8,7 +8,6 @@ package org.jetbrains.kotlin.analysis.api.symbols
 import org.jetbrains.kotlin.analysis.api.KaExperimentalApi
 import org.jetbrains.kotlin.analysis.api.KaImplementationDetail
 import org.jetbrains.kotlin.analysis.api.base.KaContextReceiversOwner
-import org.jetbrains.kotlin.analysis.api.symbols.markers.KaContextParameterOwnerSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.pointers.KaSymbolPointer
 import org.jetbrains.kotlin.analysis.api.types.KaType
 import org.jetbrains.kotlin.name.CallableId
@@ -42,9 +41,33 @@ public sealed class KaCallableSymbol : KaDeclarationSymbol, KaContextReceiversOw
     public abstract val returnType: KaType
 
     /**
-     * The [receiver parameter][KaReceiverParameterSymbol] of the callable, or `null` if the callable is not an extension.
+     * The [receiver parameter][KaReceiverParameterSymbol] of the callable, or `null` if the callable has no receiver.
+     *
+     * The receiver parameter is present both for regular [extensions][isExtension] and for [companion extensions][isCompanion].
+     *
+     * #### Example
+     *
+     * ```kotlin
+     * fun String.foo() {} // the receiver parameter is 'String'
+     * companion fun String.bar() {} // the receiver parameter is also 'String'
+     * ```
+     *
+     * **Note**: a companion extension is called on the class itself (`String.bar()`) and not on an instance of it, so its receiver
+     * parameter never gets an actual value.
      */
     public abstract val receiverParameter: KaReceiverParameterSymbol?
+
+    /**
+     * A list of [KaContextParameterSymbol]s directly declared in the symbol.
+     */
+    public abstract val contextParameters: List<KaContextParameterSymbol>
+
+    /**
+     * The declaration's type parameters.
+     *
+     * See [Generics](https://kotlinlang.org/docs/generics.html)
+     */
+    public abstract val typeParameters: List<KaTypeParameterSymbol>
 
     /**
      * Whether the callable is an [extension function or property](https://kotlinlang.org/docs/extensions.html).
@@ -116,15 +139,9 @@ public sealed class KaCallableSymbol : KaDeclarationSymbol, KaContextReceiversOw
 }
 
 /**
- * The [receiver parameter][KaCallableSymbol.receiverParameter]'s type, or `null` if the callable is not an extension.
+ * The [receiver parameter][KaCallableSymbol.receiverParameter]'s type, or `null` if the callable has no receiver.
+ *
+ * @see KaCallableSymbol.receiverParameter
  */
 public val KaCallableSymbol.receiverType: KaType?
     get() = receiverParameter?.returnType
-
-/**
- * A list of [KaContextParameterSymbol]s directly declared in the symbol.
- */
-@KaExperimentalApi
-public val KaCallableSymbol.contextParameters: List<KaContextParameterSymbol>
-    @OptIn(KaImplementationDetail::class)
-    get() = (this as? KaContextParameterOwnerSymbol)?.contextParameters.orEmpty()

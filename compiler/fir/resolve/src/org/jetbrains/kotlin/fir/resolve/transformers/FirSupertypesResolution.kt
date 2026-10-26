@@ -11,7 +11,6 @@ import kotlinx.collections.immutable.toPersistentList
 import org.jetbrains.kotlin.KtFakeSourceElementKind
 import org.jetbrains.kotlin.KtSourceElement
 import org.jetbrains.kotlin.config.AnalysisFlags
-import org.jetbrains.kotlin.fakeElement
 import org.jetbrains.kotlin.fir.*
 import org.jetbrains.kotlin.fir.declarations.*
 import org.jetbrains.kotlin.fir.declarations.utils.classId
@@ -128,8 +127,15 @@ private class FirApplySupertypesTransformer(
     }
 
     private fun applyResolvedSupertypesToClass(firClass: FirClass) {
-        if (firClass.superTypeRefs.any { it !is FirResolvedTypeRef || it is FirImplicitBuiltinTypeRef }) {
-            val supertypeRefs = supertypeComputationSession.getResolvedSupertypeRefs(firClass)
+        val resolvedSupertypeRefs = supertypeComputationSession.getResolvedSupertypeRefs(firClass)
+        // Extensions may add supertypes even when every existing supertype was already resolved (i.e. implicit Enum<E> supertype).
+        // KT-88578
+        val hasGeneratedSupertypes = resolvedSupertypeRefs.size != firClass.superTypeRefs.size
+        if (
+            hasGeneratedSupertypes ||
+            firClass.superTypeRefs.any { it !is FirResolvedTypeRef || it is FirImplicitBuiltinTypeRef }
+        ) {
+            val supertypeRefs = resolvedSupertypeRefs
                 .map { supertypeComputationSession.expandTypealiasInPlace(it, session) }
             firClass.replaceSuperTypeRefs(supertypeRefs)
         }
@@ -274,7 +280,7 @@ open class FirSupertypeResolverVisitor(
         forStaticNestedClass: Boolean,
     ): PersistentList<FirScope> {
         resolveAllSupertypesForOuterClass(outerClass)
-        return prepareScopes(outerClass, forStaticNestedClass).pushAll(
+        return prepareScopes(outerClass, forStaticNestedClass).pushingAll(
             createOtherScopesForNestedClassesOrCompanion(
                 klass = outerClass,
                 session = session,
@@ -342,7 +348,7 @@ open class FirSupertypeResolverVisitor(
 
         return when {
             forStaticNestedClass -> result
-            else -> result.pushIfNotNull(classLikeDeclaration.typeParametersScope())
+            else -> result.pushingIfNotNull(classLikeDeclaration.typeParametersScope())
         }
     }
 
@@ -592,7 +598,7 @@ open class FirSupertypeResolverVisitor(
     }
 }
 
-private fun createErrorTypeRef(sourceElement: KtSourceElement?, message: String, kind: DiagnosticKind) = buildErrorTypeRef {
+private fun createErrorTypeRef(sourceElement: KtSourceElement?, message: String, kind: DiagnosticKind): FirErrorTypeRef = buildErrorTypeRef {
     source = sourceElement
     diagnostic = ConeSimpleDiagnostic(message, kind)
 }
@@ -906,7 +912,7 @@ sealed class SupertypeComputationStatus {
 
 private typealias ScopePersistentList = PersistentList<FirScope>
 
-private fun <E> PersistentList<E>.push(element: E): PersistentList<E> = add(0, element)
-private fun <E> PersistentList<E>.pushAll(collection: Collection<E>): PersistentList<E> = addAll(0, collection)
+private fun <E> PersistentList<E>.pushing(element: E): PersistentList<E> = addingAt(0, element)
+private fun <E> PersistentList<E>.pushingAll(collection: Collection<E>): PersistentList<E> = addingAllAt(0, collection)
 
-private fun ScopePersistentList.pushIfNotNull(scope: FirScope?): ScopePersistentList = if (scope == null) this else push(scope)
+private fun ScopePersistentList.pushingIfNotNull(scope: FirScope?): ScopePersistentList = if (scope == null) this else pushing(scope)

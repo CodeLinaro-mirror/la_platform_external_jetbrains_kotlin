@@ -30,17 +30,15 @@ import org.jetbrains.kotlin.analysis.api.platform.declarations.KotlinDeclaration
 import org.jetbrains.kotlin.analysis.api.platform.declarations.KotlinDeclarationProviderFactory
 import org.jetbrains.kotlin.analysis.api.projectStructure.*
 import org.jetbrains.kotlin.analysis.api.symbols.*
-import org.jetbrains.kotlin.analysis.api.symbols.markers.KaContextParameterOwnerSymbol
-import org.jetbrains.kotlin.analysis.api.symbols.markers.KaTypeParameterOwnerSymbol
 import org.jetbrains.kotlin.analysis.low.level.api.fir.api.getModule
 import org.jetbrains.kotlin.analysis.low.level.api.fir.api.resolveToFirSymbolOfType
-import org.jetbrains.kotlin.analysis.low.level.api.fir.compile.isForeignValue
 import org.jetbrains.kotlin.analysis.low.level.api.fir.sessions.llFirSession
 import org.jetbrains.kotlin.analysis.low.level.api.fir.util.getContainingFile
 import org.jetbrains.kotlin.config.LanguageFeature
 import org.jetbrains.kotlin.descriptors.Visibilities
 import org.jetbrains.kotlin.fir.*
 import org.jetbrains.kotlin.fir.analysis.checkers.getImplementationStatus
+import org.jetbrains.kotlin.fir.analysis.checkers.isExpect
 import org.jetbrains.kotlin.fir.analysis.checkers.isSupertypeOf
 import org.jetbrains.kotlin.fir.declarations.*
 import org.jetbrains.kotlin.fir.declarations.FirDeclarationOverloadabilityHelper.ContextParameterShadowing.BothWays
@@ -443,7 +441,7 @@ internal class KaFirSymbolRelationProvider(
         forAccessorSymbol: (KaPropertyAccessorSymbol) -> Sequence<KaCallableSymbol>,
         fallback: (KaCallableSymbol) -> Sequence<KaCallableSymbol>,
     ): Sequence<KaCallableSymbol> = when (this) {
-        is KaValueParameterSymbol -> this.generatedPrimaryConstructorProperty?.let(fallback).orEmpty()
+        is KaValueParameterSymbol -> this.primaryConstructorProperty?.let(fallback).orEmpty()
         is KaPropertyAccessorSymbol -> forAccessorSymbol(this)
         is KaNamedFunctionSymbol -> getSyntheticJavaPropertyAccessor(this)?.let(forAccessorSymbol) ?: fallback(this)
         else -> fallback(this)
@@ -487,26 +485,6 @@ internal class KaFirSymbolRelationProvider(
         }
     }
 
-    override fun getImplementationStatus(
-        symbol: KaCallableSymbol,
-        parentClassSymbol: KaClassSymbol,
-    ): ImplementationStatus? = symbol.withValidityAssertion {
-        if (symbol is KaReceiverParameterSymbol) return null
-
-        require(symbol is KaFirSymbol<*>)
-        require(parentClassSymbol is KaFirSymbol<*>)
-
-        // Inspecting implementation status requires resolving to status
-        val memberFir = symbol.firSymbol.fir as? FirCallableDeclaration ?: return null
-        val parentClassFir = parentClassSymbol.firSymbol.fir as? FirClass ?: return null
-        memberFir.lazyResolveToPhase(FirResolvePhase.STATUS)
-
-        val scopeSession = symbol.analysisSession.getScopeSessionFor(symbol.analysisSession.firSession)
-        return with(SessionHolderImpl(rootModuleSession, scopeSession)) {
-            memberFir.symbol.getImplementationStatus(parentClassFir.symbol)
-        }
-    }
-
     override fun implementationState(
         symbol: KaCallableSymbol,
         implementerClassSymbol: KaClassSymbol,
@@ -545,15 +523,52 @@ internal class KaFirSymbolRelationProvider(
     }
 
     override fun fakeOverrideOriginal(symbol: KaCallableSymbol): KaCallableSymbol = withValidityAssertion {
-        if (symbol is KaReceiverParameterSymbol) return symbol
-
         require(symbol is KaFirSymbol<*>)
+        if (symbol is KaLocalVariableSymbol ||
+            symbol is KaEnumEntrySymbol ||
+            symbol is KaConstructorSymbol ||
+            symbol is KaSamConstructorSymbol ||
+            symbol is KaAnonymousFunctionSymbol
+        ) {
+            return symbol
+        }
 
-        val originalDeclaration = symbol.firSymbol.fir as FirCallableDeclaration
-        val unwrappedDeclaration = originalDeclaration.unwrapFakeOverridesOrDelegated()
-
-        return unwrappedDeclaration.buildSymbol(analysisSession.firSymbolBuilder) as KaCallableSymbol
+        // Fake-override attributes are placed on the first-class callables, not on their sub-callables (e.g., value parameters).
+        // So for such callables we unwrap the enclosing callable and return the corresponding sub-callable from the base declaration.
+        return when (symbol) {
+            is KaReceiverParameterSymbol -> {
+                val original = fakeOverrideOriginal(symbol.owningCallableSymbol)
+                original.receiverParameter
+            }
+            is KaValueParameterSymbol -> {
+                val owner = containingDeclaration(symbol) as? KaFunctionSymbol ?: return symbol
+                val index = owner.valueParameters.indexOf(symbol)
+                val original = fakeOverrideOriginal(owner) as? KaFunctionSymbol
+                original?.valueParameters?.getOrNull(index)
+            }
+            is KaContextParameterSymbol -> {
+                val owner = containingDeclaration(symbol) as? KaCallableSymbol ?: return symbol
+                val index = owner.contextParameters.indexOf(symbol)
+                val original = fakeOverrideOriginal(owner)
+                original.contextParameters.getOrNull(index)
+            }
+            is KaPropertyAccessorSymbol -> {
+                val owner = containingDeclaration(symbol) as? KaPropertySymbol ?: return symbol
+                val original = fakeOverrideOriginal(owner) as? KaPropertySymbol ?: return symbol
+                if (symbol is KaPropertyGetterSymbol) {
+                    original.getter
+                } else {
+                    original.setter
+                }
+            }
+            else -> {
+                val originalDeclaration = symbol.firSymbol.fir as FirCallableDeclaration
+                val unwrappedDeclaration = originalDeclaration.unwrapFakeOverridesOrDelegated()
+                unwrappedDeclaration.buildSymbol(analysisSession.firSymbolBuilder) as KaCallableSymbol
+            }
+        } ?: symbol
     }
+
 
     override fun getExpectsForActual(symbol: KaDeclarationSymbol): List<KaDeclarationSymbol> = withValidityAssertion {
         symbol.getExpectsForActualSpecial()?.let { return it }
@@ -566,6 +581,11 @@ internal class KaFirSymbolRelationProvider(
 
         val actualModule = containingModule(symbol)
         if (actualModule is KaLibraryModule || actualModule is KaLibrarySourceModule) {
+            if (firSymbol.isExpect()) {
+                /** For libraries, we can safely rely on the [isExpect] flag. */
+                return emptyList()
+            }
+
             // Dependency tree for libraries isn't available (KT-61210) so there's no way other than checking the entire library scope.
             // Notably, the current library isn't filtered as the same library may contain binary roots for both common and platform parts.
             val expectLibraryScope = ProjectScope.getLibrariesScope(project)
@@ -596,7 +616,7 @@ internal class KaFirSymbolRelationProvider(
                 }
             }
             is KaTypeParameterSymbol -> {
-                val actualParent = containingDeclaration(this) as? KaTypeParameterOwnerSymbol ?: return emptyList()
+                val actualParent = containingDeclaration(this) ?: return emptyList()
                 val actualIndex = actualParent.typeParameters.indexOf(this).takeIf { it >= 0 } ?: return emptyList()
                 return getExpectsForActualParent(actualParent) { expectParent ->
                     /** See [org.jetbrains.kotlin.resolve.multiplatform.ExpectActualIncompatibility.TypeParameterNames] */
@@ -604,7 +624,7 @@ internal class KaFirSymbolRelationProvider(
                 }
             }
             is KaContextParameterSymbol -> {
-                val actualParent = containingDeclaration(this) as? KaContextParameterOwnerSymbol ?: return emptyList()
+                val actualParent = containingDeclaration(this) as? KaCallableSymbol ?: return emptyList()
                 val actualIndex = actualParent.contextParameters.indexOf(this).takeIf { it >= 0 } ?: return emptyList()
                 return getExpectsForActualParent(actualParent) { expectParent ->
                     /** See [org.jetbrains.kotlin.resolve.multiplatform.ExpectActualIncompatibility.ContextParameterNames] */
@@ -663,7 +683,10 @@ internal class KaFirSymbolRelationProvider(
                     continue
                 }
 
-                add(declaration.resolveToFirSymbolOfType<FirClassLikeSymbol<*>>(resolutionFacade))
+                val expectSymbol = declaration.resolveToFirSymbolOfType<FirClassLikeSymbol<*>>(resolutionFacade)
+                if (expectSymbol != actualSymbol) {
+                    add(expectSymbol)
+                }
             }
         }
     }

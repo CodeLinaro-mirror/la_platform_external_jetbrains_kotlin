@@ -18,16 +18,15 @@ import org.jetbrains.kotlin.fir.packageFqName
 import org.jetbrains.kotlin.fir.resolve.providers.firProvider
 import org.jetbrains.kotlin.fir.serialization.FirKLibSerializerExtension
 import org.jetbrains.kotlin.fir.serialization.serializeSingleFirFile
-import org.jetbrains.kotlin.konan.file.File
-import org.jetbrains.kotlin.library.SerializedMetadata
-import org.jetbrains.kotlin.library.loadSizeInfo
-import org.jetbrains.kotlin.library.metadata.KlibMetadataHeaderFlags
+import org.jetbrains.kotlin.library.*
 import org.jetbrains.kotlin.library.metadata.KlibMetadataProtoBuf
+import org.jetbrains.kotlin.library.metadata.addMetadataFlagsToHeader
 import org.jetbrains.kotlin.util.metadataVersion
+import kotlin.io.path.absolute
 
 object MetadataKlibInMemorySerializerPhase : PipelinePhase<MetadataFrontendPipelineArtifact, MetadataInMemorySerializationArtifact>(
     name = "MetadataKlibInMemorySerializerPhase",
-    preActions = setOf(PerformanceNotifications.KlibWritingStarted),
+    preActions = setOf(PerformanceNotifications.KlibMetadataWritingStarted),
     postActions = setOf(CheckCompilationErrors.CheckDiagnosticCollector)
 ) {
     override fun executePhase(input: MetadataFrontendPipelineArtifact): MetadataInMemorySerializationArtifact {
@@ -53,16 +52,15 @@ object MetadataKlibInMemorySerializerPhase : PipelinePhase<MetadataFrontendPipel
                     ),
                     languageVersionSettings,
                 )
-                fragments.getOrPut(firFile.packageFqName.asString()) { mutableListOf() }.add(packageFragment.toByteArray())
+                fragments.getOrPut(firFile.packageFqName.asString()) { mutableListOf() }
+                    .add(packageFragment.toByteArray())
             }
         }
 
         val header = KlibMetadataProtoBuf.Header.newBuilder()
         header.moduleName = analysisResult.last().session.moduleData.name.asString()
 
-        if (configuration.languageVersionSettings.isPreRelease()) {
-            header.flags = KlibMetadataHeaderFlags.PRE_RELEASE
-        }
+        addMetadataFlagsToHeader(header, configuration.languageVersionSettings)
 
         val fragmentNames = mutableListOf<String>()
         val fragmentParts = mutableListOf<List<ByteArray>>()
@@ -82,7 +80,7 @@ object MetadataKlibInMemorySerializerPhase : PipelinePhase<MetadataFrontendPipel
 object MetadataKlibFileWriterPhase : PipelinePhase<MetadataInMemorySerializationArtifact, MetadataSerializationArtifact>(
     name = "MetadataKlibFileWriterPhase",
     preActions = setOf(),
-    postActions = setOf(PerformanceNotifications.KlibWritingFinished, CheckCompilationErrors.CheckDiagnosticCollector)
+    postActions = setOf(PerformanceNotifications.KlibMetadataWritingFinished, CheckCompilationErrors.CheckDiagnosticCollector)
 ) {
     override fun executePhase(input: MetadataInMemorySerializationArtifact): MetadataSerializationArtifact {
         val destDir = input.configuration.metadataDestinationDirectory!!
@@ -98,7 +96,7 @@ object MetadataKlibFileWriterPhase : PipelinePhase<MetadataInMemorySerialization
     fun writeToDisc(input: MetadataInMemorySerializationArtifact, destDir: java.io.File) {
         buildKotlinMetadataLibrary(input.configuration, input.metadata, destDir)
 
-        loadSizeInfo(File(destDir.absolutePath))?.flatten()?.let { stats ->
+        loadSizeInfo(destDir.toPath().absolute())?.flatten()?.let { stats ->
             input.configuration.perfManager?.registerKlibElementStats(stats)
         }
     }

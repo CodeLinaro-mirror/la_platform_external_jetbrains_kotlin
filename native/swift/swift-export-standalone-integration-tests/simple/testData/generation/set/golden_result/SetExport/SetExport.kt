@@ -1,9 +1,14 @@
 @file:kotlin.Suppress("DEPRECATION_ERROR")
-@file:kotlin.native.internal.objc.BindClassToObjCName(Foo::class, "_Foo")
+@file:kotlin.native.internal.objc.BindClassToObjCName(Foo::class, "_SetExport_Foo")
 
 import kotlin.native.internal.ExportedBridge
 import kotlinx.cinterop.*
-import kotlinx.cinterop.internal.convertBlockPtrToKotlinFunction
+
+@ExportedBridge("__root___foo")
+public fun __root___foo(): kotlin.native.internal.NativePtr {
+    val _result = run { foo() }
+    return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
+}
 
 @ExportedBridge("__root___testOptSetInt__TypesOfArguments__Swift_Optional_Swift_Set_Swift_Int32____")
 public fun __root___testOptSetInt__TypesOfArguments__Swift_Optional_Swift_Set_Swift_Int32____(s: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {

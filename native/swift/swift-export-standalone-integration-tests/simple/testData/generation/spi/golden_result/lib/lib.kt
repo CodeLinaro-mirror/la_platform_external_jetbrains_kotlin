@@ -3,15 +3,14 @@
 @file:kotlin.native.internal.objc.BindClassToObjCName(ExperimentalLibClass::class, "3lib20ExperimentalLibClassC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(OpenClass::class, "3lib9OpenClassC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(RegularLibClass::class, "3lib15RegularLibClassC")
-@file:kotlin.native.internal.objc.BindClassToObjCName(InterfaceOne::class, "_InterfaceOne")
-@file:kotlin.native.internal.objc.BindClassToObjCName(InterfaceTwo::class, "_InterfaceTwo")
-@file:kotlin.native.internal.objc.BindClassToObjCName(InternalLibInterface::class, "_InternalLibInterface")
+@file:kotlin.native.internal.objc.BindClassToObjCName(InterfaceOne::class, "_lib_InterfaceOne")
+@file:kotlin.native.internal.objc.BindClassToObjCName(InterfaceTwo::class, "_lib_InterfaceTwo")
+@file:kotlin.native.internal.objc.BindClassToObjCName(InternalLibInterface::class, "_lib_InternalLibInterface")
 
 import kotlin.native.internal.objc.BindReverseBridgeToMethod
 import kotlin.native.internal.ImportedBridge
 import kotlinx.cinterop.*
 import kotlin.native.internal.ExportedBridge
-import kotlinx.cinterop.internal.convertBlockPtrToKotlinFunction
 
 @ImportedBridge("InternalLibInterface_bar__reverse_swift")
 internal external fun InternalLibInterface_bar__reverse_swift(self: kotlin.native.internal.NativePtr): Boolean
@@ -19,8 +18,91 @@ internal external fun InternalLibInterface_bar__reverse_swift(self: kotlin.nativ
 @BindReverseBridgeToMethod(InternalLibInterface::class, "bar")
 public fun InternalLibInterface_bar__reverse(self: InternalLibInterface): Unit {
     val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
-    val __result = InternalLibInterface_bar__reverse_swift(__self)
-    return run<Unit> { __result }
+    val _result = InternalLibInterface_bar__reverse_swift(__self)
+    return run<Unit> { _result }
+}
+
+@ImportedBridge("InternalLibInterface_experimentalFun__reverse_swift")
+internal external fun InternalLibInterface_experimentalFun__reverse_swift(self: kotlin.native.internal.NativePtr): Boolean
+
+@BindReverseBridgeToMethod(InternalLibInterface::class, "experimentalFun")
+public fun InternalLibInterface_experimentalFun__reverse(self: InternalLibInterface): Unit {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = InternalLibInterface_experimentalFun__reverse_swift(__self)
+    return run<Unit> { _result }
+}
+
+@ImportedBridge("InternalLibInterface_experimentalProp_get__reverse_swift")
+internal external fun InternalLibInterface_experimentalProp_get__reverse_swift(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr
+
+@BindReverseBridgeToMethod(InternalLibInterface::class, "<get-experimentalProp>")
+public fun InternalLibInterface_experimentalProp_get__reverse(self: InternalLibInterface): kotlin.String {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = InternalLibInterface_experimentalProp_get__reverse_swift(__self)
+    return interpretObjCPointer<kotlin.String>(_result)
+}
+
+@ImportedBridge("InternalLibInterface_experimentalProp_set__TypesOfArguments__Swift_String____reverse_swift")
+internal external fun InternalLibInterface_experimentalProp_set__TypesOfArguments__Swift_String____reverse_swift(self: kotlin.native.internal.NativePtr, newValue: kotlin.native.internal.NativePtr): Boolean
+
+@BindReverseBridgeToMethod(InternalLibInterface::class, "<set-experimentalProp>")
+public fun InternalLibInterface_experimentalProp_set__TypesOfArguments__Swift_String____reverse(self: InternalLibInterface, newValue: kotlin.String): Unit {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val __newValue = newValue.objcPtr()
+    val _result = InternalLibInterface_experimentalProp_set__TypesOfArguments__Swift_String____reverse_swift(__self, __newValue)
+    return run<Unit> { _result }
+}
+
+@ImportedBridge("InternalLibInterface_foo_get__reverse_swift")
+internal external fun InternalLibInterface_foo_get__reverse_swift(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr
+
+@BindReverseBridgeToMethod(InternalLibInterface::class, "<get-foo>")
+public fun InternalLibInterface_foo_get__reverse(self: InternalLibInterface): kotlin.String {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = InternalLibInterface_foo_get__reverse_swift(__self)
+    return interpretObjCPointer<kotlin.String>(_result)
+}
+
+@ImportedBridge("InternalLibInterface_foo_set__TypesOfArguments__Swift_String____reverse_swift")
+internal external fun InternalLibInterface_foo_set__TypesOfArguments__Swift_String____reverse_swift(self: kotlin.native.internal.NativePtr, newValue: kotlin.native.internal.NativePtr): Boolean
+
+@BindReverseBridgeToMethod(InternalLibInterface::class, "<set-foo>")
+public fun InternalLibInterface_foo_set__TypesOfArguments__Swift_String____reverse(self: InternalLibInterface, newValue: kotlin.String): Unit {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val __newValue = newValue.objcPtr()
+    val _result = InternalLibInterface_foo_set__TypesOfArguments__Swift_String____reverse_swift(__self, __newValue)
+    return run<Unit> { _result }
+}
+
+@ImportedBridge("InternalLibInterface_internalFun__reverse_swift")
+internal external fun InternalLibInterface_internalFun__reverse_swift(self: kotlin.native.internal.NativePtr): Boolean
+
+@BindReverseBridgeToMethod(InternalLibInterface::class, "internalFun")
+public fun InternalLibInterface_internalFun__reverse(self: InternalLibInterface): Unit {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = InternalLibInterface_internalFun__reverse_swift(__self)
+    return run<Unit> { _result }
+}
+
+@ImportedBridge("InternalLibInterface_internalProp_get__reverse_swift")
+internal external fun InternalLibInterface_internalProp_get__reverse_swift(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr
+
+@BindReverseBridgeToMethod(InternalLibInterface::class, "<get-internalProp>")
+public fun InternalLibInterface_internalProp_get__reverse(self: InternalLibInterface): kotlin.String {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val _result = InternalLibInterface_internalProp_get__reverse_swift(__self)
+    return interpretObjCPointer<kotlin.String>(_result)
+}
+
+@ImportedBridge("InternalLibInterface_internalProp_set__TypesOfArguments__Swift_String____reverse_swift")
+internal external fun InternalLibInterface_internalProp_set__TypesOfArguments__Swift_String____reverse_swift(self: kotlin.native.internal.NativePtr, newValue: kotlin.native.internal.NativePtr): Boolean
+
+@BindReverseBridgeToMethod(InternalLibInterface::class, "<set-internalProp>")
+public fun InternalLibInterface_internalProp_set__TypesOfArguments__Swift_String____reverse(self: InternalLibInterface, newValue: kotlin.String): Unit {
+    val __self = kotlin.native.internal.ref.createRetainedExternalRCRef(self)
+    val __newValue = newValue.objcPtr()
+    val _result = InternalLibInterface_internalProp_set__TypesOfArguments__Swift_String____reverse_swift(__self, __newValue)
+    return run<Unit> { _result }
 }
 
 @ExportedBridge("ExperimentalLibClass_bar")
@@ -56,6 +138,31 @@ public fun InternalLibInterface_bar(self: kotlin.native.internal.NativePtr): Boo
     return run { _result; true }
 }
 
+@ExportedBridge("InternalLibInterface_experimentalFun")
+@OptIn(ExperimentalLibApi::class, InternalLibApi::class)
+public fun InternalLibInterface_experimentalFun(self: kotlin.native.internal.NativePtr): Boolean {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as InternalLibInterface
+    val _result = run { __self.experimentalFun() }
+    return run { _result; true }
+}
+
+@ExportedBridge("InternalLibInterface_experimentalProp_get")
+@OptIn(ExperimentalLibApi::class, InternalLibApi::class)
+public fun InternalLibInterface_experimentalProp_get(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as InternalLibInterface
+    val _result = run { __self.experimentalProp }
+    return _result.objcPtr()
+}
+
+@ExportedBridge("InternalLibInterface_experimentalProp_set__TypesOfArguments__Swift_String__")
+@OptIn(ExperimentalLibApi::class, InternalLibApi::class)
+public fun InternalLibInterface_experimentalProp_set__TypesOfArguments__Swift_String__(self: kotlin.native.internal.NativePtr, newValue: kotlin.native.internal.NativePtr): Boolean {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as InternalLibInterface
+    val __newValue = interpretObjCPointer<kotlin.String>(newValue)
+    val _result = run { __self.experimentalProp = __newValue }
+    return run { _result; true }
+}
+
 @ExportedBridge("InternalLibInterface_foo_get")
 @OptIn(InternalLibApi::class)
 public fun InternalLibInterface_foo_get(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
@@ -70,6 +177,31 @@ public fun InternalLibInterface_foo_set__TypesOfArguments__Swift_String__(self: 
     val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as InternalLibInterface
     val __newValue = interpretObjCPointer<kotlin.String>(newValue)
     val _result = run { __self.foo = __newValue }
+    return run { _result; true }
+}
+
+@ExportedBridge("InternalLibInterface_internalFun")
+@OptIn(InternalLibApi::class)
+public fun InternalLibInterface_internalFun(self: kotlin.native.internal.NativePtr): Boolean {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as InternalLibInterface
+    val _result = run { __self.internalFun() }
+    return run { _result; true }
+}
+
+@ExportedBridge("InternalLibInterface_internalProp_get")
+@OptIn(InternalLibApi::class)
+public fun InternalLibInterface_internalProp_get(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as InternalLibInterface
+    val _result = run { __self.internalProp }
+    return _result.objcPtr()
+}
+
+@ExportedBridge("InternalLibInterface_internalProp_set__TypesOfArguments__Swift_String__")
+@OptIn(InternalLibApi::class)
+public fun InternalLibInterface_internalProp_set__TypesOfArguments__Swift_String__(self: kotlin.native.internal.NativePtr, newValue: kotlin.native.internal.NativePtr): Boolean {
+    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as InternalLibInterface
+    val __newValue = interpretObjCPointer<kotlin.String>(newValue)
+    val _result = run { __self.internalProp = __newValue }
     return run { _result; true }
 }
 

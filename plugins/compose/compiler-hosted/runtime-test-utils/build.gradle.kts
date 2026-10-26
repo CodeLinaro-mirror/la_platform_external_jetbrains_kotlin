@@ -1,6 +1,8 @@
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("multiplatform")
     kotlin("plugin.compose")
 }
@@ -9,8 +11,6 @@ repositories {
     if (!kotlinBuildProperties.isTeamcityBuild.get()) {
         androidXMavenLocal(androidXMavenLocalPath)
     }
-    composeGoogleMaven(libs.versions.compose.stable.get())
-    androidxSnapshotRepo(composeRuntimeSnapshot.versions.snapshot.id.get())
 }
 
 kotlin {
@@ -28,10 +28,12 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation(kotlinTest("junit"))
+            implementation(kotlinTest("junit5"))
             // external deps
             implementation(composeRuntime()) { isTransitive = false }
+            implementation(composeRuntimeDesktop()) { isTransitive = false }
             implementation(composeRuntimeAnnotations()) { isTransitive = false }
+            implementation(composeRuntimeAnnotationsJvm()) { isTransitive = false }
             implementation(libs.androidx.collections)
         }
 

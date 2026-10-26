@@ -7,7 +7,8 @@ KtPackageDirective(30,39): 'package b'
 KtNameReferenceExpression(38,39): 'b'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b
     ]
@@ -21,7 +22,8 @@ KtImportDirective(40,51): 'import a1.*'
 KtNameReferenceExpression(47,49): 'a1'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       a1
     ]
@@ -32,7 +34,8 @@ KtImportDirective(52,63): 'import a2.*'
 KtNameReferenceExpression(59,61): 'a2'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       a2
     ]
@@ -65,13 +68,13 @@ KtParameter(108,117): 'a: MyEnum'
   null
 
 KtTypeReference(111,117): 'MyEnum'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/MyEnum
     ]
 
 KtUserType(111,117): 'MyEnum'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/MyEnum
     ]
@@ -79,7 +82,8 @@ KtUserType(111,117): 'MyEnum'
 KtNameReferenceExpression(111,117): 'MyEnum'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/MyEnum
     ]
@@ -97,7 +101,7 @@ KtBlockExpression(134,170): '{'
   null
 
 KtCallExpression(140,146): 'foo(X)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/foo(a: b.MyEnum): kotlin.Unit
     ]
@@ -105,7 +109,8 @@ KtCallExpression(140,146): 'foo(X)'
 KtNameReferenceExpression(140,143): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/foo(a: b.MyEnum): kotlin.Unit
     ]
@@ -119,13 +124,14 @@ KtValueArgument(144,145): 'X'
 KtNameReferenceExpression(144,145): 'X'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/MyEnum.X
     ]
 
 KtCallExpression(151,157): 'foo(Y)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/foo(a: b.MyEnum): kotlin.Unit
     ]
@@ -133,7 +139,8 @@ KtCallExpression(151,157): 'foo(Y)'
 KtNameReferenceExpression(151,154): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/foo(a: b.MyEnum): kotlin.Unit
     ]
@@ -147,13 +154,14 @@ KtValueArgument(155,156): 'Y'
 KtNameReferenceExpression(155,156): 'Y'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/MyEnum.Y
     ]
 
 KtCallExpression(162,168): 'foo(Z)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/foo(a: b.MyEnum): kotlin.Unit
     ]
@@ -161,7 +169,8 @@ KtCallExpression(162,168): 'foo(Z)'
 KtNameReferenceExpression(162,165): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/foo(a: b.MyEnum): kotlin.Unit
     ]
@@ -175,7 +184,8 @@ KtValueArgument(166,167): 'Z'
 KtNameReferenceExpression(166,167): 'Z'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: Used
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       b/MyEnum.Z
     ]

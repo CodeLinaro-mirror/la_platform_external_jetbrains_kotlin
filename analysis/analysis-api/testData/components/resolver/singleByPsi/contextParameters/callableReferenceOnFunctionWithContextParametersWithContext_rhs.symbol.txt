@@ -1,7 +1,8 @@
 KtNameReferenceExpression(120,123): 'foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /foo(b: kotlin.Boolean): kotlin.Unit
     ]

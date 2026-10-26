@@ -7,7 +7,8 @@ KtPackageDirective(88,100): 'package main'
 KtNameReferenceExpression(96,100): 'main'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main
     ]
@@ -43,13 +44,13 @@ KtParameter(148,158): 'val f: Foo'
   null
 
 KtTypeReference(155,158): 'Foo'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main/Foo
     ]
 
 KtUserType(155,158): 'Foo'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main/Foo
     ]
@@ -57,7 +58,8 @@ KtUserType(155,158): 'Foo'
 KtNameReferenceExpression(155,158): 'Foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main/Foo
     ]
@@ -69,25 +71,25 @@ KtDeclarationModifierList(161,175): '@Anno(Foo.BAR)'
   null
 
 KtAnnotationEntry(161,175): '@Anno(Foo.BAR)'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(f: main.Foo): main.Anno
     ]
 
 KtConstructorCalleeExpression(162,166): 'Anno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       <constructor>(f: main.Foo): main.Anno
     ]
 
 KtTypeReference(162,166): 'Anno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main/Anno
     ]
 
 KtUserType(162,166): 'Anno'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main/Anno
     ]
@@ -95,7 +97,8 @@ KtUserType(162,166): 'Anno'
 KtNameReferenceExpression(162,166): 'Anno'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main/Anno
     ]
@@ -107,7 +110,7 @@ KtValueArgument(167,174): 'Foo.BAR'
   null
 
 KtDotQualifiedExpression(167,174): 'Foo.BAR'
-  KaSymbolResolutionSuccess:
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main/Foo.BAR
     ]
@@ -115,7 +118,8 @@ KtDotQualifiedExpression(167,174): 'Foo.BAR'
 KtNameReferenceExpression(167,170): 'Foo'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main/Foo
     ]
@@ -123,7 +127,8 @@ KtNameReferenceExpression(167,170): 'Foo'
 KtNameReferenceExpression(171,174): 'BAR'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: QualifierCanBeRemoved
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       main/Foo.BAR
     ]

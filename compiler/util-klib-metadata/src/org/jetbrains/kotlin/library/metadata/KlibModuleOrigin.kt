@@ -5,12 +5,10 @@
 
 package org.jetbrains.kotlin.library.metadata
 
-import org.jetbrains.kotlin.K1Deprecation
 import org.jetbrains.kotlin.descriptors.ModuleCapability
 import org.jetbrains.kotlin.descriptors.ModuleDescriptor
 import org.jetbrains.kotlin.library.KotlinLibrary
 
-@K1Deprecation
 sealed class KlibModuleOrigin {
 
     companion object {
@@ -18,26 +16,27 @@ sealed class KlibModuleOrigin {
     }
 }
 
-@K1Deprecation
 sealed class CompiledKlibModuleOrigin : KlibModuleOrigin()
 
-@K1Deprecation
 class DeserializedKlibModuleOrigin(val library: KotlinLibrary) : CompiledKlibModuleOrigin()
 
-@K1Deprecation
 object CurrentKlibModuleOrigin : CompiledKlibModuleOrigin()
 
-@K1Deprecation
 object SyntheticModulesOrigin : KlibModuleOrigin()
 
-internal fun KlibModuleOrigin.isCInteropLibrary(): Boolean = when (this) {
+fun KlibModuleOrigin.isCInteropLibrary(): Boolean = when (this) {
     is DeserializedKlibModuleOrigin -> this.library.isCInteropLibrary()
     CurrentKlibModuleOrigin, SyntheticModulesOrigin -> false
 }
 
-@K1Deprecation
-val ModuleDescriptor.klibModuleOrigin get() = this.getCapability(KlibModuleOrigin.CAPABILITY)!!
+val ModuleDescriptor.klibModuleOriginOrNull: KlibModuleOrigin?
+    get() = this.getCapability(KlibModuleOrigin.CAPABILITY)
 
-@K1Deprecation
-val ModuleDescriptor.kotlinLibrary
-    get() = (this.klibModuleOrigin as DeserializedKlibModuleOrigin).library
+val ModuleDescriptor.klibModuleOrigin: KlibModuleOrigin
+    get() = klibModuleOriginOrNull
+        ?: error(
+            "No KlibModuleOrigin capability in $this (${this::class.qualifiedName}). " +
+                    "Note that FirModuleDescriptor provides no capabilities; " +
+                    "use klibModuleOriginOrNull for modules that may not originate from a klib."
+        )
+

@@ -1,5 +1,5 @@
-// RUN_PIPELINE_TILL: BACKEND
-// LANGUAGE: +CompanionBlocksAndExtensions
+// RUN_PIPELINE_TILL: CODEGEN
+// LANGUAGE: +CompanionBlocks +CompanionExtensions
 
 annotation class Foo(val x: String)
 

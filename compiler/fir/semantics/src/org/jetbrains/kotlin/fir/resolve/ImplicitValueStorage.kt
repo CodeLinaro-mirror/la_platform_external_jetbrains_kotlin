@@ -48,9 +48,9 @@ class ImplicitValueStorage private constructor(
     }
 
     fun addImplicitReceiver(name: Name?, value: ImplicitReceiverValue<*>): ImplicitValueStorage {
-        val stack = implicitReceiverStack.add(value)
+        val stack = implicitReceiverStack.adding(value)
         val receiversPerLabel = implicitReceiversByLabel.putIfNameIsNotNull(name, value)
-        val implicitValuesBySymbol = implicitValuesBySymbol.put(value.boundSymbol, value)
+        val implicitValuesBySymbol = implicitValuesBySymbol.putting(value.boundSymbol, value)
 
         return ImplicitValueStorage(
             stack,
@@ -78,13 +78,16 @@ class ImplicitValueStorage private constructor(
         contextParameters: List<ImplicitValue<*>>,
     ): PersistentMap<FirBasedSymbol<*>, ImplicitValue<*>> {
         return contextParameters.fold(this) { acc, value ->
-            acc.put(value.boundSymbol, value)
+            acc.putting(value.boundSymbol, value)
         }
     }
 
-    private fun PersistentSetMultimap<Name, ImplicitReceiverValue<*>>.putIfNameIsNotNull(name: Name?, value: ImplicitReceiverValue<*>) =
+    private fun PersistentSetMultimap<Name, ImplicitReceiverValue<*>>.putIfNameIsNotNull(
+        name: Name?,
+        value: ImplicitReceiverValue<*>,
+    ): PersistentSetMultimap<Name, ImplicitReceiverValue<*>> =
         if (name != null)
-            put(name, value)
+            putting(name, value)
         else
             this
 
@@ -157,7 +160,7 @@ class ImplicitValueStorage private constructor(
         implicitReceiverStack = implicitReceiverStack.map { mapper(it) }.toPersistentList(),
         implicitReceiversByLabel = implicitReceiversByLabel.entries.fold(PersistentSetMultimap()) { accOuterMap, [name, receiverValues] ->
             receiverValues.fold(accOuterMap) { accMap, receiverValue ->
-                accMap.put(name, mapper(receiverValue))
+                accMap.putting(name, mapper(receiverValue))
             }
         },
         implicitValuesBySymbol = implicitValuesBySymbol.mapValues { [_, v] -> mapper(v) }.toPersistentMap(),

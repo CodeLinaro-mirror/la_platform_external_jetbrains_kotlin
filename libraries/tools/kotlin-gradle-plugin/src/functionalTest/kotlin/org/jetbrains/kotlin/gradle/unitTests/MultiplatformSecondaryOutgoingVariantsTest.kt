@@ -16,8 +16,6 @@ import org.gradle.api.internal.component.SoftwareComponentInternal
 import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.api.tasks.bundling.Jar
 import org.gradle.api.tasks.bundling.Zip
-import org.gradle.kotlin.dsl.getByName
-import org.gradle.kotlin.dsl.project
 import org.gradle.testfixtures.ProjectBuilder
 import org.gradle.util.GradleVersion
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
@@ -39,7 +37,6 @@ import org.jetbrains.kotlin.gradle.tasks.configuration.BaseKotlinCompileConfig.C
 import org.jetbrains.kotlin.gradle.util.buildProjectWithMPP
 import org.jetbrains.kotlin.gradle.util.enableDefaultJsDomApiDependency
 import org.jetbrains.kotlin.gradle.util.enableDefaultStdlibDependency
-import org.jetbrains.kotlin.gradle.util.enableNonPackedKlibsUsage
 import org.jetbrains.kotlin.gradle.util.enableSecondaryJvmClassesVariant
 import org.jetbrains.kotlin.gradle.util.osVariantSeparatorsPathString
 import org.junit.jupiter.api.Assumptions
@@ -173,15 +170,6 @@ class MultiplatformSecondaryOutgoingVariantsTest {
     }
 
     @Test
-    fun nonPackedKlibsUsageMayBeDisabled() {
-        val project = buildKmpProjectWithKlibTargets(preApplyCode = { project.enableNonPackedKlibsUsage(false) })
-        val apiConfigurations = project.getKlibApiConfigurations()
-        project.assertKlibWithoutNonPackedVariant(apiConfigurations)
-        val runtimeConfigurations = project.getKlibRuntimeConfigurations()
-        project.assertKlibWithoutNonPackedVariant(runtimeConfigurations)
-    }
-
-    @Test
     fun shouldAddNonPackedKlibVariantByDefaultForKlibTargets() {
         val project = buildKmpProjectWithKlibTargets()
         val apiConfigurations = project.getKlibApiConfigurations()
@@ -193,14 +181,6 @@ class MultiplatformSecondaryOutgoingVariantsTest {
     @Test
     fun klibPackagingAttributeIsNotPublished() {
         val project = buildKmpProjectWithKlibTargets {
-            plugins.apply("maven-publish")
-        }
-        project.assertKlibPackagingAttributeNotPublished()
-    }
-
-    @Test
-    fun klibPackagingAttributeIsNotPublishedWhenNonPackedKlibsAreNotUsed() {
-        val project = buildKmpProjectWithKlibTargets(preApplyCode = { project.enableNonPackedKlibsUsage(false) }) {
             plugins.apply("maven-publish")
         }
         project.assertKlibPackagingAttributeNotPublished()
@@ -222,7 +202,6 @@ class MultiplatformSecondaryOutgoingVariantsTest {
         val project = buildKmpProjectWithKlibTargets(projectBuilder = { withName("app") }, preApplyCode = {
             enableDefaultStdlibDependency(false)
             enableDefaultJsDomApiDependency(false)
-            enableNonPackedKlibsUsage(true)
         })
         val configurations = project.configurations
         for (target in project.multiplatformExtension.targets) {
@@ -260,25 +239,6 @@ class MultiplatformSecondaryOutgoingVariantsTest {
     }
 
     @Test
-    fun testConsumableConfigurationProducerTasksWhenNonPackedKlibsAreNotUsed() {
-        val project = buildKmpProjectWithKlibTargets(preApplyCode = { project.enableNonPackedKlibsUsage(false) })
-        val consumableConfigurations = (project.getKlibApiConfigurations() + project.getKlibRuntimeConfigurations())
-            .associateBy { it.name }
-        @Suppress("DuplicatedCode")
-        run {
-            assertEquals(6, consumableConfigurations.size)
-            consumableConfigurations.assertProducerTasks("jsApiElements", project.tasks.getByName<Jar>("jsJar"))
-            consumableConfigurations.assertProducerTasks("jsRuntimeElements", project.tasks.getByName<Jar>("jsJar"))
-            consumableConfigurations.assertProducerTasks("wasmJsApiElements", project.tasks.getByName<Jar>("wasmJsJar"))
-            consumableConfigurations.assertProducerTasks("wasmWasiApiElements", project.tasks.getByName<Jar>("wasmWasiJar"))
-        }
-        val compileKlibTask = project.tasks.getByName<KotlinNativeCompile>("compileKotlinLinuxX64")
-        val cinteropProcessTask = project.tasks.getByName<CInteropProcess>("cinteropDummyLinuxX64")
-        consumableConfigurations.assertProducerTasks("linuxX64ApiElements", compileKlibTask, cinteropProcessTask)
-        consumableConfigurations.assertProducerTasks("linuxX64CInteropApiElements", cinteropProcessTask)
-    }
-
-    @Test
     fun testConsumableConfigurationProducerTasksWhenNonPackedKlibsAreUsed() {
         val project = buildKmpProjectWithKlibTargets()
         val consumableConfigurations = (project.getKlibApiConfigurations() + project.getKlibRuntimeConfigurations())
@@ -286,28 +246,28 @@ class MultiplatformSecondaryOutgoingVariantsTest {
         @Suppress("DuplicatedCode")
         run {
             assertEquals(6, consumableConfigurations.size)
-            consumableConfigurations.assertProducerTasks("jsApiElements", project.tasks.getByName<Jar>("jsJar"))
-            consumableConfigurations.assertProducerTasks("jsRuntimeElements", project.tasks.getByName<Jar>("jsJar"))
-            consumableConfigurations.assertProducerTasks("wasmJsApiElements", project.tasks.getByName<Jar>("wasmJsJar"))
-            consumableConfigurations.assertProducerTasks("wasmWasiApiElements", project.tasks.getByName<Jar>("wasmWasiJar"))
+            consumableConfigurations.assertProducerTasks("jsApiElements", project.tasks.getByName("jsJar") as Jar)
+            consumableConfigurations.assertProducerTasks("jsRuntimeElements", project.tasks.getByName("jsJar") as Jar)
+            consumableConfigurations.assertProducerTasks("wasmJsApiElements", project.tasks.getByName("wasmJsJar") as Jar)
+            consumableConfigurations.assertProducerTasks("wasmWasiApiElements", project.tasks.getByName("wasmWasiJar") as Jar)
         }
-        val jsCompileTask = project.tasks.getByName<Kotlin2JsCompile>("compileKotlinJs")
+        val jsCompileTask = project.tasks.getByName("compileKotlinJs") as Kotlin2JsCompile
         consumableConfigurations.assertSecondaryKlibVariantProducerTasks("jsApiElements", jsCompileTask)
         consumableConfigurations.assertSecondaryKlibVariantProducerTasks("jsRuntimeElements", jsCompileTask)
 
-        val wasmJsCompileTask = project.tasks.getByName<Kotlin2JsCompile>("compileKotlinWasmJs")
+        val wasmJsCompileTask = project.tasks.getByName("compileKotlinWasmJs") as Kotlin2JsCompile
         consumableConfigurations.assertSecondaryKlibVariantProducerTasks("wasmJsApiElements", wasmJsCompileTask)
 
-        val wasmWasiCompileTask = project.tasks.getByName<Kotlin2JsCompile>("compileKotlinWasmWasi")
+        val wasmWasiCompileTask = project.tasks.getByName("compileKotlinWasmWasi") as Kotlin2JsCompile
         consumableConfigurations.assertSecondaryKlibVariantProducerTasks("wasmWasiApiElements", wasmWasiCompileTask)
 
-        val compiledKlibPackagingTask = project.tasks.getByName<Zip>("linuxX64Klib")
-        val cinteropKlibPackagingTask = project.tasks.getByName<Zip>("linuxX64Cinterop-dummyKlib")
+        val compiledKlibPackagingTask = project.tasks.getByName("linuxX64Klib") as Zip
+        val cinteropKlibPackagingTask = project.tasks.getByName("linuxX64Cinterop-dummyKlib") as Zip
         consumableConfigurations.assertProducerTasks("linuxX64ApiElements", compiledKlibPackagingTask, cinteropKlibPackagingTask)
         consumableConfigurations.assertProducerTasks("linuxX64CInteropApiElements", cinteropKlibPackagingTask)
 
-        val compileKlibTask = project.tasks.getByName<KotlinNativeCompile>("compileKotlinLinuxX64")
-        val cinteropProcessTask = project.tasks.getByName<CInteropProcess>("cinteropDummyLinuxX64")
+        val compileKlibTask = project.tasks.getByName("compileKotlinLinuxX64") as KotlinNativeCompile
+        val cinteropProcessTask = project.tasks.getByName("cinteropDummyLinuxX64") as CInteropProcess
         consumableConfigurations.assertSecondaryKlibVariantProducerTasks("linuxX64ApiElements", compileKlibTask, cinteropProcessTask)
         consumableConfigurations.assertSecondaryKlibVariantProducerTasks("linuxX64CInteropApiElements", cinteropProcessTask)
 

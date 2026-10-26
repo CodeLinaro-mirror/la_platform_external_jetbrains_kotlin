@@ -115,9 +115,9 @@ package test;
 @kotlin.Metadata()
 public enum Enum {
     @Anno(value = "white")
-    /*public static final*/ WHITE /* = new Enum() */,
+    /*public static final*/ WHITE /* = new Enum(0) */,
     @Anno(value = "black")
-    /*public static final*/ BLACK /* = new Enum() */;
+    /*public static final*/ BLACK /* = new Enum(0) */;
     private final int x = 0;
 
     @Anno(value = "enum-constructor")

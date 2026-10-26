@@ -35,7 +35,7 @@ object PluginCliParser {
     @JvmStatic
     @Deprecated(
         "Use loadPluginsSafe with order constraints instead",
-        ReplaceWith("loadPluginsSafe(pluginClasspaths, pluginOptions, pluginConfigurations, emptyList(), configuration, parentDisposable)")
+        ReplaceWith("loadPluginsSafe(pluginClasspaths, pluginOptions, pluginConfigurations, emptyList(), configuration, parentDisposable, null)")
     )
     fun loadPluginsSafe(
         pluginClasspaths: Array<String>?,
@@ -51,6 +51,7 @@ object PluginCliParser {
             emptyList(),
             configuration,
             parentDisposable,
+            pluginsLoader = null,
         )
     }
 
@@ -62,6 +63,7 @@ object PluginCliParser {
         pluginOrderConstraints: Array<String>?,
         configuration: CompilerConfiguration,
         parentDisposable: Disposable,
+        pluginsLoader: PluginsLoader?,
     ): ExitCode {
         return loadPluginsSafe(
             pluginClasspaths?.asList().orEmpty(),
@@ -70,13 +72,14 @@ object PluginCliParser {
             pluginOrderConstraints?.asList().orEmpty(),
             configuration,
             parentDisposable,
+            pluginsLoader,
         )
     }
 
     @JvmStatic
     @Deprecated(
         "Use loadPluginsSafe with order constraints instead",
-        ReplaceWith("loadPluginsSafe(pluginClasspaths, pluginOptions, pluginConfigurations, emptyList(), configuration, parentDisposable)")
+        ReplaceWith("loadPluginsSafe(pluginClasspaths, pluginOptions, pluginConfigurations, emptyList(), configuration, parentDisposable, null)")
     )
     fun loadPluginsSafe(
         pluginClasspaths: Collection<String>,
@@ -85,7 +88,15 @@ object PluginCliParser {
         configuration: CompilerConfiguration,
         parentDisposable: Disposable,
     ): ExitCode {
-        return loadPluginsSafe(pluginClasspaths, pluginOptions, pluginConfigurations, emptyList(), configuration, parentDisposable)
+        return loadPluginsSafe(
+            pluginClasspaths,
+            pluginOptions,
+            pluginConfigurations,
+            emptyList(),
+            configuration,
+            parentDisposable,
+            pluginsLoader = null
+        )
     }
 
     @JvmStatic
@@ -96,16 +107,21 @@ object PluginCliParser {
         pluginOrderConstraints: Collection<String>,
         configuration: CompilerConfiguration,
         parentDisposable: Disposable,
-    ): ExitCode {
-        try {
-            // Parse order constraints before creating class loaders and loading services.
-            val orderConstraints = pluginOrderConstraints.map { rawConstraint ->
-                extractPluginOrderConstraint(rawConstraint)
-                    ?: throw PluginProcessingException("Could not parse plugin order constraint: $rawConstraint")
-            }
+        pluginsLoader: PluginsLoader?,
+    ): ExitCode = loadPluginsSafe(configuration) {
+        // Parse order constraints before creating class loaders and loading services.
+        val orderConstraints = pluginOrderConstraints.map { rawConstraint ->
+            extractPluginOrderConstraint(rawConstraint)
+                ?: throw PluginProcessingException("Could not parse plugin order constraint: $rawConstraint")
+        }
 
-            loadPluginsLegacyStyle(pluginClasspaths, orderConstraints, pluginOptions, configuration, parentDisposable)
-            loadPluginsModernStyle(pluginConfigurations, orderConstraints, configuration, parentDisposable)
+        loadPluginsLegacyStyle(pluginClasspaths, orderConstraints, pluginOptions, configuration, parentDisposable, pluginsLoader)
+        loadPluginsModernStyle(pluginConfigurations, orderConstraints, configuration, parentDisposable, pluginsLoader)
+    }
+
+    private fun loadPluginsSafe(configuration: CompilerConfiguration, action: () -> Unit): ExitCode {
+        try {
+            action()
             return ExitCode.OK
         } catch (e: PluginProcessingException) {
             configuration.report(COMPILER_ARGUMENTS_ERROR, e.message!!)
@@ -131,12 +147,13 @@ object PluginCliParser {
         rawPluginConfigurations: Iterable<String>,
         orderConstraints: List<PluginOrderConstraint>,
         parentDisposable: Disposable,
+        pluginsLoader: PluginsLoader?,
     ): List<RegisteredPluginInfo> {
         val pluginConfigurations = extractPluginClasspathAndOptions(rawPluginConfigurations)
 
         val pluginInfos = pluginConfigurations.map { pluginConfiguration ->
-            val classLoader = createClassLoader(pluginConfiguration.classpath, parentDisposable)
-            val compilerPluginRegistrars = ServiceLoaderLite.loadImplementations(CompilerPluginRegistrar::class.java, classLoader)
+            val pluginsLoader = pluginsLoader ?: ClassLoaderBased(createClassLoader(pluginConfiguration.classpath, parentDisposable))
+            val compilerPluginRegistrars = pluginsLoader.loadCompilerPluginRegistrars(pluginConfiguration.classpath, parentDisposable)
 
             fun multiplePluginsErrorMessage(pluginObjects: List<Any>): String {
                 return buildString {
@@ -153,7 +170,7 @@ object PluginCliParser {
                 else -> throw PluginProcessingException(multiplePluginsErrorMessage(compilerPluginRegistrars))
             }
 
-            val commandLineProcessors = ServiceLoaderLite.loadImplementations(CommandLineProcessor::class.java, classLoader)
+            val commandLineProcessors = pluginsLoader.loadCommandLineProcessors(pluginConfiguration.classpath, parentDisposable)
             if (commandLineProcessors.size > 1) {
                 throw PluginProcessingException(multiplePluginsErrorMessage(commandLineProcessors))
             }
@@ -202,8 +219,9 @@ object PluginCliParser {
         orderConstraints: List<PluginOrderConstraint>,
         configuration: CompilerConfiguration,
         parentDisposable: Disposable,
+        pluginsLoader: PluginsLoader?,
     ) {
-        val pluginInfos = loadRegisteredPluginsInfo(rawPluginConfigurations, orderConstraints, parentDisposable)
+        val pluginInfos = loadRegisteredPluginsInfo(rawPluginConfigurations, orderConstraints, parentDisposable, pluginsLoader)
         for (pluginInfo in pluginInfos) {
             pluginInfo.compilerPluginRegistrar?.let { configuration.add(CompilerPluginRegistrar.COMPILER_PLUGIN_REGISTRARS, it) }
 
@@ -216,14 +234,16 @@ object PluginCliParser {
     @JvmStatic
     @Suppress("DEPRECATION_ERROR")
     private fun loadPluginsLegacyStyle(
-        pluginClasspaths: Iterable<String>?,
+        pluginClasspaths: Collection<String>?,
         orderConstraints: List<PluginOrderConstraint>,
         pluginOptions: Iterable<String>?,
         configuration: CompilerConfiguration,
         parentDisposable: Disposable,
+        pluginsLoader: PluginsLoader?,
     ) {
-        val classLoader = createClassLoader(pluginClasspaths ?: emptyList(), parentDisposable)
-        val compilerPluginRegistrars = ServiceLoaderLite.loadImplementations(CompilerPluginRegistrar::class.java, classLoader)
+        if (pluginClasspaths.isNullOrEmpty()) return
+        val pluginsLoader = pluginsLoader ?: ClassLoaderBased(createClassLoader(pluginClasspaths, parentDisposable))
+        val compilerPluginRegistrars = pluginsLoader.loadCompilerPluginRegistrars(pluginClasspaths, parentDisposable)
 
         val registrarsById = compilerPluginRegistrars
             .filter {
@@ -255,18 +275,12 @@ object PluginCliParser {
 
         configuration.addAll(CompilerPluginRegistrar.COMPILER_PLUGIN_REGISTRARS, topologicalSort.asReversed())
 
-        processPluginOptions(pluginOptions, configuration, classLoader)
-    }
-
-    private fun processPluginOptions(
-        pluginOptions: Iterable<String>?,
-        configuration: CompilerConfiguration,
-        classLoader: URLClassLoader
-    ) {
         // TODO issue a warning on using deprecated command line processors when all official plugin migrate to the newer convention
-        val commandLineProcessors = ServiceLoaderLite.loadImplementations(CommandLineProcessor::class.java, classLoader)
-
-        processCompilerPluginsOptions(configuration, pluginOptions, commandLineProcessors)
+        processCompilerPluginsOptions(
+            configuration,
+            pluginOptions,
+            pluginsLoader.loadCommandLineProcessors(pluginClasspaths, parentDisposable)
+        )
     }
 
     private fun createClassLoader(classpath: Iterable<String>, parentDisposable: Disposable): URLClassLoader {
@@ -290,5 +304,22 @@ object PluginCliParser {
         }
     }
 
+    private class ClassLoaderBased(val classLoader: URLClassLoader) : PluginsLoader {
+        override fun loadCompilerPluginRegistrars(
+            pluginClasspath: Collection<String>,
+            parentDisposable: Disposable,
+        ): List<CompilerPluginRegistrar> {
+            return ServiceLoaderLite.loadImplementations(CompilerPluginRegistrar::class.java, classLoader)
+        }
+
+        override fun loadCommandLineProcessors(
+            pluginClasspath: Collection<String>,
+            parentDisposable: Disposable,
+        ): List<CommandLineProcessor> {
+            return ServiceLoaderLite.loadImplementations(CommandLineProcessor::class.java, classLoader)
+        }
+    }
+
     class PluginProcessingError(message: String, cause: Throwable?) : Error(message, cause)
 }
+

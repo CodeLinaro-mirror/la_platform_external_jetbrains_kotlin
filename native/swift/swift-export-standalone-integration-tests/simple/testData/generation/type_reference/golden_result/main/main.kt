@@ -19,11 +19,10 @@
 @file:kotlin.native.internal.objc.BindClassToObjCName(Object_without_package::class, "4main22Object_without_packageC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(Object_without_package.INNER_CLASS::class, "4main22Object_without_packageC11INNER_CLASSC")
 @file:kotlin.native.internal.objc.BindClassToObjCName(Object_without_package.INNER_OBJECT::class, "4main22Object_without_packageC12INNER_OBJECTC")
-@file:kotlin.native.internal.objc.BindClassToObjCName(INTERFACE::class, "_INTERFACE")
+@file:kotlin.native.internal.objc.BindClassToObjCName(INTERFACE::class, "_main_INTERFACE")
 
 import kotlin.native.internal.ExportedBridge
 import kotlinx.cinterop.*
-import kotlinx.cinterop.internal.convertBlockPtrToKotlinFunction
 
 @ExportedBridge("Class_without_package_INNER_CLASS_init_allocate")
 public fun Class_without_package_INNER_CLASS_init_allocate(): kotlin.native.internal.NativePtr {
@@ -57,28 +56,6 @@ public fun DATA_CLASS_copy__TypesOfArguments__Swift_Int32__(self: kotlin.native.
     val __a = a
     val _result = run { __self.copy(__a) }
     return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
-}
-
-@ExportedBridge("DATA_CLASS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___")
-public fun DATA_CLASS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Boolean {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS
-    val __other = if (other == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(other) as kotlin.Any
-    val _result = run { __self.equals(__other) }
-    return _result
-}
-
-@ExportedBridge("DATA_CLASS_hashCode")
-public fun DATA_CLASS_hashCode(self: kotlin.native.internal.NativePtr): Int {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS
-    val _result = run { __self.hashCode() }
-    return _result
-}
-
-@ExportedBridge("DATA_CLASS_toString")
-public fun DATA_CLASS_toString(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as DATA_CLASS
-    val _result = run { __self.toString() }
-    return _result.objcPtr()
 }
 
 @ExportedBridge("Demo_INNER_CLASS_init_allocate")
@@ -238,6 +215,13 @@ public fun Object_without_package_INNER_CLASS_init_initialize__TypesOfArguments_
 public fun Object_without_package_INNER_OBJECT_get(): kotlin.native.internal.NativePtr {
     val _result = run { Object_without_package.INNER_OBJECT }
     return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
+}
+
+@ExportedBridge("__root___ABSTRACT_CLASS_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__", nonVirtualTargetMethod = "<init>")
+public fun __root___ABSTRACT_CLASS_init_initialize__TypesOfArguments__Swift_UnsafeMutableRawPointer__(__kt: kotlin.native.internal.NativePtr): Boolean {
+    val ____kt = kotlin.native.internal.ref.dereferenceExternalRCRef(__kt)!!
+    val _result = run { kotlin.native.internal.initInstance(____kt, ABSTRACT_CLASS()) }
+    return run { _result; true }
 }
 
 @ExportedBridge("__root___Class_without_package_init_allocate")
@@ -622,21 +606,6 @@ public fun ignored_VALUE_CLASS_a_get(self: kotlin.native.internal.NativePtr): In
     return _result
 }
 
-@ExportedBridge("ignored_VALUE_CLASS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___")
-public fun ignored_VALUE_CLASS_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Boolean {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as ignored.VALUE_CLASS
-    val __other = if (other == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(other) as kotlin.Any
-    val _result = run { __self.equals(__other) }
-    return _result
-}
-
-@ExportedBridge("ignored_VALUE_CLASS_hashCode")
-public fun ignored_VALUE_CLASS_hashCode(self: kotlin.native.internal.NativePtr): Int {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as ignored.VALUE_CLASS
-    val _result = run { __self.hashCode() }
-    return _result
-}
-
 @ExportedBridge("ignored_VALUE_CLASS_init_allocate")
 public fun ignored_VALUE_CLASS_init_allocate(): kotlin.native.internal.NativePtr {
     val _result = run { kotlin.native.internal.createUninitializedInstance<ignored.VALUE_CLASS>() as Any? }
@@ -649,13 +618,6 @@ public fun ignored_VALUE_CLASS_init_initialize__TypesOfArguments__Swift_UnsafeMu
     val __a = a
     val _result = run { kotlin.native.internal.initInstance(____kt, ignored.VALUE_CLASS(__a)) }
     return run { _result; true }
-}
-
-@ExportedBridge("ignored_VALUE_CLASS_toString")
-public fun ignored_VALUE_CLASS_toString(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as ignored.VALUE_CLASS
-    val _result = run { __self.toString() }
-    return _result.objcPtr()
 }
 
 @ExportedBridge("ignored_produce_ENUM")
@@ -723,32 +685,10 @@ public fun namespace_deeper_DATA_OBJECT_a_get(self: kotlin.native.internal.Nativ
     return _result
 }
 
-@ExportedBridge("namespace_deeper_DATA_OBJECT_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___")
-public fun namespace_deeper_DATA_OBJECT_equals__TypesOfArguments__Swift_Optional_anyU20KotlinRuntimeSupport__KotlinBridgeable___(self: kotlin.native.internal.NativePtr, other: kotlin.native.internal.NativePtr): Boolean {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as namespace.deeper.DATA_OBJECT
-    val __other = if (other == kotlin.native.internal.NativePtr.NULL) null else kotlin.native.internal.ref.dereferenceExternalRCRef(other) as kotlin.Any
-    val _result = run { __self.equals(__other) }
-    return _result
-}
-
 @ExportedBridge("namespace_deeper_DATA_OBJECT_get")
 public fun namespace_deeper_DATA_OBJECT_get(): kotlin.native.internal.NativePtr {
     val _result = run { namespace.deeper.DATA_OBJECT }
     return kotlin.native.internal.ref.createRetainedExternalRCRef(_result)
-}
-
-@ExportedBridge("namespace_deeper_DATA_OBJECT_hashCode")
-public fun namespace_deeper_DATA_OBJECT_hashCode(self: kotlin.native.internal.NativePtr): Int {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as namespace.deeper.DATA_OBJECT
-    val _result = run { __self.hashCode() }
-    return _result
-}
-
-@ExportedBridge("namespace_deeper_DATA_OBJECT_toString")
-public fun namespace_deeper_DATA_OBJECT_toString(self: kotlin.native.internal.NativePtr): kotlin.native.internal.NativePtr {
-    val __self = kotlin.native.internal.ref.dereferenceExternalRCRef(self) as namespace.deeper.DATA_OBJECT
-    val _result = run { __self.toString() }
-    return _result.objcPtr()
 }
 
 @ExportedBridge("namespace_deeper_Object_with_package_INNER_CLASS_init_allocate")

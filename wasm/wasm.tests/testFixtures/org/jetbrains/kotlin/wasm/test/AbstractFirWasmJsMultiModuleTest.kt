@@ -13,26 +13,7 @@ private fun TestConfigurationBuilder.configureMultimodule() {
     enableByConfigurationKey(WASM_GENERATE_CLOSED_WORLD_MULTIMODULE)
 }
 
-open class AbstractFirWasmJsCodegenMultiModuleBoxTest(
-    testGroupOutputDirPrefix: String = "codegen/multiModuleBox/",
-) : AbstractFirWasmJsCodegenBoxTest(
-    testGroupOutputDirPrefix = testGroupOutputDirPrefix
-) {
-    override fun configure(builder: TestConfigurationBuilder) {
-        super.configure(builder)
-        builder.configureMultimodule()
-    }
-}
-
-open class AbstractFirWasmJsCodegenMultiModuleInteropTest : AbstractFirWasmJsCodegenBoxTest(
-    testGroupOutputDirPrefix = "codegen/wasmJsMultiModuleInterop"
-) {
-    override fun configure(builder: TestConfigurationBuilder) {
-        super.configure(builder)
-        builder.configureMultimodule()
-    }
-}
-
+@WasmFirCompilerExtraTest
 open class AbstractFirWasmTypeScriptExportMultiModuleTest : AbstractFirWasmTypeScriptExportTest(
     testGroupOutputDirPrefix = "typescript-export-multi-module/"
 ) {
@@ -42,6 +23,7 @@ open class AbstractFirWasmTypeScriptExportMultiModuleTest : AbstractFirWasmTypeS
     }
 }
 
+@WasmFirCompilerExtraTest
 open class AbstractFirWasmJsMultiModuleSteppingTest(
     testGroupOutputDirPrefix: String = "debug/stepping/firBoxMultiModule",
 ) : AbstractFirWasmJsSteppingTest(

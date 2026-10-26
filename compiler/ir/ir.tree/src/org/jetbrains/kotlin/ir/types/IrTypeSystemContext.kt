@@ -25,6 +25,7 @@ import org.jetbrains.kotlin.ir.symbols.IrTypeParameterSymbol
 import org.jetbrains.kotlin.ir.types.impl.*
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.ir.util.isNullable
+import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.FqNameUnsafe
 import org.jetbrains.kotlin.name.Name
@@ -300,14 +301,9 @@ interface IrTypeSystemContext : TypeSystemContext, TypeSystemCommonSuperTypesCon
 
     override fun RigidTypeMarker.asArgumentList() = this as IrSimpleType
 
-    override fun TypeConstructorMarker.isAnyConstructor(): Boolean =
-        this is IrClassSymbol && isClassWithFqName(StandardNames.FqNames.any)
-
-    override fun TypeConstructorMarker.isNothingConstructor(): Boolean =
-        this is IrClassSymbol && isClassWithFqName(StandardNames.FqNames.nothing)
-
-    override fun TypeConstructorMarker.isArrayConstructor(): Boolean =
-        this is IrClassSymbol && isClassWithFqName(StandardNames.FqNames.array)
+    override fun TypeConstructorMarker.isClassWithId(classId: ClassId): Boolean {
+        return this is IrClassSymbol && isClassWithFqName(classId.asSingleFqName().toUnsafe())
+    }
 
     override fun RigidTypeMarker.isSingleClassifierType() = true
 
@@ -453,7 +449,7 @@ interface IrTypeSystemContext : TypeSystemContext, TypeSystemCommonSuperTypesCon
         (this as? IrType)?.annotations?.firstOrNull { annotation ->
             annotation.isAnnotationWithEqualFqName(fqName)
         }?.run {
-            (arguments.getOrNull(0) as? IrConst)?.value
+            (argumentMapping.values.firstOrNull() as? IrConst)?.value
         }
 
     override fun TypeConstructorMarker.getTypeParameterClassifier(): TypeParameterMarker? =
@@ -463,10 +459,7 @@ interface IrTypeSystemContext : TypeSystemContext, TypeSystemCommonSuperTypesCon
 
     @OptIn(ValueClassBackendAgnosticApi::class)
     override fun TypeConstructorMarker.isInlineClass(): Boolean =
-        (this as? IrClassSymbol)?.owner?.isSingleFieldValueClass(treatFullValueClassesWithOneFieldAsBasic) == true
-
-    override fun TypeConstructorMarker.isJvmInlineMultiFieldValueClass(): Boolean =
-        (this as? IrClassSymbol)?.owner?.isJvmInlineMultiFieldValueClass == true
+        (this as? IrClassSymbol)?.owner?.isInlineClass(treatFullValueClassesWithOneFieldAsBasic) == true
 
     override fun TypeConstructorMarker.getValueClassProperties(): List<Pair<Name, SimpleTypeMarker>>? =
         (this as? IrClassSymbol)?.owner?.valueClassRepresentation?.underlyingPropertyNamesToTypes

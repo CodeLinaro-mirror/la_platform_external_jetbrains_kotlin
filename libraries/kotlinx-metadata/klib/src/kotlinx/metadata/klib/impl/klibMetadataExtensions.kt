@@ -23,6 +23,10 @@ internal class KlibMetadataExtensions : MetadataExtensions {
     private fun ReadContext.getSourceFile(index: Int) =
         strings.getString(index).let(::KlibSourceFile)
 
+    private fun ReadContext.processTypeAfterReading(type: KmType) {
+        contextExtensions.firstIsInstanceOrNull<KlibTypeReadExtension>()?.processType(type)
+    }
+
     private fun WriteContext.getIndexOf(file: KlibSourceFile) =
         strings.getStringIndex(file.name)
 
@@ -33,12 +37,27 @@ internal class KlibMetadataExtensions : MetadataExtensions {
         contextExtensions.firstIsInstanceOrNull<KlibMetadataVersionWriteExtension>()?.version
             ?: error("No KlibMetadataVersionWriteExtension found")
 
+    private fun WriteContext.processTypeBeforeWriting(type: KmType) {
+        contextExtensions.firstIsInstanceOrNull<KlibTypeWriteExtension>()?.processType(type)
+    }
+
     private fun readAnnotations(
         commonMetadataSource: List<ProtoBuf.Annotation>,
         klibMetadataSource: List<ProtoBuf.Annotation>,
         c: ReadContext,
         destination: MutableList<KmAnnotation>,
-    ) = commonMetadataSource.ifEmpty { klibMetadataSource }.mapTo(destination) { it.readAnnotation(c.strings) }
+    ) {
+        val metadataSource = commonMetadataSource.ifEmpty { klibMetadataSource }
+        if (metadataSource.isEmpty()) return
+
+        val annotationExt: KlibAnnotationReadExtension? = c.contextExtensions.firstIsInstanceOrNull<KlibAnnotationReadExtension>()
+
+        for (proto in metadataSource) {
+            val annotation = proto.readAnnotation(c.strings)
+            annotationExt?.processAnnotation(annotation)
+            destination += annotation
+        }
+    }
 
     private fun writeAnnotations(
         annotations: List<KmAnnotation>,
@@ -47,6 +66,12 @@ internal class KlibMetadataExtensions : MetadataExtensions {
         writeToKlibMetadata: (List<ProtoBuf.Annotation>) -> Unit,
     ) {
         if (annotations.isEmpty()) return
+
+        c.contextExtensions.firstIsInstanceOrNull<KlibAnnotationWriteExtension>()?.let { annotationExt ->
+            for (annotation in annotations) {
+                annotationExt.processAnnotation(annotation)
+            }
+        }
 
         val serializedAnnotations = annotations.map { it.writeAnnotation(c.strings).build() }
         if (c.shouldWriteKlibAnnotationsToCommonMetadata()) {
@@ -171,6 +196,7 @@ internal class KlibMetadataExtensions : MetadataExtensions {
 
     override fun readTypeExtensions(kmType: KmType, proto: ProtoBuf.Type, c: ReadContext) {
         readAnnotations(proto.annotationList, proto.getExtension(KlibMetadataProtoBuf.typeAnnotation), c, kmType.annotations)
+        c.processTypeAfterReading(kmType)
     }
 
     override fun readTypeAliasExtensions(kmTypeAlias: KmTypeAlias, proto: ProtoBuf.TypeAlias, c: ReadContext) {}
@@ -273,6 +299,7 @@ internal class KlibMetadataExtensions : MetadataExtensions {
     }
 
     override fun writeTypeExtensions(type: KmType, proto: ProtoBuf.Type.Builder, c: WriteContext) {
+        c.processTypeBeforeWriting(type)
         writeAnnotations(type.annotations, c, proto::addAllAnnotation) {
             proto.setExtension(KlibMetadataProtoBuf.typeAnnotation, it)
         }

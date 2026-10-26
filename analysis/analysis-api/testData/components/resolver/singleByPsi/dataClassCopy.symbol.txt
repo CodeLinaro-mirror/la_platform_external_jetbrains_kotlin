@@ -1,7 +1,8 @@
 KtNameReferenceExpression(82,86): 'copy'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       /Data.copy(<dispatch receiver>: Data, aaa: kotlin.Int): Data
     ]

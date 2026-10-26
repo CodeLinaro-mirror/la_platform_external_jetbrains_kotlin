@@ -221,6 +221,12 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
   }
 
   @Test
+  @TestMetadata("companionsInsideNamelessClasses.kt")
+  public void testCompanionsInsideNamelessClasses() {
+    run("companionsInsideNamelessClasses.kt");
+  }
+
+  @Test
   @TestMetadata("complicateLTGT.kt")
   public void testComplicateLTGT() {
     run("complicateLTGT.kt");
@@ -266,6 +272,18 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
   @TestMetadata("dataObject.kt")
   public void testDataObject() {
     run("dataObject.kt");
+  }
+
+  @Test
+  @TestMetadata("deepNestingInsideNamelessClasses.kt")
+  public void testDeepNestingInsideNamelessClasses() {
+    run("deepNestingInsideNamelessClasses.kt");
+  }
+
+  @Test
+  @TestMetadata("deepNestingInsideNamelessLocalClasses.kt")
+  public void testDeepNestingInsideNamelessLocalClasses() {
+    run("deepNestingInsideNamelessLocalClasses.kt");
   }
 
   @Test
@@ -581,6 +599,12 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
   }
 
   @Test
+  @TestMetadata("equalityBound.kt")
+  public void testEqualityBound() {
+    run("equalityBound.kt");
+  }
+
+  @Test
   @TestMetadata("escapedNames.kt")
   public void testEscapedNames() {
     run("escapedNames.kt");
@@ -893,6 +917,36 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
   }
 
   @Test
+  @TestMetadata("namedInsideNamelessClasses.kt")
+  public void testNamedInsideNamelessClasses() {
+    run("namedInsideNamelessClasses.kt");
+  }
+
+  @Test
+  @TestMetadata("namedInsideNamelessLocalClasses.kt")
+  public void testNamedInsideNamelessLocalClasses() {
+    run("namedInsideNamelessLocalClasses.kt");
+  }
+
+  @Test
+  @TestMetadata("namelessEnumClasses.kt")
+  public void testNamelessEnumClasses() {
+    run("namelessEnumClasses.kt");
+  }
+
+  @Test
+  @TestMetadata("namelessInsideNamelessClasses.kt")
+  public void testNamelessInsideNamelessClasses() {
+    run("namelessInsideNamelessClasses.kt");
+  }
+
+  @Test
+  @TestMetadata("namelessInsideNamelessLocalClasses.kt")
+  public void testNamelessInsideNamelessLocalClasses() {
+    run("namelessInsideNamelessLocalClasses.kt");
+  }
+
+  @Test
   @TestMetadata("namelessObjectAsEnumMember.kt")
   public void testNamelessObjectAsEnumMember() {
     run("namelessObjectAsEnumMember.kt");
@@ -1124,6 +1178,12 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
   @TestMetadata("SimpleModifiers.kt")
   public void testSimpleModifiers() {
     run("SimpleModifiers.kt");
+  }
+
+  @Test
+  @TestMetadata("SoftKeywordRemapOnRollback.kt")
+  public void testSoftKeywordRemapOnRollback() {
+    run("SoftKeywordRemapOnRollback.kt");
   }
 
   @Test
@@ -1488,6 +1548,18 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
     }
 
     @Test
+    @TestMetadata("complexAnnotationClass.kt")
+    public void testComplexAnnotationClass() {
+      run("complexAnnotationClass.kt");
+    }
+
+    @Test
+    @TestMetadata("differentDefaultValues.kt")
+    public void testDifferentDefaultValues() {
+      run("differentDefaultValues.kt");
+    }
+
+    @Test
     @TestMetadata("forParameters.kt")
     public void testForParameters() {
       run("forParameters.kt");
@@ -1630,6 +1702,44 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
       @TestMetadata("validExpressions.kt")
       public void testValidExpressions() {
         run("validExpressions.kt");
+      }
+    }
+
+    @Nested
+    @TestMetadata("compiler/psi/psi-impl/testData/psi/annotation/classes")
+    @TestDataPath("$PROJECT_ROOT")
+    public class Classes {
+      private void run(String fileName) {
+        runTest("compiler/psi/psi-impl/testData/psi/annotation/classes/" + fileName);
+      }
+
+      @Test
+      public void testAllFilesPresentInClasses() {
+        KtTestUtil.assertAllTestsPresentByMetadataWithExcluded(this.getClass(), new File("compiler/psi/psi-impl/testData/psi/annotation/classes"), Pattern.compile("^(.+)\\.(kt|kts)$"), null, true);
+      }
+
+      @Test
+      @TestMetadata("annotated.kt")
+      public void testAnnotated() {
+        run("annotated.kt");
+      }
+
+      @Test
+      @TestMetadata("documented.kt")
+      public void testDocumented() {
+        run("documented.kt");
+      }
+
+      @Test
+      @TestMetadata("plain.kt")
+      public void testPlain() {
+        run("plain.kt");
+      }
+
+      @Test
+      @TestMetadata("withMembers.kt")
+      public void testWithMembers() {
+        run("withMembers.kt");
       }
     }
 
@@ -2049,6 +2159,12 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
       }
 
       @Test
+      @TestMetadata("arrayClassLiterals.kt")
+      public void testArrayClassLiterals() {
+        run("arrayClassLiterals.kt");
+      }
+
+      @Test
       @TestMetadata("arrays.kt")
       public void testArrays() {
         run("arrays.kt");
@@ -2058,6 +2174,18 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
       @TestMetadata("arraysWithNonConstantValue.kt")
       public void testArraysWithNonConstantValue() {
         run("arraysWithNonConstantValue.kt");
+      }
+
+      @Test
+      @TestMetadata("binaryOperatorTokens.kt")
+      public void testBinaryOperatorTokens() {
+        run("binaryOperatorTokens.kt");
+      }
+
+      @Test
+      @TestMetadata("binaryOperatorTokensWithNonConstantValue.kt")
+      public void testBinaryOperatorTokensWithNonConstantValue() {
+        run("binaryOperatorTokensWithNonConstantValue.kt");
       }
 
       @Test
@@ -2085,6 +2213,12 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
       }
 
       @Test
+      @TestMetadata("escapedLiterals.kt")
+      public void testEscapedLiterals() {
+        run("escapedLiterals.kt");
+      }
+
+      @Test
       @TestMetadata("intVarargLiterals.kt")
       public void testIntVarargLiterals() {
         run("intVarargLiterals.kt");
@@ -2097,9 +2231,33 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
       }
 
       @Test
+      @TestMetadata("negativeLiterals.kt")
+      public void testNegativeLiterals() {
+        run("negativeLiterals.kt");
+      }
+
+      @Test
       @TestMetadata("nestedAnnotation.kt")
       public void testNestedAnnotation() {
         run("nestedAnnotation.kt");
+      }
+
+      @Test
+      @TestMetadata("nonStubbedOperands.kt")
+      public void testNonStubbedOperands() {
+        run("nonStubbedOperands.kt");
+      }
+
+      @Test
+      @TestMetadata("nonStubbedOperandsWithNonConstantValue.kt")
+      public void testNonStubbedOperandsWithNonConstantValue() {
+        run("nonStubbedOperandsWithNonConstantValue.kt");
+      }
+
+      @Test
+      @TestMetadata("postfixOperators.kt")
+      public void testPostfixOperators() {
+        run("postfixOperators.kt");
       }
 
       @Test
@@ -2115,9 +2273,27 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
       }
 
       @Test
+      @TestMetadata("specialFloatingPointLiterals.kt")
+      public void testSpecialFloatingPointLiterals() {
+        run("specialFloatingPointLiterals.kt");
+      }
+
+      @Test
       @TestMetadata("stringLiterals.kt")
       public void testStringLiterals() {
         run("stringLiterals.kt");
+      }
+
+      @Test
+      @TestMetadata("unaryOperators.kt")
+      public void testUnaryOperators() {
+        run("unaryOperators.kt");
+      }
+
+      @Test
+      @TestMetadata("unsignedLiterals.kt")
+      public void testUnsignedLiterals() {
+        run("unsignedLiterals.kt");
       }
     }
   }
@@ -2396,6 +2572,12 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
       @Test
       public void testAllFilesPresentInGood() {
         KtTestUtil.assertAllTestsPresentByMetadataWithExcluded(this.getClass(), new File("compiler/psi/psi-impl/testData/psi/contracts/good"), Pattern.compile("^(.+)\\.(kt|kts)$"), null, true);
+      }
+
+      @Test
+      @TestMetadata("returnValueContracts.kt")
+      public void testReturnValueContracts() {
+        run("returnValueContracts.kt");
       }
 
       @Nested
@@ -2740,6 +2922,18 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
   public class Destructuring {
     private void run(String fileName) {
       runTest("compiler/psi/psi-impl/testData/psi/destructuring/" + fileName);
+    }
+
+    @Test
+    @TestMetadata("accessorOnNonLocalDestructuring.kt")
+    public void testAccessorOnNonLocalDestructuring() {
+      run("accessorOnNonLocalDestructuring.kt");
+    }
+
+    @Test
+    @TestMetadata("accessorOnScriptDestructuring.kts")
+    public void testAccessorOnScriptDestructuring() {
+      run("accessorOnScriptDestructuring.kts");
     }
 
     @Test
@@ -3223,6 +3417,88 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
   }
 
   @Nested
+  @TestMetadata("compiler/psi/psi-impl/testData/psi/inlineClasses")
+  @TestDataPath("$PROJECT_ROOT")
+  public class InlineClasses {
+    private void run(String fileName) {
+      runTest("compiler/psi/psi-impl/testData/psi/inlineClasses/" + fileName);
+    }
+
+    @Test
+    public void testAllFilesPresentInInlineClasses() {
+      KtTestUtil.assertAllTestsPresentByMetadataWithExcluded(this.getClass(), new File("compiler/psi/psi-impl/testData/psi/inlineClasses"), Pattern.compile("^(.+)\\.(kt|kts)$"), null, true);
+    }
+
+    @Test
+    @TestMetadata("inlineClassPrivateProperty.kt")
+    public void testInlineClassPrivateProperty() {
+      run("inlineClassPrivateProperty.kt");
+    }
+
+    @Test
+    @TestMetadata("inlineClassPublicProperty.kt")
+    public void testInlineClassPublicProperty() {
+      run("inlineClassPublicProperty.kt");
+    }
+
+    @Test
+    @TestMetadata("inlineClassWithEscapedPropertyName.kt")
+    public void testInlineClassWithEscapedPropertyName() {
+      run("inlineClassWithEscapedPropertyName.kt");
+    }
+
+    @Test
+    @TestMetadata("inlineClassWithSameNamedProperties.kt")
+    public void testInlineClassWithSameNamedProperties() {
+      run("inlineClassWithSameNamedProperties.kt");
+    }
+
+    @Test
+    @TestMetadata("inlineClassWithTypeParameter.kt")
+    public void testInlineClassWithTypeParameter() {
+      run("inlineClassWithTypeParameter.kt");
+    }
+
+    @Nested
+    @TestMetadata("compiler/psi/psi-impl/testData/psi/inlineClasses/jvmAbi")
+    @TestDataPath("$PROJECT_ROOT")
+    public class JvmAbi {
+      private void run(String fileName) {
+        runTest("compiler/psi/psi-impl/testData/psi/inlineClasses/jvmAbi/" + fileName);
+      }
+
+      @Test
+      public void testAllFilesPresentInJvmAbi() {
+        KtTestUtil.assertAllTestsPresentByMetadataWithExcluded(this.getClass(), new File("compiler/psi/psi-impl/testData/psi/inlineClasses/jvmAbi"), Pattern.compile("^(.+)\\.(kt|kts)$"), null, true);
+      }
+
+      @Test
+      @TestMetadata("jvmAbiInlineClassWithPrivateConstructor.kt")
+      public void testJvmAbiInlineClassWithPrivateConstructor() {
+        run("jvmAbiInlineClassWithPrivateConstructor.kt");
+      }
+
+      @Test
+      @TestMetadata("jvmAbiInlineClassWithPrivateProperty.kt")
+      public void testJvmAbiInlineClassWithPrivateProperty() {
+        run("jvmAbiInlineClassWithPrivateProperty.kt");
+      }
+
+      @Test
+      @TestMetadata("jvmAbiInlineClassWithPublicConstructor.kt")
+      public void testJvmAbiInlineClassWithPublicConstructor() {
+        run("jvmAbiInlineClassWithPublicConstructor.kt");
+      }
+
+      @Test
+      @TestMetadata("jvmAbiInlineClassWithTypeParameterUnderlyingType.kt")
+      public void testJvmAbiInlineClassWithTypeParameterUnderlyingType() {
+        run("jvmAbiInlineClassWithTypeParameterUnderlyingType.kt");
+      }
+    }
+  }
+
+  @Nested
   @TestMetadata("compiler/psi/psi-impl/testData/psi/kdoc")
   @TestDataPath("$PROJECT_ROOT")
   public class Kdoc {
@@ -3251,6 +3527,12 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
     @TestMetadata("CodeSpanWithLineBreaks.kt")
     public void testCodeSpanWithLineBreaks() {
       run("CodeSpanWithLineBreaks.kt");
+    }
+
+    @Test
+    @TestMetadata("complexAnnotationClassNonJvm.kt")
+    public void testComplexAnnotationClassNonJvm() {
+      run("complexAnnotationClassNonJvm.kt");
     }
 
     @Test
@@ -3461,6 +3743,124 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
     @TestMetadata("TwoTags.kt")
     public void testTwoTags() {
       run("TwoTags.kt");
+    }
+  }
+
+  @Nested
+  @TestMetadata("compiler/psi/psi-impl/testData/psi/multiFieldValueClasses")
+  @TestDataPath("$PROJECT_ROOT")
+  public class MultiFieldValueClasses {
+    private void run(String fileName) {
+      runTest("compiler/psi/psi-impl/testData/psi/multiFieldValueClasses/" + fileName);
+    }
+
+    @Test
+    public void testAllFilesPresentInMultiFieldValueClasses() {
+      KtTestUtil.assertAllTestsPresentByMetadataWithExcluded(this.getClass(), new File("compiler/psi/psi-impl/testData/psi/multiFieldValueClasses"), Pattern.compile("^(.+)\\.(kt|kts)$"), null, true);
+    }
+
+    @Test
+    @TestMetadata("fullValueClassObject.kt")
+    public void testFullValueClassObject() {
+      run("fullValueClassObject.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClassWithEscapedPropertyName.kt")
+    public void testFullValueClassWithEscapedPropertyName() {
+      run("fullValueClassWithEscapedPropertyName.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClassWithInapplicablePropertyTypes.kt")
+    public void testFullValueClassWithInapplicablePropertyTypes() {
+      run("fullValueClassWithInapplicablePropertyTypes.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClassWithMultipleProperties.kt")
+    public void testFullValueClassWithMultipleProperties() {
+      run("fullValueClassWithMultipleProperties.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClassWithSameNamedProperties.kt")
+    public void testFullValueClassWithSameNamedProperties() {
+      run("fullValueClassWithSameNamedProperties.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClassWithSecondaryConstructor.kt")
+    public void testFullValueClassWithSecondaryConstructor() {
+      run("fullValueClassWithSecondaryConstructor.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClassWithSingleProperty.kt")
+    public void testFullValueClassWithSingleProperty() {
+      run("fullValueClassWithSingleProperty.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClassWithSuperClass.kt")
+    public void testFullValueClassWithSuperClass() {
+      run("fullValueClassWithSuperClass.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClassWithTypeParameter.kt")
+    public void testFullValueClassWithTypeParameter() {
+      run("fullValueClassWithTypeParameter.kt");
+    }
+
+    @Test
+    @TestMetadata("fullValueClassWithoutProperties.kt")
+    public void testFullValueClassWithoutProperties() {
+      run("fullValueClassWithoutProperties.kt");
+    }
+
+    @Nested
+    @TestMetadata("compiler/psi/psi-impl/testData/psi/multiFieldValueClasses/jvmAbi")
+    @TestDataPath("$PROJECT_ROOT")
+    public class JvmAbi {
+      private void run(String fileName) {
+        runTest("compiler/psi/psi-impl/testData/psi/multiFieldValueClasses/jvmAbi/" + fileName);
+      }
+
+      @Test
+      public void testAllFilesPresentInJvmAbi() {
+        KtTestUtil.assertAllTestsPresentByMetadataWithExcluded(this.getClass(), new File("compiler/psi/psi-impl/testData/psi/multiFieldValueClasses/jvmAbi"), Pattern.compile("^(.+)\\.(kt|kts)$"), null, true);
+      }
+
+      @Test
+      @TestMetadata("jvmAbiFullValueClassWithPrivateConstructor.kt")
+      public void testJvmAbiFullValueClassWithPrivateConstructor() {
+        run("jvmAbiFullValueClassWithPrivateConstructor.kt");
+      }
+
+      @Test
+      @TestMetadata("jvmAbiFullValueClassWithPrivateConstructorAndPublicProperties.kt")
+      public void testJvmAbiFullValueClassWithPrivateConstructorAndPublicProperties() {
+        run("jvmAbiFullValueClassWithPrivateConstructorAndPublicProperties.kt");
+      }
+
+      @Test
+      @TestMetadata("jvmAbiFullValueClassWithPrivateProperty.kt")
+      public void testJvmAbiFullValueClassWithPrivateProperty() {
+        run("jvmAbiFullValueClassWithPrivateProperty.kt");
+      }
+
+      @Test
+      @TestMetadata("jvmAbiFullValueClassWithPublicConstructor.kt")
+      public void testJvmAbiFullValueClassWithPublicConstructor() {
+        run("jvmAbiFullValueClassWithPublicConstructor.kt");
+      }
+
+      @Test
+      @TestMetadata("jvmAbiFullValueClassWithoutProperties.kt")
+      public void testJvmAbiFullValueClassWithoutProperties() {
+        run("jvmAbiFullValueClassWithoutProperties.kt");
+      }
     }
   }
 
@@ -4623,6 +5023,50 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
   }
 
   @Nested
+  @TestMetadata("compiler/psi/psi-impl/testData/psi/richErrors")
+  @TestDataPath("$PROJECT_ROOT")
+  public class RichErrors {
+    private void run(String fileName) {
+      runTest("compiler/psi/psi-impl/testData/psi/richErrors/" + fileName);
+    }
+
+    @Test
+    public void testAllFilesPresentInRichErrors() {
+      KtTestUtil.assertAllTestsPresentByMetadataWithExcluded(this.getClass(), new File("compiler/psi/psi-impl/testData/psi/richErrors"), Pattern.compile("^(.+)\\.(kt|kts)$"), null, true);
+    }
+
+    @Test
+    @TestMetadata("errorModifierSmoke.kt")
+    public void testErrorModifierSmoke() {
+      run("errorModifierSmoke.kt");
+    }
+
+    @Test
+    @TestMetadata("errorSafeCallSmoke.kt")
+    public void testErrorSafeCallSmoke() {
+      run("errorSafeCallSmoke.kt");
+    }
+
+    @Test
+    @TestMetadata("unionTypeParsingErrors.kt")
+    public void testUnionTypeParsingErrors() {
+      run("unionTypeParsingErrors.kt");
+    }
+
+    @Test
+    @TestMetadata("unionTypeSemanticErrors.kt")
+    public void testUnionTypeSemanticErrors() {
+      run("unionTypeSemanticErrors.kt");
+    }
+
+    @Test
+    @TestMetadata("unionTypeSmoke.kt")
+    public void testUnionTypeSmoke() {
+      run("unionTypeSmoke.kt");
+    }
+  }
+
+  @Nested
   @TestMetadata("compiler/psi/psi-impl/testData/psi/script")
   @TestDataPath("$PROJECT_ROOT")
   public class Script {
@@ -4636,9 +5080,27 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
     }
 
     @Test
+    @TestMetadata("companionsInsideNamelessClassesScript.kts")
+    public void testCompanionsInsideNamelessClassesScript() {
+      run("companionsInsideNamelessClassesScript.kts");
+    }
+
+    @Test
     @TestMetadata("ComplexScript.kts")
     public void testComplexScript() {
       run("ComplexScript.kts");
+    }
+
+    @Test
+    @TestMetadata("deepNestingInsideNamelessClassesScript.kts")
+    public void testDeepNestingInsideNamelessClassesScript() {
+      run("deepNestingInsideNamelessClassesScript.kts");
+    }
+
+    @Test
+    @TestMetadata("deepNestingInsideNamelessLocalClassesScript.kts")
+    public void testDeepNestingInsideNamelessLocalClassesScript() {
+      run("deepNestingInsideNamelessLocalClassesScript.kts");
     }
 
     @Test
@@ -4663,6 +5125,36 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
     @TestMetadata("manyAnnotationsOnFile.kts")
     public void testManyAnnotationsOnFile() {
       run("manyAnnotationsOnFile.kts");
+    }
+
+    @Test
+    @TestMetadata("namedInsideNamelessClassesScript.kts")
+    public void testNamedInsideNamelessClassesScript() {
+      run("namedInsideNamelessClassesScript.kts");
+    }
+
+    @Test
+    @TestMetadata("namedInsideNamelessLocalClassesScript.kts")
+    public void testNamedInsideNamelessLocalClassesScript() {
+      run("namedInsideNamelessLocalClassesScript.kts");
+    }
+
+    @Test
+    @TestMetadata("namelessEnumClassesScript.kts")
+    public void testNamelessEnumClassesScript() {
+      run("namelessEnumClassesScript.kts");
+    }
+
+    @Test
+    @TestMetadata("namelessInsideNamelessClassesScript.kts")
+    public void testNamelessInsideNamelessClassesScript() {
+      run("namelessInsideNamelessClassesScript.kts");
+    }
+
+    @Test
+    @TestMetadata("namelessInsideNamelessLocalClassesScript.kts")
+    public void testNamelessInsideNamelessLocalClassesScript() {
+      run("namelessInsideNamelessLocalClassesScript.kts");
     }
 
     @Test
@@ -4847,6 +5339,68 @@ public class SourceStubsTestGenerated extends AbstractSourceStubsTest {
     @TestMetadata("StringTemplateWithTryWithoutBlockInShortEntry.kt")
     public void testStringTemplateWithTryWithoutBlockInShortEntry() {
       run("StringTemplateWithTryWithoutBlockInShortEntry.kt");
+    }
+  }
+
+  @Nested
+  @TestMetadata("compiler/psi/psi-impl/testData/psi/stubbedExpressions")
+  @TestDataPath("$PROJECT_ROOT")
+  public class StubbedExpressions {
+    private void run(String fileName) {
+      runTest("compiler/psi/psi-impl/testData/psi/stubbedExpressions/" + fileName);
+    }
+
+    @Test
+    @TestMetadata("accessorExpressionBodies.kt")
+    public void testAccessorExpressionBodies() {
+      run("accessorExpressionBodies.kt");
+    }
+
+    @Test
+    public void testAllFilesPresentInStubbedExpressions() {
+      KtTestUtil.assertAllTestsPresentByMetadataWithExcluded(this.getClass(), new File("compiler/psi/psi-impl/testData/psi/stubbedExpressions"), Pattern.compile("^(.+)\\.(kt|kts)$"), null, true);
+    }
+
+    @Test
+    @TestMetadata("assignmentOperationReferences.kts")
+    public void testAssignmentOperationReferences() {
+      run("assignmentOperationReferences.kts");
+    }
+
+    @Test
+    @TestMetadata("callInitializers.kt")
+    public void testCallInitializers() {
+      run("callInitializers.kt");
+    }
+
+    @Test
+    @TestMetadata("functionExpressionBodies.kt")
+    public void testFunctionExpressionBodies() {
+      run("functionExpressionBodies.kt");
+    }
+
+    @Test
+    @TestMetadata("nonStubbedInitializers.kt")
+    public void testNonStubbedInitializers() {
+      run("nonStubbedInitializers.kt");
+    }
+
+    @Test
+    @TestMetadata("operationReferences.kt")
+    public void testOperationReferences() {
+      run("operationReferences.kt");
+    }
+
+    @Test
+    @TestMetadata("parameterDefaultValues.kt")
+    public void testParameterDefaultValues() {
+      run("parameterDefaultValues.kt");
+    }
+
+    @Test
+    @TestMetadata("propertyInitializers.kt")
+    public void testPropertyInitializers() {
+      run("propertyInitializers.kt");
     }
   }
 }

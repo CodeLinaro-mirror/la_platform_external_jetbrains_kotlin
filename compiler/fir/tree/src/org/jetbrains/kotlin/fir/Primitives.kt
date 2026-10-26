@@ -10,7 +10,7 @@ import org.jetbrains.kotlin.fir.declarations.utils.classId
 import org.jetbrains.kotlin.fir.symbols.impl.FirClassSymbol
 import org.jetbrains.kotlin.fir.types.ConeClassLikeType
 import org.jetbrains.kotlin.fir.types.ConeTypeProjection
-import org.jetbrains.kotlin.fir.types.impl.ConeClassLikeTypeImpl
+import org.jetbrains.kotlin.fir.types.ConeClassLikeTypeImpl
 import org.jetbrains.kotlin.fir.types.toLookupTag
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.StandardClassIds
@@ -26,6 +26,7 @@ object StandardTypes {
     val Double: ConeClassLikeType = StandardClassIds.Double.createType()
 
     val Any: ConeClassLikeType = StandardClassIds.Any.createType()
+    val RichError: ConeClassLikeType = StandardClassIds.RichError.createType()
     val NullableAny: ConeClassLikeType = StandardClassIds.Any.createType(isNullable = true)
     val Nothing: ConeClassLikeType = StandardClassIds.Nothing.createType()
     val NullableNothing: ConeClassLikeType = StandardClassIds.Nothing.createType(isNullable = true)

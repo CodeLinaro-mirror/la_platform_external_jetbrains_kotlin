@@ -16,13 +16,13 @@ import org.jetbrains.kotlin.konan.test.blackbox.support.compilation.TestCompilat
 import org.jetbrains.kotlin.konan.test.blackbox.support.compilation.invokeCInterop
 import org.jetbrains.kotlin.konan.test.blackbox.support.settings.KotlinNativeClassLoader
 import org.jetbrains.kotlin.konan.test.blackbox.support.settings.KotlinNativeTargets
+import org.jetbrains.kotlin.konan.test.blackbox.support.settings.provisionedXcodeCInteropArgs
 import org.jetbrains.kotlin.konan.test.blackbox.support.util.ClangMode
 import org.jetbrains.kotlin.konan.test.blackbox.support.util.compileWithClangToStaticLibrary
 import org.jetbrains.kotlin.konan.test.blackbox.testRunSettings
 import org.jetbrains.kotlin.konan.test.klib.currentCustomNativeCompilerSettings
 import org.jetbrains.kotlin.konan.test.klib.customNativeCompilerSettings
 import org.jetbrains.kotlin.konan.test.klib.defaultLanguageVersion
-import org.jetbrains.kotlin.test.TestInfrastructureException
 import org.jetbrains.kotlin.test.model.AbstractTestFacade
 import org.jetbrains.kotlin.test.model.ArtifactKinds
 import org.jetbrains.kotlin.test.model.BinaryArtifacts
@@ -32,6 +32,7 @@ import org.jetbrains.kotlin.test.model.TestModule
 import org.jetbrains.kotlin.test.services.ModuleStructureExtractor.Companion.CINTEROP_SOURCE_EXTENSIONS
 import org.jetbrains.kotlin.test.services.TestServices
 import org.jetbrains.kotlin.test.services.configuration.klibEnvironmentConfigurator
+import org.jetbrains.kotlin.test.services.isKtFile
 import org.jetbrains.kotlin.test.services.sourceFileProvider
 import org.jetbrains.kotlin.test.testInfraError
 import kotlin.collections.flatMap
@@ -53,11 +54,22 @@ class ObjCInteropFacade(
     private val classLoader: ClassLoader = customClassLoader
         ?: settings.get<KotlinNativeClassLoader>().classLoader
 
+    private val provisionedXcodeArgs: List<String> =
+        if (customClassLoader == null) provisionedXcodeCInteropArgs else emptyList()
+
     override fun shouldTransform(module: TestModule): Boolean {
         return module.files.any { it.name.endsWith(".def") }
     }
 
     override fun transform(module: TestModule, inputArtifact: ResultingArtifact.Source): BinaryArtifacts.KLib {
+        require(module.files.none { it.isKtFile }) {
+            """
+                ObjC interop module should not contain any kotlin files inside.
+                Module: ${module.name}
+                Kotlin files: ${module.files.filter { it.isKtFile }.map { it.name }}
+            """.trimIndent()
+        }
+
         // the following code mimics `CInteropCompilation.result`
         val sourceFileProvider = testServices.sourceFileProvider
         val sourceFiles = module.files.map { sourceFileProvider.getOrCreateRealFileForSourceFile(it) }
@@ -105,6 +117,7 @@ class ObjCInteropFacade(
             add("-o")
             add(expectedArtifact.klibFile.canonicalPath)
             add("-no-default-libs")
+            addAll(provisionedXcodeArgs)
             addAll(freeCInteropArgs)
             staticLibraries.forEach {
                 add("-libraryPath")
@@ -121,10 +134,6 @@ class ObjCInteropFacade(
                     add("-Xklib-abi-compatibility-level")
                     add("${it.major}.${it.minor}")
                 }
-                if (!this.contains("-Xccall-mode")) {
-                    add("-Xccall-mode")
-                    add("direct")
-                }
             }
             add("-libraryPath")
             add(expectedArtifact.klibFile.parentFile.absolutePath)
@@ -137,7 +146,7 @@ class ObjCInteropFacade(
             ) =
                 invokeCInterop(
                     classLoader,
-                    expectedArtifact.klibFile,
+                    expectedArtifact.klibFile.toPath(),
                     args.toTypedArray()
                 )
 

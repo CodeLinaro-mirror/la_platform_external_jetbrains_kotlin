@@ -6,16 +6,15 @@
 package org.jetbrains.kotlin.backend.jvm.codegen
 
 import org.jetbrains.kotlin.backend.jvm.JvmBackendContext
-import org.jetbrains.kotlin.codegen.state.KotlinTypeMapper.Companion.processGenericArguments
 import org.jetbrains.kotlin.descriptors.SourceElement
 import org.jetbrains.kotlin.ir.declarations.IrClass
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationOrigin
-import org.jetbrains.kotlin.ir.expressions.IrConstructorCall
+import org.jetbrains.kotlin.ir.expressions.IrAnnotation
 import org.jetbrains.kotlin.ir.types.*
-import org.jetbrains.kotlin.ir.util.parentAsClass
 import org.jetbrains.kotlin.load.kotlin.FileBasedKotlinClass
 import org.jetbrains.kotlin.load.kotlin.KotlinJvmBinarySourceElement
 import org.jetbrains.kotlin.load.kotlin.TypeMappingMode
+import org.jetbrains.kotlin.types.AbstractTypeMapper.processGenericArguments
 import org.jetbrains.kotlin.types.Variance
 import org.jetbrains.kotlin.utils.addToStdlib.ifNotEmpty
 import org.jetbrains.org.objectweb.asm.Opcodes
@@ -43,9 +42,9 @@ private class State<T>(val path: MutableList<String>) {
 }
 
 internal class IrTypeAnnotationCollector(private val context: JvmBackendContext) {
-    private val state: State<IrConstructorCall> = State(arrayListOf())
+    private val state: State<IrAnnotation> = State(arrayListOf())
 
-    fun collectTypeAnnotations(kotlinType: IrType, mode: TypeMappingMode): List<TypePathInfo<IrConstructorCall>> {
+    fun collectTypeAnnotations(kotlinType: IrType, mode: TypeMappingMode): List<TypePathInfo<IrAnnotation>> {
         kotlinType.gatherTypeAnnotations(mode)
         return state.results
     }
@@ -80,7 +79,7 @@ internal class IrTypeAnnotationCollector(private val context: JvmBackendContext)
         )
     }
 
-    private fun IrType.extractAnnotations(): List<IrConstructorCall> {
+    private fun IrType.extractAnnotations(): List<IrAnnotation> {
         return annotations.filter {
             val annotationClass = it.classSymbol.owner
 

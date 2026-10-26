@@ -36,7 +36,6 @@ import org.jetbrains.kotlin.fir.resolve.dfa.DataFlowAnalyzerContext
 import org.jetbrains.kotlin.fir.resolve.dfa.FirLocalVariableAssignmentAnalyzer
 import org.jetbrains.kotlin.fir.resolve.dfa.Flow
 import org.jetbrains.kotlin.fir.resolve.dfa.RealVariable
-import org.jetbrains.kotlin.fir.resolve.dfa.VariableStorage
 import org.jetbrains.kotlin.fir.resolve.dfa.cfg.CFGNode
 import org.jetbrains.kotlin.fir.resolve.dfa.cfg.CfgInternals
 import org.jetbrains.kotlin.fir.resolve.dfa.cfg.ClassExitNode
@@ -181,7 +180,7 @@ object ContextCollector {
         return resolutionFacade.getOrBuildFirFor(resolvedElement) != null
     }
 
-    fun computeDesignation(file: FirFile, targetElement: PsiElement): FirDesignation? {
+    private fun computeDesignation(file: FirFile, targetElement: PsiElement): FirDesignation? {
         val contextKtDeclaration = targetElement.getNonLocalContainingOrThisDeclaration(::isValidTarget)
         if (contextKtDeclaration != null) {
             val designationPath = FirElementFinder.collectDesignationPath(file, contextKtDeclaration)
@@ -200,12 +199,33 @@ object ContextCollector {
      * Processes the [FirFile], collecting contexts for elements matching the [filter].
      *
      * @param file The file to process.
-     * @param designation The declaration to process. If `null`, all declarations in the [file] are processed.
+     * @param targetElement The element whose non-local containing declaration is processed.
+     *     If there is no such declaration, all declarations in the [file] are processed.
      * @param preferBodyContext If `true`, [ContextKind.BODY] is collected where available.
      * @param filter The filter predicate. Context is collected only for [PsiElement]s for which the [filter] returns
      *     [FilterResponse.CONTINUE] or [FilterResponse.STOP].
      */
     fun process(
+        file: FirFile,
+        targetElement: PsiElement,
+        preferBodyContext: Boolean,
+        shouldTriggerBodyAnalysis: Boolean,
+        filter: (PsiElement) -> FilterResponse,
+    ): ContextProvider {
+        val designation = computeDesignation(file, targetElement)
+        return process(file, designation, preferBodyContext, shouldTriggerBodyAnalysis, filter)
+    }
+
+    /**
+     * Processes the [FirFile], collecting contexts for elements matching the [filter].
+     *
+     * @param file The file to process.
+     * @param designation The declaration to process. If `null`, all declarations in the [file] are processed.
+     * @param preferBodyContext If `true`, [ContextKind.BODY] is collected where available.
+     * @param filter The filter predicate. Context is collected only for [PsiElement]s for which the [filter] returns
+     *     [FilterResponse.CONTINUE] or [FilterResponse.STOP].
+     */
+    private fun process(
         file: FirFile,
         designation: FirDesignation?,
         preferBodyContext: Boolean,
@@ -410,11 +430,9 @@ private class ContextCollectorVisitor(
 
     @OptIn(CfgInternals::class)
     private fun computeExpressionStability(fir: FirExpression, flow: Flow): SmartcastStability? {
-        val storage = VariableStorage(bodyHolder.session)
-        val realVariable = storage.get(fir, createReal = true, unwrapAlias = { it }) as? RealVariable ?: return null
-        val targetTypes = flow.getTypeStatement(realVariable)?.upperTypes
-
         return context(bodyHolder, context.dataFlowAnalyzerContext) {
+            val realVariable = flow.getVariable(fir) as? RealVariable ?: return null
+            val targetTypes = flow.getTypeStatement(realVariable)?.upperTypes
             realVariable.computeEffectiveStability(flow, targetTypes)
         }
     }
@@ -550,7 +568,7 @@ private class ContextCollectorVisitor(
         onActive {
             val holder = getSessionHolder(script)
 
-            context.withScript(script, holder) {
+            context.withScript(script, holder = holder) {
                 dumpContext(script, ContextKind.BODY)
 
                 onActive {
@@ -570,7 +588,7 @@ private class ContextCollectorVisitor(
         onActive {
             val holder = getSessionHolder(replSnippet)
 
-            context.withReplSnippet(replSnippet, holder) {
+            context.withReplSnippet(replSnippet, holder = holder) {
                 dumpContext(replSnippet, ContextKind.BODY)
 
                 onActive {
@@ -585,7 +603,7 @@ private class ContextCollectorVisitor(
     override fun visitFile(file: FirFile) = withProcessor(file) {
         val holder = getSessionHolder(file)
 
-        context.withFile(file, holder) {
+        context.withFile(file, holder = holder) {
             dumpContext(file, ContextKind.SELF, hasBodyContext = false)
 
             processFileHeader(file)
@@ -603,7 +621,7 @@ private class ContextCollectorVisitor(
 
         val holder = getSessionHolder(codeFragment)
 
-        context.withCodeFragment(codeFragment, holder) {
+        context.withCodeFragment(codeFragment, holder = holder) {
             withLocalVariableHolder(
                 onEnter = { enterCodeFragment(codeFragment) },
                 onExit = { exitCodeFragment(codeFragment) }
@@ -701,7 +719,7 @@ private class ContextCollectorVisitor(
 
                 val holder = getSessionHolder(regularClass)
 
-                context.forRegularClassBody(regularClass, holder) {
+                context.forRegularClassBody(regularClass, holder = holder) {
                     dumpContext(regularClass, ContextKind.BODY)
 
                     onActive {
@@ -826,7 +844,7 @@ private class ContextCollectorVisitor(
                 val holder = getSessionHolder(constructor)
                 val containingClass = context.containerIfAny as? FirRegularClass
 
-                context.forConstructorParameters(constructor, containingClass, holder) {
+                context.forConstructorParameters(constructor, containingClass, holder = holder) {
                     processList(constructor.valueParameters)
                 }
 
@@ -840,7 +858,7 @@ private class ContextCollectorVisitor(
                 }
 
                 onActive {
-                    context.forDelegatedConstructorCallChildren(constructor, owningClass = null, holder) {
+                    context.forDelegatedConstructorCallChildren(constructor, owningClass = null, holder = holder) {
                         process(constructor.delegatedConstructor)
                     }
 
@@ -899,7 +917,7 @@ private class ContextCollectorVisitor(
                 process(namedFunction.receiverParameter)
 
                 onActive {
-                    context.forFunctionBody(namedFunction, holder) {
+                    context.forFunctionBody(namedFunction, holder = holder) {
                         dumpContext(namedFunction, ContextKind.BODY)
 
                         withLocalVariableHolder(onEnter = { enterFunction(namedFunction) }, onExit = { exitFunction() }) {
@@ -935,7 +953,7 @@ private class ContextCollectorVisitor(
                 onActive {
                     dumpContext(property, ContextKind.BODY)
 
-                    context.withParameters(property, getSessionHolder(property)) {
+                    context.withParameters(property, holder = getSessionHolder(property)) {
                         processList(property.contextParameters)
                     }
 
@@ -1020,7 +1038,7 @@ private class ContextCollectorVisitor(
         onActive {
             val holder = getSessionHolder(propertyAccessor)
 
-            context.withPropertyAccessor(propertyAccessor.propertySymbol.fir, propertyAccessor, holder) {
+            context.withPropertyAccessor(propertyAccessor.propertySymbol.fir, propertyAccessor, holder = holder) {
                 dumpContext(propertyAccessor, ContextKind.BODY)
                 processChildren(propertyAccessor)
             }
@@ -1075,7 +1093,7 @@ private class ContextCollectorVisitor(
 
                 onActive {
                     withLocalVariableHolder(onEnter = { enterFunction(anonymousFunction) }, onExit = { exitFunction() }) {
-                        context.withAnonymousFunction(anonymousFunction, bodyHolder) {
+                        context.withAnonymousFunction(anonymousFunction, holder = bodyHolder) {
                             for (contextParameter in anonymousFunction.contextParameters) {
                                 context.storeValueParameterIfNeeded(contextParameter, bodyHolder.session)
                             }
@@ -1106,7 +1124,7 @@ private class ContextCollectorVisitor(
         onActive {
             processAnonymousObjectHeader(anonymousObject)
 
-            context.withAnonymousObject(anonymousObject, bodyHolder) {
+            context.withAnonymousObject(anonymousObject, holder = bodyHolder) {
                 dumpContext(anonymousObject, ContextKind.BODY)
                 withLocalVariableHolder(onEnter = { enterClass(anonymousObject) }, onExit = { exitClass() }) {
                     processChildren(anonymousObject)

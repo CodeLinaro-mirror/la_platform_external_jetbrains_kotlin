@@ -1,7 +1,8 @@
 KtNameReferenceExpression(93,99): 'action'
   isImplicitReferenceToCompanion: false
   contextSensitiveResolutionStatus: NotAvailable
-  KaSymbolResolutionSuccess:
+  lookupLocally: false
+  KaSimpleSymbolResolutionSuccess:
     symbols = [
       val action: () -> kotlin.Unit
     ]

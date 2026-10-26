@@ -18,7 +18,7 @@ package androidx.compose.compiler.plugins.kotlin
 
 import org.intellij.lang.annotations.Language
 import org.jetbrains.kotlin.config.CompilerConfiguration
-import org.junit.Test
+import org.junit.jupiter.api.Test
 
 class RememberIntrinsicTransformTests : AbstractIrTransformTest() {
     override fun CompilerConfiguration.updateConfiguration() {
@@ -27,7 +27,6 @@ class RememberIntrinsicTransformTests : AbstractIrTransformTest() {
             ComposeConfiguration.FEATURE_FLAGS,
             listOf(
                 FeatureFlag.OptimizeNonSkippingGroups.featureName,
-                FeatureFlag.IntrinsicRemember.featureName
             )
         )
     }
@@ -799,9 +798,7 @@ class RememberIntrinsicTransformTestsStrongSkipping : AbstractIrTransformTest() 
         put(
             ComposeConfiguration.FEATURE_FLAGS,
             listOf(
-                FeatureFlag.IntrinsicRemember.featureName,
                 FeatureFlag.OptimizeNonSkippingGroups.featureName,
-                FeatureFlag.StrongSkipping.featureName
             )
         )
     }

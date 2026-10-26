@@ -1,6 +1,7 @@
 KaNamedClassSymbol:
+  anchorPsi: PsiClassImpl
   annotations: [
-    <error>()
+    null()
       psi: null
   ]
   classId: JavaClass
@@ -14,10 +15,13 @@ KaNamedClassSymbol:
   isFun: false
   isInline: false
   isInner: false
+  isValue: false
   location: TOP_LEVEL
   modality: OPEN
   name: JavaClass
   origin: JAVA_SOURCE
+  psi: PsiClassImpl
+  realPsi: PsiClassImpl
   superTypes: [
     KaUsualClassType:
       annotations: []

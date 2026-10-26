@@ -8,7 +8,6 @@ package org.jetbrains.kotlin.fir.resolve.transformers
 import org.jetbrains.kotlin.KtFakeSourceElementKind
 import org.jetbrains.kotlin.KtSourceElement
 import org.jetbrains.kotlin.builtins.StandardNames
-import org.jetbrains.kotlin.fakeElement
 import org.jetbrains.kotlin.fir.FirElement
 import org.jetbrains.kotlin.fir.caches.FirCache
 import org.jetbrains.kotlin.fir.caches.createCache
@@ -46,7 +45,6 @@ import org.jetbrains.kotlin.fir.symbols.impl.FirValueParameterSymbol
 import org.jetbrains.kotlin.fir.toFirResolvedTypeRef
 import org.jetbrains.kotlin.fir.types.*
 import org.jetbrains.kotlin.fir.types.builder.buildTypeProjectionWithVariance
-import org.jetbrains.kotlin.fir.types.impl.ConeTypeParameterTypeImpl
 import org.jetbrains.kotlin.fir.visitors.FirTransformer
 import org.jetbrains.kotlin.name.CallableId
 import org.jetbrains.kotlin.name.Name
@@ -611,7 +609,7 @@ class FirSyntheticCallGenerator(
         argumentList: FirArgumentList,
         callKind: CallKind,
         resolutionMode: ResolutionMode,
-    ) = CallInfo(
+    ): CallInfo = CallInfo(
         callSite = callSite,
         callKind = callKind,
         name = name,
@@ -644,7 +642,7 @@ class FirSyntheticCallGenerator(
                 addDefaultBoundIfNecessary()
             }
 
-        val typeParameterType = ConeTypeParameterTypeImpl(typeParameterSymbol.toLookupTag(), false)
+        val typeParameterType = ConeTypeParameterType(typeParameterSymbol.toLookupTag(), false)
         return typeParameter to typeParameterType
     }
 

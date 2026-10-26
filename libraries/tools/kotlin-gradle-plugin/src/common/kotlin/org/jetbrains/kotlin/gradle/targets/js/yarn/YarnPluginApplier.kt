@@ -7,7 +7,8 @@ package org.jetbrains.kotlin.gradle.targets.js.yarn
 
 import org.gradle.api.Project
 import org.gradle.api.plugins.ExtensionContainer
-import org.jetbrains.kotlin.gradle.targets.js.MultiplePluginDeclarationDetector
+import org.jetbrains.kotlin.gradle.targets.js.internal.checkIsJsToolingProject
+import org.jetbrains.kotlin.gradle.targets.js.internal.jsToolingProject
 import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsRootPlugin
 import org.jetbrains.kotlin.gradle.targets.js.npm.LockCopyTask
 import org.jetbrains.kotlin.gradle.targets.js.npm.tasks.KotlinNpmInstallTask
@@ -54,10 +55,8 @@ internal class YarnPluginApplier(
 ) {
 
     fun apply(project: Project) {
-        MultiplePluginDeclarationDetector.detect(project)
-
-        check(project == project.rootProject) {
-            "${this::class.java.name} can be applied only to root project"
+        checkIsJsToolingProject(project) {
+            "Cannot register ${YarnPluginApplier::class.simpleName} in ${project.displayName}. It can only be registered in ${project.jsToolingProject().displayName}."
         }
 
         nodeJsRootApply(project)
@@ -103,24 +102,27 @@ internal class YarnPluginApplier(
             }
         }
 
+        val upgradeLockTaskName = platformDisambiguate.extensionName(UPGRADE_YARN_LOCK_BASE_NAME)
+
         val kotlinNpmInstall = project.tasks.named(platformDisambiguate.extensionName(KotlinNpmInstallTask.BASE_NAME))
-        kotlinNpmInstall.configure {
-            it.dependsOn(setupTask)
-            it.inputs.property("yarnIgnoreScripts", yarnRootExtension.ignoreScriptsProperty)
+        kotlinNpmInstall.configure { task ->
+            task.dependsOn(setupTask)
+            task.inputs.property("yarnIgnoreScripts", yarnRootExtension.ignoreScriptsProperty)
+
+            if (task is KotlinNpmInstallTask) {
+                // This works around the problem when yarn upgrade changes lock file format, but not the content.
+                // And the same yarn version, package.json and package.lock files can produce different results:
+                // 1. old lock file + provisioned node_modules + yarn install -> lock remained untouched
+                // 2. old lock file + empty node_modules + yarn install -> lock file format changed
+                // So when `kotlinUpgradeYarnLock` is requested we should yarn install with --force to have a consistent lock file
+                // FIXME: This property should be removed during KT-84782 (Improve KGP JS UX)
+                task.withForce.set(project.provider { project.gradle.taskGraph.hasTask(":$upgradeLockTaskName") })
+            }
         }
 
         yarnRootExtension.nodeJsEnvironment.value(
             nodeJs.env
         ).disallowChanges()
-
-        @Suppress("DEPRECATION_ERROR")
-        project.tasks.register(
-            platformDisambiguate.extensionName(
-                "yarn" + org.jetbrains.kotlin.gradle.tasks.CleanDataTask.NAME_SUFFIX,
-                prefix = null
-            ),
-            org.jetbrains.kotlin.gradle.tasks.CleanDataTask::class.java
-        ) {}
 
         yarnRootExtension.lockFileDirectoryProperty.convention(
             project.objects.directoryProperty().fileValue(lockFileDirectory(project.rootDir))
@@ -128,7 +130,7 @@ internal class YarnPluginApplier(
 
         val upgradeYarnLock =
             project.tasks.register(
-                platformDisambiguate.extensionName(UPGRADE_YARN_LOCK_BASE_NAME),
+                upgradeLockTaskName,
                 YarnLockUpgradeTask::class.java
             ) { task ->
                 task.dependsOn(kotlinNpmInstall)

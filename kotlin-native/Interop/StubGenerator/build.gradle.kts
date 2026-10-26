@@ -5,17 +5,19 @@ import org.jetbrains.kotlin.nativeDistribution.llvmDistributionSource
 import org.jetbrains.kotlin.nativeDistribution.nativeProtoDistribution
 
 plugins {
+    id("common-configuration")
+    id("com.autonomousapps.dependency-analysis")
     kotlin("jvm")
     application
     id("native-dependencies")
-    id("project-tests-convention")
+    id("test-inputs-check")
 }
 
 application {
     mainClass.set("org.jetbrains.kotlin.native.interop.gen.jvm.MainKt")
 }
 
-val testCppRuntime by configurations.creating {
+val testCppRuntime = configurations.create("testCppRuntime") {
     isCanBeConsumed = false
     isCanBeResolved = true
     attributes {
@@ -35,6 +37,8 @@ dependencies {
     implementation(project(":native:unsafe-mem"))
     implementation(project(":compiler:ir.serialization.common"))
     implementation(project(":kotlin-util-klib-metadata"))
+    implementation(project(":native:cinterop.deserialization"))
+    compileOnly(project(":kotlin-metadata")) // Only to fix IDE reporting unresolved references (KTI-3323).
 
     testImplementation(kotlinTest("junit5"))
     testImplementation(testFixtures(project(":native:kotlin-native-utils")))
@@ -48,8 +52,6 @@ sourceSets {
     "main" { projectDefault() }
     "test" { projectDefault() }
 }
-
-optInToK1Deprecation()
 
 open class TestArgumentProvider @Inject constructor(
         objectFactory: ObjectFactory,
@@ -65,7 +67,11 @@ open class TestArgumentProvider @Inject constructor(
 }
 
 projectTests {
-    testTask(jUnitMode = JUnitMode.JUnit5) {
+    testTask {
+        // konan.home points to the kotlin-native project directory for konan.properties; declare it
+        // as an input so the cache is properly invalidated when it changes.
+        inputs.dir(project(":kotlin-native").isolated.projectDirectory.dir("konan"))
+            .withPathSensitivity(PathSensitivity.RELATIVE)
         // Copy-pasted from Indexer build.gradle.kts.
         dependsOn(nativeDependencies.llvmDependency)
         jvmArgumentProviders.add(objects.newInstance<TestArgumentProvider>().apply {

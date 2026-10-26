@@ -19,17 +19,16 @@ package org.jetbrains.kotlin.gradle.plugin
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.ExternalDependency
+import org.gradle.api.artifacts.ExternalModuleDependency
 import org.gradle.api.logging.Logger
 import org.gradle.api.logging.Logging
 import org.gradle.internal.operations.BuildOperationListenerManager
-import org.gradle.kotlin.dsl.add
 import org.jetbrains.kotlin.compilerRunner.btapi.BuildSessionService
 import org.jetbrains.kotlin.compilerRunner.maybeCreateCommonizerClasspathConfiguration
 import org.jetbrains.kotlin.gradle.dsl.*
 import org.jetbrains.kotlin.gradle.fus.BuildUidService
 import org.jetbrains.kotlin.gradle.internal.KOTLIN_BUILD_TOOLS_API_COMPAT
 import org.jetbrains.kotlin.gradle.internal.KOTLIN_BUILD_TOOLS_API_IMPL
-import org.jetbrains.kotlin.gradle.internal.KOTLIN_COMPILER_EMBEDDABLE
 import org.jetbrains.kotlin.gradle.internal.KOTLIN_MODULE_GROUP
 import org.jetbrains.kotlin.gradle.internal.attributes.setupAttributesMatchingStrategy
 import org.jetbrains.kotlin.gradle.internal.diagnostics.AgpCompatibilityCheck.runAgpCompatibilityCheckIfAgpIsApplied
@@ -39,7 +38,6 @@ import org.jetbrains.kotlin.gradle.internal.diagnostics.GradleCompatibilityCheck
 import org.jetbrains.kotlin.gradle.internal.diagnostics.KotlinCompilerEmbeddableCheck.checkCompilerEmbeddableInClasspath
 import org.jetbrains.kotlin.gradle.internal.properties.PropertiesBuildService
 import org.jetbrains.kotlin.gradle.logging.kotlinDebug
-import org.jetbrains.kotlin.gradle.plugin.PropertiesProvider.Companion.kotlinPropertiesProvider
 import org.jetbrains.kotlin.gradle.plugin.attributes.KlibPackaging
 import org.jetbrains.kotlin.gradle.plugin.diagnostics.CompilerDiagnosticsProblemsReporter
 import org.jetbrains.kotlin.gradle.plugin.diagnostics.DefaultCompilerDiagnosticsProblemsReporter
@@ -112,10 +110,9 @@ abstract class DefaultKotlinBasePlugin : KotlinBasePlugin {
             addGradlePluginMetadataAttributes(project)
         }
 
-        val kotlinGradleBuildServices = KotlinGradleBuildServices.registerIfAbsent(project).get()
-        if (!project.isProjectIsolationEnabled) {
-            kotlinGradleBuildServices.detectKotlinPluginLoadedInMultipleProjects(project, pluginVersion)
-        }
+        KotlinGradleBuildServices.registerIfAbsentAndStart(project)
+
+        KotlinPluginLoadedInMultipleProjectsDetectorService.detect(project)
 
         KotlinNativeBundleBuildService.registerIfAbsent(project)
 
@@ -165,9 +162,14 @@ abstract class DefaultKotlinBasePlugin : KotlinBasePlugin {
                 // this configuration should be used instead of the BUILD_TOOLS_API_CLASSPATH_CONFIGURATION_NAME.
                 // It will effectively ignore configure compilerVersion
                 // and will fix toolchain's version to the latest 2.4 toolchain (it applies to abiValidation toolchain only).
-                project.dependencies.add(name, "$KOTLIN_MODULE_GROUP:$KOTLIN_BUILD_TOOLS_API_IMPL") {
-                    version { versionConstraint ->
-                        versionConstraint.strictly("[2.4.0-Beta2, 2.5.0)")
+                project.dependencies.addProvider(
+                    name,
+                    project.providers.provider {
+                        project.dependencies.create("$KOTLIN_MODULE_GROUP:$KOTLIN_BUILD_TOOLS_API_IMPL")
+                    },
+                ) { dep: ExternalModuleDependency ->
+                    dep.version { versionConstraint ->
+                        versionConstraint.strictly("2.4.0")
                     }
                 }
             }
@@ -203,43 +205,8 @@ abstract class DefaultKotlinBasePlugin : KotlinBasePlugin {
         )
 
         factories.putIfAbsent(
-            ProjectIsolationStartParameterAccessor.Factory::class,
-            DefaultProjectIsolationStartParameterAccessor.Factory()
-        )
-
-        factories.putIfAbsent(
-            CompatibilityConventionRegistrar.Factory::class,
-            DefaultCompatibilityConventionRegistrar.Factory()
-        )
-
-        factories.putIfAbsent(
-            ConfigurationCacheStartParameterAccessor.Factory::class,
-            DefaultConfigurationCacheStartParameterAccessorVariantFactory()
-        )
-
-        factories.putIfAbsent(
-            MavenPublicationComponentAccessor.Factory::class,
-            DefaultMavenPublicationComponentAccessorFactory()
-        )
-
-        factories.putIfAbsent(
-            JavaExecTaskParametersCompatibility.Factory::class,
-            DefaultJavaExecTaskParametersCompatibility.Factory()
-        )
-
-        factories.putIfAbsent(
-            CopySpecAccessor.Factory::class,
-            DefaultCopySpecAccessor.Factory(),
-        )
-
-        factories.putIfAbsent(
-            BuildIdentifierAccessor.Factory::class,
-            DefaultBuildIdentifierAccessor.Factory(),
-        )
-
-        factories.putIfAbsent(
-            ProjectDependencyAccessor.Factory::class,
-            DefaultProjectDependencyAccessor.Factory()
+            BuildNeededDependentTasksWiringProvider.Factory::class,
+            DefaultBuildNeededDependentTaskWiringProvider.Factory()
         )
     }
 
@@ -255,9 +222,7 @@ abstract class DefaultKotlinBasePlugin : KotlinBasePlugin {
         project.whenJsOrMppEnabled {
             KotlinJsCompilerAttribute.setupAttributesMatchingStrategy(project.dependencies.attributesSchema)
             KotlinWasmTargetAttribute.setupAttributesMatchingStrategy(project.dependencies.attributesSchema)
-            if (project.kotlinPropertiesProvider.useNonPackedKlibs) {
-                KlibPackaging.setupAttributesMatchingStrategy(project.dependencies.attributesSchema)
-            }
+            KlibPackaging.setupAttributesMatchingStrategy(project.dependencies.attributesSchema)
         }
 
         project.whenMppEnabled {

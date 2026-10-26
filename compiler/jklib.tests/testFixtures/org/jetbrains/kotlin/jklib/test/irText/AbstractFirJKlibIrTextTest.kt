@@ -19,7 +19,7 @@ import org.jetbrains.kotlin.test.directives.model.DirectivesContainer
 import org.jetbrains.kotlin.test.model.ArtifactKinds
 import org.jetbrains.kotlin.test.model.DependencyKind
 import org.jetbrains.kotlin.test.model.FrontendKinds
-import org.jetbrains.kotlin.test.runners.AbstractKotlinCompilerWithTargetBackendTest
+import org.jetbrains.kotlin.test.runners.AbstractKotlinCompilerJKlibTest
 import org.jetbrains.kotlin.test.services.*
 import org.jetbrains.kotlin.test.services.configuration.CommonEnvironmentConfigurator
 import org.jetbrains.kotlin.test.services.fir.FirSpecificParserSuppressor
@@ -27,7 +27,7 @@ import org.jetbrains.kotlin.test.services.sourceProviders.AdditionalDiagnosticsS
 import org.jetbrains.kotlin.test.services.sourceProviders.CoroutineHelpersSourceFilesProvider
 import org.jetbrains.kotlin.utils.bind
 
-abstract class AbstractFirJKlibIrTextTest : AbstractKotlinCompilerWithTargetBackendTest(TargetBackend.JKLIB) {
+abstract class AbstractFirJKlibIrTextTest : AbstractKotlinCompilerJKlibTest() {
     override fun configure(builder: TestConfigurationBuilder): Unit = with(builder) {
         globalDefaults {
             frontend = FrontendKinds.FIR
@@ -40,6 +40,7 @@ abstract class AbstractFirJKlibIrTextTest : AbstractKotlinCompilerWithTargetBack
         useConfigurators(
             ::CommonEnvironmentConfigurator,
             ::JKlibSourceRootConfigurator,
+            ::JKlibEnvironmentConfigurator,
             ::JKlibJavaSourceConfigurator,
         )
 
@@ -57,7 +58,9 @@ abstract class AbstractFirJKlibIrTextTest : AbstractKotlinCompilerWithTargetBack
 
         facadeStep(::Fir2IrCliJKlibFacade)
         irHandlersStep {
+            useHandlers({ JKlibSerializedIrDumpHandler(it, isAfterDeserialization = false) })
             commonIrHandlersForCodegenTest()
+            setupIrTextDumpHandlers()
         }
 
         facadeStep(::SerializationCliJKlibFacade)
@@ -65,7 +68,7 @@ abstract class AbstractFirJKlibIrTextTest : AbstractKotlinCompilerWithTargetBack
 
         facadeStep(::JKlibIrCompilationCliFacade)
         deserializedIrHandlersStep {
-            setupIrTextDumpHandlers()
+            useHandlers({ JKlibSerializedIrDumpHandler(it, isAfterDeserialization = true) })
         }
 
         setupDefaultDirectivesForIrTextTest()
@@ -76,7 +79,7 @@ abstract class AbstractFirJKlibIrTextTest : AbstractKotlinCompilerWithTargetBack
 
         useFailureSuppressors(
             ::BlackBoxCodegenSuppressor,
-            ::PhasedPipelineChecker.bind(TestPhase.BACKEND)
+            ::PhasedPipelineChecker.bind(TestPhase.CODEGEN)
         )
         enableMetaInfoHandler()
         additionalK2ConfigurationForIrTextTest(FirParser.LightTree)
@@ -100,3 +103,4 @@ class WithReflectSkipper(testServices: TestServices) : MetaTestConfigurator(test
         return testServices.moduleStructure.allDirectives.contains(JvmEnvironmentConfigurationDirectives.WITH_REFLECT)
     }
 }
+

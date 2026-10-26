@@ -1,6 +1,8 @@
 KaEnumEntrySymbol:
+  anchorPsi: KtEnumEntry
   annotations: []
   callableId: kotlin/LazyThreadSafetyMode.SYNCHRONIZED
+  contextParameters: []
   contextReceivers: []
   initializer: null
   isActual: false
@@ -14,11 +16,14 @@ KaEnumEntrySymbol:
   modality: FINAL
   name: SYNCHRONIZED
   origin: LIBRARY
+  psi: KtEnumEntry
+  realPsi: KtEnumEntry
   receiverParameter: null
   returnType: KaUsualClassType:
     annotations: []
     typeArguments: []
     type: kotlin/LazyThreadSafetyMode
+  typeParameters: []
   visibility: PUBLIC
   getContainingFileSymbol: null
   getContainingJvmClassName: kotlin.LazyThreadSafetyMode

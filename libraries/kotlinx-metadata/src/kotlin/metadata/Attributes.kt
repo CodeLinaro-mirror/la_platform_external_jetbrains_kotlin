@@ -208,7 +208,6 @@ public var KmConstructor.hasNonStableParameterNames: Boolean by constructorBoole
  *
  * @see [MustUseReturnValues]
  */
-@ExperimentalMustUseStatus
 public var KmConstructor.returnValueStatus: ReturnValueStatus by returnValueStatusDelegate(
     KmConstructor::flags,
     ProtoFlags.RETURN_VALUE_STATUS_CTOR
@@ -291,7 +290,6 @@ public var KmFunction.hasNonStableParameterNames: Boolean by functionBooleanFlag
  *
  * @see [MustUseReturnValues]
  */
-@ExperimentalMustUseStatus
 public var KmFunction.returnValueStatus: ReturnValueStatus by returnValueStatusDelegate(
     KmFunction::flags,
     ProtoFlags.RETURN_VALUE_STATUS_FUNCTION
@@ -299,7 +297,7 @@ public var KmFunction.returnValueStatus: ReturnValueStatus by returnValueStatusD
 
 /**
  * Indicates whether the function is compiled as static on the JVM.
- * It is true for functions declared in the companion blocks or as companion extensions.
+ * It is true for functions declared in the companion blocks.
  *
  * Note that there are some other functions that are also compiled as static, such as `Enum.valueOf`
  * or ones produced by `@JvmStatic`, but they do not have metadata on their own,
@@ -404,7 +402,6 @@ public var KmProperty.isExpect: Boolean by propertyBooleanFlag(FlagImpl(ProtoFla
  *
  * @see [MustUseReturnValues]
  */
-@ExperimentalMustUseStatus
 public var KmProperty.returnValueStatus: ReturnValueStatus by returnValueStatusDelegate(
     KmProperty::flags,
     ProtoFlags.RETURN_VALUE_STATUS_PROPERTY
@@ -412,7 +409,7 @@ public var KmProperty.returnValueStatus: ReturnValueStatus by returnValueStatusD
 
 /**
  * Indicates whether the property is compiled as static on the JVM.
- * It is true for properties declared in the companion blocks or as companion extensions.
+ * It is true for properties declared in the companion blocks.
  * Property accessor in this case is also static, and there is no separate attribute for it.
  *
  * Note that there are some other properties that are also compiled as static, such as `Enum.entries`
