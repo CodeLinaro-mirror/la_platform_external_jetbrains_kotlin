@@ -28,6 +28,24 @@ public class PluginInteractionFirBlackBoxCodegenTestGenerated extends AbstractPl
   }
 
   @Test
+  @TestMetadata("lombokEqualsAndHashCodeAndSerialization.kt")
+  public void testLombokEqualsAndHashCodeAndSerialization() {
+    run("lombokEqualsAndHashCodeAndSerialization.kt");
+  }
+
+  @Test
+  @TestMetadata("lombokNoArgsConstructorAndSerialization.kt")
+  public void testLombokNoArgsConstructorAndSerialization() {
+    run("lombokNoArgsConstructorAndSerialization.kt");
+  }
+
+  @Test
+  @TestMetadata("lombokToStringAndSerialization.kt")
+  public void testLombokToStringAndSerialization() {
+    run("lombokToStringAndSerialization.kt");
+  }
+
+  @Test
   @TestMetadata("noArgAndSupertypesGenerator.kt")
   public void testNoArgAndSupertypesGenerator() {
     run("noArgAndSupertypesGenerator.kt");
